@@ -6,14 +6,27 @@ nothing to set up.
 
 ## OpenRAC builds
 
-| OpenRAC | Mod interface | Loads | Settings menu | Mouse and gyro |
-|---|---|:---:|---|---|
-| 1.0 releases | 1.14 | No | | |
-| 1.1.0 release | 1.20 | Yes | Text pages in the game's menu style | Dead Aim's own (the Mouse and Gyro tabs) |
-| Development builds | 1.31 and later | Yes | The full page: tabs, controller diagram, crosshair preview | OpenRAC's own, where the build has its keyboard, mouse and gyro support |
+Dead Aim supports two OpenRAC builds: the **latest release** and the **latest development build**.
+It's built with the current mod SDK (1.42) but asks for no more than the release's mod interface
+(1.20), and turns on each newer feature only where the running build has it. Development builds
+between the two should work; they aren't tested.
 
-- **Text pages** hold the same settings as the full page, as plain lines. Development builds from
-  before interface 1.31 get them too.
+| OpenRAC | Mod interface | Supported | Settings menu | Mouse and gyro |
+|---|---|:---:|---|---|
+| 1.0 releases | 1.14 | No (won't load) | | |
+| 1.1.0 release (latest release) | 1.20 | Yes, tested | Text pages | Dead Aim's own (the Mouse and Gyro tabs) |
+| Development builds before interface 1.41 | 1.21–1.40 | Not tested | Text pages | OpenRAC's own where the build has it, else Dead Aim's own |
+| Latest development builds (1.1.1 development) | 1.41 and later | Yes, tested | The page in the game's own look, with live previews | OpenRAC's own keyboard, mouse and gyro |
+
+- **Text pages** hold the same settings as the drawn page, a page a tab, in the game's own menu.
+  Where the build has no mouse and gyro of its own, they add Dead Aim's Mouse and Gyro tabs. A build
+  with the drawn page shows them too if the game's art can't be read.
+- **The page in the game's own look** draws with Going Commando's font, button icons and menu
+  shapes, which Dead Aim reads from the running game when a level is loaded (it ships none of them).
+  It needs interface 1.41, which lets a mod draw pictures in its overlay. It fills the picture at
+  any shape OpenRAC draws, 4:3 to 32:9: on a narrower one the preview beside the options gives way
+  first, then the options' column. Its previews play under the current level's sky, read from your
+  OpenRAC data (`port/<disc>/level_NN/sky.png`); without it they use a plain sky.
 - **Mouse and gyro** on builds with OpenRAC's own support: Dead Aim uses OpenRAC's bindings and
   settings (open them with **`** or **Start + Select**), and its Mouse and Gyro tabs are hidden.
   On builds without it, the Mouse and Gyro tabs set Dead Aim's own mouse buttons, mouse camera and
@@ -27,8 +40,8 @@ nothing to set up.
 | USA v2.00 (Greatest Hits) | `ntsc2` | Yes |
 | PAL, Japan | | No |
 
-Both USA discs get every feature. Most of the automated testing ran on v1.01; Auto Gadgets and the
-wrench toss have been checked less on v2.00.
+Both USA discs get every feature, the new menu page included. Most of the automated testing ran on
+v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00.
 
 ## Platforms
 
@@ -42,7 +55,7 @@ wrench toss have been checked less on v2.00.
 
 - **Dead Aim's gyro** reads controllers through Linux's raw HID devices, so it is only in the
   desktop Linux builds; the others have no Gyro tab. On Windows and macOS development builds,
-  OpenRAC's own gyro still turns the game's cameras (Classic, the Glider, vehicles), and Steam
+  OpenRAC's own gyro still turns the game's cameras (Standard, the Glider, vehicles), and Steam
   Input's "gyro as mouse" turns the Modern camera. OpenRAC's Android app has no gyro yet, on any
   build.
 - **On Android** OpenRAC gives screen touches as the mouse, so Dead Aim leaves the mouse to
@@ -73,7 +86,7 @@ own driver reads too. Read access to the controller's device is needed; Steam's 
   controllers when they connect (the DualShock 4's full reports, the Switch pads' motion sensor), so
   those work on every build. Third-party Switch pads get theirs only from OpenRAC's own gyro, which
   1.1.0 doesn't have.
-- **On development builds**, OpenRAC's own gyro also turns the game's own cameras (Classic, the
+- **On development builds**, OpenRAC's own gyro also turns the game's own cameras (Standard, the
   Glider, vehicles) for any controller it supports. Dead Aim's reading covers the Modern camera.
   OpenRAC's Android app has no gyro yet.
 - **Not read:** third-party PlayStation pads, 8BitDo pads in their own modes and the Steam
@@ -94,7 +107,7 @@ own driver reads too. Read access to the controller's device is needed; Steam's 
 A conflict shows on the mod's row in the launcher ("Conflicts with"), and the game won't load the
 two together: turn one of them off.
 
-Checked on 27 November 2026 against every Going Commando mod in OpenRAC's mod index: Accessibility
+Checked on 29 November 2026 against every Going Commando mod in OpenRAC's mod index: Accessibility
 Pack, Ammo Max, Boldan Nanotech, Cutscene Manager, Difficulty, HD Achievements, Item Randomizer,
 Megaturret Fix, Multiplayer, New Game++, Platinum Weapons, Seeker Fix, Showroom Star Explorer,
 Stadia button icons, Wrench Swap and Xbox Icons.

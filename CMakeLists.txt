@@ -27,7 +27,7 @@ if(NOT OpenRACMod_DIR)
 endif()
 find_package(OpenRACMod 1.20 REQUIRED)
 
-openrac_add_mod(rac2_dead_aim MANIFEST openrac-mod.json SOURCES src/mod.cpp)
+openrac_add_mod(rac2_dead_aim MANIFEST openrac-mod.json SOURCES src/mod.cpp src/stb_image_impl.cpp)
 # The NDK builds with debug info in every configuration: the Android library stripped (about 13
 # times smaller).
 if(ANDROID)

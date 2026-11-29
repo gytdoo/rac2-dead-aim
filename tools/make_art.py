@@ -79,8 +79,17 @@ def rotated_ellipse_pts(cx, cy, rx, ry, angle_deg, n=96):
 
 
 def grow(mask, units):
-    k = int(px(abs(units)) * 2) | 1
-    return mask.filter(ImageFilter.MaxFilter(k) if units > 0 else ImageFilter.MinFilter(k))
+    """Grown (or shrunk, for a negative `units`) by a disc of that radius: a blur's level, which takes
+    the same time at any size (a max filter's grows with its square)."""
+    r = px(abs(units))
+    if r < 6:
+        k = int(r * 2) | 1
+        return mask.filter(ImageFilter.MaxFilter(k) if units > 0 else ImageFilter.MinFilter(k))
+    # A box of the max filter's size: any of the shape in it leaves its average above 0, so this is
+    # the same square dilation.
+    src = mask if units > 0 else mask.point(lambda v: 255 - v)
+    out = src.filter(ImageFilter.BoxBlur(int(r))).point(lambda v: 255 if v > 0 else 0)
+    return out if units > 0 else out.point(lambda v: 255 - v)
 
 
 def shifted(mask, dx_units, dy_units):
@@ -132,15 +141,32 @@ draw(body).ellipse([*P(-56, 30), *P(56, 102)], fill=0)              # the curve 
 close = int(px(7.0)) | 1
 body = body.filter(ImageFilter.MaxFilter(close)).filter(ImageFilter.MinFilter(close))
 
-# The triggers and bumpers, behind the body: L2/R2 triggers with a rounded front, L1/R1 bumpers
-# along the top.
-for slot, side in (("l2", -1), ("r2", 1)):
+def smooth(mask, units):
+    """Rounded off: closed, then opened, by `units`."""
+    k = int(px(units)) | 1
+    return mask.filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k)).filter(ImageFilter.MinFilter(k)).filter(ImageFilter.MaxFilter(k))
+
+
+def mirror(points, side):
+    return [(x * side, y) for x, y in points]
+
+
+# The shoulders follow the body's own outline: each is a band along its top edge over the grip,
+# its ends rounded where an ellipse round the shoulder cuts it. The trigger is the outer band,
+# behind; the bumper the inner one, on the body's edge, in front.
+def shoulder_region(side, rx, ry):
     m = new_mask()
-    x0, x1 = (-84, -46) if side < 0 else (46, 84)
-    rrect(draw(m), x0, -64, x1, -44, 7)
-    part(slot, m)
-    hi = new_mask()
-    rrect(draw(hi), x0 + 4, -61.5, x1 - 4, -59.5, 1)
+    ellipse(draw(m), 64 * side, -46, rx, ry)
+    top = new_mask()
+    draw(top).rectangle([0, 0, W * SS, P(0, -30)[1]], fill=255)
+    return both(m, top)
+
+
+for slot, side in (("l2", -1), ("r2", 1)):
+    band = both(minus(grow(body, 9.5), grow(body, 3.2)), shoulder_region(side, 25, 22))
+    band = smooth(band, 1.6)
+    part(slot, band)
+    hi = both(minus(grow(body, 9.5), grow(body, 8.3)), shoulder_region(side, 20, 20))
     add("part_light", hi)
 # The glow, then the body's edge, its tones, its bevel.
 add("glow", grow(body, 3.2))
@@ -156,12 +182,13 @@ light, dark = bevel(body, 1.6)
 add("rim_light", light)
 add("rim_dark", dark)
 
-# L1 and R1: bumpers along the body's top edge, in front of it.
+# L1 and R1: the inner band, on the body's edge over the grip; its top catching the light.
 for slot, side in (("l1", -1), ("r1", 1)):
-    m = new_mask()
-    x0, x1 = (-88, -44) if side < 0 else (44, 88)
-    rrect(draw(m), x0, -51, x1, -42, 4.5)
-    part(slot, m)
+    band = both(minus(grow(body, 3.6), grow(body, 0.2)), shoulder_region(side, 23, 20))
+    band = smooth(band, 1.2)
+    part(slot, band, edge=0.7)
+    hi = both(minus(grow(body, 3.6), grow(body, 2.7)), shoulder_region(side, 18, 18))
+    add("part_light", hi)
 
 # The touchpad, wider at the top, bevelled; the light bar's strips glowing beside it.
 tp = new_mask()
@@ -241,7 +268,8 @@ rrect(draw(sym["square"]), cx - 1.55, cy - 1.55, cx + 1.55, cy + 1.55, 0.2, fill
 for k in face:
     add("sym_" + k, sym[k])
 
-# The sticks: an edged well, the cap, a ring on the cap, its highlight.
+# The sticks: an edged well; the cap with a grip ring round its rim, a concave dish in its middle
+# (darker at the top, where the rim shades it), and a thin light along the rim's upper edge.
 for slot, sx in (("lstick", -26), ("rstick", 26)):
     w_ = new_mask()
     ellipse(draw(w_), sx, 12, 13.0, 13.0)
@@ -249,14 +277,21 @@ for slot, sx in (("lstick", -26), ("rstick", 26)):
     add("well", w_)
     cap = new_mask()
     ellipse(draw(cap), sx, 12, 9.4, 9.4)
-    part(slot, cap, edge=0.5)
-    ring = new_mask()
-    ellipse(draw(ring), sx, 12, 6.6, 6.6)
-    ellipse(draw(ring), sx, 12, 5.6, 5.6, fill=0)
-    add("cap_ring", ring)
-    hi = new_mask()
-    ellipse(draw(hi), sx - 2.2, 12 - 3.4, 4.6, 2.2)
-    add("part_light", hi)
+    part(slot, cap, edge=0.5, highlight=False)
+    grip = new_mask()
+    ellipse(draw(grip), sx, 12, 9.4, 9.4)
+    ellipse(draw(grip), sx, 12, 8.0, 8.0, fill=0)
+    add("cap_ring", grip)
+    dish = new_mask()
+    ellipse(draw(dish), sx, 12, 6.4, 6.4)
+    add("part_dark", dish)
+    lit = new_mask()
+    ellipse(draw(lit), sx, 12 + 1.2, 5.6, 5.4)
+    add(slot, both(lit, dish))
+    rim = new_mask()
+    ellipse(draw(rim), sx, 12, 9.4, 9.4)
+    ellipse(draw(rim), sx, 12 + 0.9, 9.2, 9.2, fill=0)
+    add("part_light", rim)
 
 # The PS button (a plain disc: no logo) and the mute button.
 m = new_mask()

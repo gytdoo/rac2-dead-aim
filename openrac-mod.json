@@ -2,9 +2,9 @@
   "format": 2,
   "id": "rac2-dead-aim",
   "name": "Dead Aim",
-  "version": "0.1.3",
+  "version": "0.2.0",
   "author": "gytdoo",
-  "description": "Deadlocked-style controls and camera for Going Commando: lock-strafe, remappable shoulder buttons, a free camera for the stick, mouse and gyro, aiming on the move, each weapon's own crosshair, aim assist and Auto Gadgets. Settings: Pause > Options > Dead Aim.",
+  "description": "Deadlocked-style controls and camera for Going Commando: lock-strafe, remappable buttons, a free camera for the stick, mouse and gyro, aiming on the move, each weapon's own crosshair, aim assist, Auto Gadgets and a menu in the game's own look. Settings: Pause > Options > Dead Aim.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/gytdoo/rac2-dead-aim",
   "api": "1.20",
@@ -29,7 +29,7 @@
       "type": "choice",
       "default": "weapon",
       "section": "Buttons",
-      "description": "Keeps Ratchet's back to the camera: never, while a weapon is out, or always. A Toggle strafe button flips it while held.",
+      "description": "Keeps Ratchet's back to the camera: never, while a weapon is out, or always. A Hold strafe button turns it the other way while held, a Toggle strafe button at each press.",
       "choices": [
         {
           "value": "off",
@@ -76,6 +76,10 @@
       "choices": [
         {
           "value": "strafe",
+          "name": "Hold strafe"
+        },
+        {
+          "value": "strafe_latch",
           "name": "Toggle strafe"
         },
         {
@@ -92,7 +96,11 @@
         },
         {
           "value": "aim",
-          "name": "Aim"
+          "name": "Hold aim"
+        },
+        {
+          "value": "aim_latch",
+          "name": "Toggle aim"
         },
         {
           "value": "wrench",
@@ -110,6 +118,10 @@
       "choices": [
         {
           "value": "strafe",
+          "name": "Hold strafe"
+        },
+        {
+          "value": "strafe_latch",
           "name": "Toggle strafe"
         },
         {
@@ -126,7 +138,11 @@
         },
         {
           "value": "aim",
-          "name": "Aim"
+          "name": "Hold aim"
+        },
+        {
+          "value": "aim_latch",
+          "name": "Toggle aim"
         },
         {
           "value": "wrench",
@@ -144,6 +160,10 @@
       "choices": [
         {
           "value": "strafe",
+          "name": "Hold strafe"
+        },
+        {
+          "value": "strafe_latch",
           "name": "Toggle strafe"
         },
         {
@@ -160,7 +180,11 @@
         },
         {
           "value": "aim",
-          "name": "Aim"
+          "name": "Hold aim"
+        },
+        {
+          "value": "aim_latch",
+          "name": "Toggle aim"
         },
         {
           "value": "wrench",
@@ -178,6 +202,10 @@
       "choices": [
         {
           "value": "strafe",
+          "name": "Hold strafe"
+        },
+        {
+          "value": "strafe_latch",
           "name": "Toggle strafe"
         },
         {
@@ -194,7 +222,11 @@
         },
         {
           "value": "aim",
-          "name": "Aim"
+          "name": "Hold aim"
+        },
+        {
+          "value": "aim_latch",
+          "name": "Toggle aim"
         },
         {
           "value": "wrench",
@@ -203,6 +235,7 @@
       ],
       "description": "What R2 does as Ratchet."
     },
+    { "key": "l3", "name": "L3", "type": "choice", "default": "none", "section": "Buttons", "choices": [{"value": "strafe", "name": "Hold strafe"}, {"value": "strafe_latch", "name": "Toggle strafe"}, {"value": "jump", "name": "Jump"}, {"value": "fire", "name": "Fire"}, {"value": "crouch", "name": "Crouch"}, {"value": "aim", "name": "Hold aim"}, {"value": "aim_latch", "name": "Toggle aim"}, {"value": "wrench", "name": "Wrench"}, {"value": "none", "name": "Nothing"}], "description": "What pressing the left stick in (L3) does as Ratchet. Going Commando does nothing with it." },
     {
       "key": "auto_gadgets",
       "name": "Auto Gadgets",
@@ -227,11 +260,11 @@
     },
     {
       "key": "camera_style",
-      "name": "Camera",
+      "name": "Camera style",
       "type": "choice",
       "default": "modern",
       "section": "Camera",
-      "description": "Modern: a free camera for the stick, mouse and gyro that stays where you point it, keeps out of walls and aims where you look. Classic: the game's own camera and aim.",
+      "description": "Modern: a free camera for the stick, mouse and gyro that stays where you point it, keeps out of walls and aims where you look. Standard: the game's own camera and aim.",
       "choices": [
         {
           "value": "modern",
@@ -239,7 +272,25 @@
         },
         {
           "value": "classic",
-          "name": "Classic"
+          "name": "Standard"
+        }
+      ]
+    },
+    {
+      "key": "camera_distance",
+      "name": "Camera position",
+      "type": "choice",
+      "default": "deadlocked",
+      "section": "Camera",
+      "description": "Modern only. Deadlocked: 6 behind, looking level, as Deadlocked and Up Your Arsenal place their camera. Standard: Going Commando's own, closer in and looking a little down (6.3 degrees) at the ground ahead.",
+      "choices": [
+        {
+          "value": "deadlocked",
+          "name": "Deadlocked"
+        },
+        {
+          "value": "standard",
+          "name": "Standard"
         }
       ]
     },
@@ -278,7 +329,7 @@
       "type": "choice",
       "default": "normal",
       "section": "Camera",
-      "description": "How fast the right stick turns the Modern camera, at one of Deadlocked's speeds. Holding the stick fully sideways turns faster. Classic uses the game's own speed (Options > Camera).",
+      "description": "How fast the right stick turns the Modern camera, at one of Deadlocked's speeds. Holding the stick fully sideways turns faster. The Standard camera style uses the game's own speed (Options > Camera).",
       "choices": [
         {
           "value": "slowest",
@@ -322,7 +373,7 @@
           "name": "Custom"
         }
       ],
-      "description": "How fast the right stick turns the Modern camera on the vertical axis, against the horizontal (which Camera speed sets): Deadlocked's (two-thirds), Up Your Arsenal's (a third faster), or Custom."
+      "description": "How fast the right stick turns the Modern camera on the vertical axis, against the horizontal (which Camera speed sets): Deadlocked's (two-thirds), Up Your Arsenal's (a third faster), or Custom (the share below). The menu sets it with one slider."
     },
     {
       "key": "vertical_sensitivity_custom",
@@ -335,6 +386,7 @@
       "section": "Camera",
       "description": "With Vertical sensitivity on Custom: the vertical speed as a share of the horizontal (0.7 is about Deadlocked's)."
     },
+    { "key": "camera_invert", "name": "Invert camera", "type": "choice", "default": "both", "section": "Camera", "choices": [{"value": "off", "name": "Off"}, {"value": "vertical", "name": "Vertical"}, {"value": "horizontal", "name": "Horizontal"}, {"value": "both", "name": "Both"}], "description": "The game's own Options > Camera rows (Up/Down and Left/Right movement), set for a new game, each inverted or not: Both (up looks up, left looks left, as games do now), Vertical (up looks up, left looks right), Horizontal, or Off (the game as it comes: down looks up, left looks right). The page in Pause > Options > Dead Aim sets them for the game in progress too." },
     {
       "key": "aim_assist",
       "name": "Aim assist",
@@ -366,6 +418,10 @@
       "choices": [
         {
           "value": "strafe",
+          "name": "Hold strafe"
+        },
+        {
+          "value": "strafe_latch",
           "name": "Toggle strafe"
         },
         {
@@ -382,7 +438,11 @@
         },
         {
           "value": "aim",
-          "name": "Aim"
+          "name": "Hold aim"
+        },
+        {
+          "value": "aim_latch",
+          "name": "Toggle aim"
         },
         {
           "value": "wrench",
@@ -404,6 +464,10 @@
       "choices": [
         {
           "value": "strafe",
+          "name": "Hold strafe"
+        },
+        {
+          "value": "strafe_latch",
           "name": "Toggle strafe"
         },
         {
@@ -420,7 +484,11 @@
         },
         {
           "value": "aim",
-          "name": "Aim"
+          "name": "Hold aim"
+        },
+        {
+          "value": "aim_latch",
+          "name": "Toggle aim"
         },
         {
           "value": "wrench",
@@ -442,6 +510,10 @@
       "choices": [
         {
           "value": "strafe",
+          "name": "Hold strafe"
+        },
+        {
+          "value": "strafe_latch",
           "name": "Toggle strafe"
         },
         {
@@ -458,7 +530,11 @@
         },
         {
           "value": "aim",
-          "name": "Aim"
+          "name": "Hold aim"
+        },
+        {
+          "value": "aim_latch",
+          "name": "Toggle aim"
         },
         {
           "value": "wrench",

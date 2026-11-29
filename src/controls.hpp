@@ -37,6 +37,7 @@ constexpr int kLeftStickY = 5;
 constexpr int kFullReport = 18;
 
 // Bits of kButtonsLow.
+constexpr std::uint8_t kL3 = 0x02;  // the left stick pressed in (Going Commando does nothing with it)
 constexpr std::uint8_t kStart = 0x08;
 constexpr std::uint8_t kRight = 0x20;
 constexpr std::uint8_t kLeft = 0x80;
@@ -63,8 +64,10 @@ constexpr int kR2Pressure = 17;
 
 // What a shoulder does. The values are the manifest's choices, in this order. None is the mouse
 // buttons' only (older OpenRAC): a shoulder always does something.
-enum class Action : std::uint8_t { ToggleStrafe = 0, Jump, Fire, Crouch, Aim, Wrench, None };
-constexpr int kActionCount = 7;
+// Hold: while the button is held (Hold Strafe turns Lock Strafe the other way, Aim aims). Toggle: a
+// press switches it on, the next off. Each Hold beside its Toggle, the menu's order.
+enum class Action : std::uint8_t { HoldStrafe = 0, ToggleStrafe, Jump, Fire, Crouch, Aim, ToggleAim, Wrench, None };
+constexpr int kActionCount = 9;
 
 struct ActionInfo {
     const char* value;  // the manifest's value
@@ -75,11 +78,13 @@ struct ActionInfo {
 // it does most of the time: what it does anywhere else (swimming, ...) is the game's, as for that
 // button.
 constexpr std::array<ActionInfo, kActionCount> kActions{{
-    {"strafe", "Toggle strafe"},
+    {"strafe", "Hold strafe"},
+    {"strafe_latch", "Toggle strafe"},
     {"jump", "Jump"},
     {"fire", "Fire"},
     {"crouch", "Crouch"},
-    {"aim", "Aim"},
+    {"aim", "Hold aim"},
+    {"aim_latch", "Toggle aim"},
     {"wrench", "Wrench"},
     {"none", "Nothing"},
 }};
@@ -93,7 +98,7 @@ inline Action action_from_value(std::string_view value) {
             return static_cast<Action>(i);
         }
     }
-    return Action::ToggleStrafe;
+    return Action::HoldStrafe;
 }
 
 // The four shoulders, in the menu's order.
@@ -134,6 +139,8 @@ struct Config {
     bool lock_strafe = true;
     std::array<Action, kShoulderCount> actions{Action::Jump, Action::Aim, Action::Crouch, Action::Fire};
     std::array<Action, kMouseButtonCount> mouse{Action::Fire, Action::Wrench, Action::None};  // (older OpenRAC)
+    // L3 (the left stick pressed in), free in the game: an action of its own, Nothing by default.
+    Action l3 = Action::None;
     // The game's buttons the actions press, for a body other than Ratchet's (the Hypnomatic's
     // robot): Fire and Wrench may swap, Crouch may be the strafe toggle, and Aim may let the strafe
     // go (the robot looks only standing still and not strafing).
@@ -155,7 +162,7 @@ constexpr int pressure_of(std::uint8_t button) {
 constexpr Config stock_config() {
     Config c;
     c.lock_strafe = false;
-    c.actions = {Action::Aim, Action::ToggleStrafe, Action::Crouch, Action::ToggleStrafe};
+    c.actions = {Action::Aim, Action::HoldStrafe, Action::Crouch, Action::HoldStrafe};
     return c;
 }
 
@@ -168,6 +175,16 @@ enum class Gate {
     Busy,
     // On foot: the shoulders do what they are set to, and the strafe is the mod's.
     Active,
+};
+
+// The on/off actions' state, kept by the caller between reports: each switch, and which of its
+// inputs were held last time (a press is caught once).
+struct Latches {
+    bool strafe = false;
+    bool aim = false;
+    std::uint32_t held = 0;  // the inputs (bits: the shoulders, L3, the mouse's buttons) held last report
+    // Let go of the aim (a menu, a scene, the ship): it is not held across them.
+    void release_aim() { aim = false; }
 };
 
 // What the mod made of one report: the strafe and the aim for the caller, all of it for the tests.
@@ -186,9 +203,14 @@ inline bool held(std::uint8_t byte, std::uint8_t bit) { return (byte & bit) == 0
 // openrac_input.mouse_held's bits) as more inputs: the mod's own mouse (older OpenRAC). With
 // OpenRAC's built-in keyboard and mouse the caller passes none (OpenRAC binds them to the pad's
 // buttons itself).
-inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gate gate, std::uint32_t mouse_held = 0) {
+inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gate gate, std::uint32_t mouse_held = 0,
+                       Latches* latches = nullptr) {
     Outcome out;
     if (report == nullptr || size < 2 || gate == Gate::Off) {
+        if (latches != nullptr) {
+            latches->release_aim();
+            latches->held = 0;
+        }
         return out;
     }
     if (config.swap_circle_square) {
@@ -203,9 +225,19 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     // Each held shoulder's action, with the strongest pressure behind each output button.
     bool toggle = false;
     std::uint8_t jump = 0, fire = 0, crouch = 0, aim = 0, wrench = 0;
-    const auto take = [&](Action action, std::uint8_t pressure) {
+    std::uint32_t held_now = 0;
+    // `input` the held input's bit (for the on/off actions' presses).
+    const auto take = [&](Action action, std::uint8_t pressure, std::uint32_t input = 0) {
+        held_now |= input;
+        const bool pressed = latches != nullptr && input != 0 && (latches->held & input) == 0;
         switch (action) {
-            case Action::ToggleStrafe: toggle = true; break;
+            case Action::ToggleStrafe:
+                if (pressed) latches->strafe = !latches->strafe;
+                break;
+            case Action::ToggleAim:
+                if (pressed) latches->aim = !latches->aim;
+                break;
+            case Action::HoldStrafe: toggle = true; break;
             case Action::Jump: out.jump = true; jump = std::max(jump, pressure); break;
             case Action::Fire: out.fire = true; fire = std::max(fire, pressure); break;
             case Action::Crouch:
@@ -224,12 +256,24 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     for (int i = 0; i < kShoulderCount; ++i) {
         const ShoulderInfo& s = kShoulderInfo[i];
         if (held(high, s.bit)) {
-            take(config.actions[i], full ? std::max<std::uint8_t>(report[s.pressure], 1) : 0xFF);
+            take(config.actions[i], full ? std::max<std::uint8_t>(report[s.pressure], 1) : 0xFF, 1u << i);
         }
     }
     for (int i = 0; i < kMouseButtonCount; ++i) {  // (older OpenRAC)
         if ((mouse_held & kMouseButtonInfo[i].bit) != 0) {
-            take(config.mouse[i], 0xFF);
+            take(config.mouse[i], 0xFF, 1u << (8 + i));
+        }
+    }
+    if (config.l3 != Action::None && held(report[kButtonsLow], kL3)) {
+        take(config.l3, 0xFF, 1u << 4);
+        report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kL3);  // the mod's: the game sees it up
+    }
+    if (latches != nullptr) {
+        latches->held = held_now;
+        if (latches->strafe) toggle = !toggle;  // switched on: as Toggle strafe held
+        if (latches->aim) {
+            out.aim = true;
+            aim = 0xFF;
         }
     }
     out.strafe = gate == Gate::Active && config.lock_strafe != toggle && !(config.aim_releases_strafe && out.aim);
@@ -277,6 +321,10 @@ inline void fire_only(std::uint8_t* report, int size, const Config& config, std:
             fire = true;
             pressure = 0xFF;
         }
+    }
+    if (config.l3 == Action::Fire && held(report[kButtonsLow], kL3)) {
+        fire = true;
+        pressure = 0xFF;
     }
     if (!fire) return;
     report[kButtonsHigh] = static_cast<std::uint8_t>(report[kButtonsHigh] & ~kCircle);

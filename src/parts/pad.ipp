@@ -1,0 +1,94 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Dead Aim, a part of mod.cpp (included there in order, inside its namespace): the pad: the
+// player's buttons made the game's (on_pad).
+
+void on_pad(int port, std::uint8_t* report, int size) {
+    if (port != 0 || report == nullptr) {
+        return;
+    }
+    const openrac::Mod& mod = *s.mod;
+    const auto memory = mod.memory();
+    s.intent = strafe::read_intent(report, size);
+    s.intent_at = std::chrono::steady_clock::now();
+    const bool menu = strafe::opening_menu(report, size);
+    const strafe::Gate gate = menu ? strafe::Gate::Off : gate_now(mod);
+    const std::int32_t item = memory.read<std::int32_t>(kHeroItem);
+    strafe::Config config = s.config;
+    config.lock_strafe = s.lock == Lock::Always
+        || (s.lock == Lock::Weapon && gate != strafe::Gate::Off
+            && is_weapon(g_auto.phase != AutoPhase::Idle && g_auto.previous != 0 ? g_auto.previous : item));
+    // The Hypnomatic's robot: the player's layout on its buttons. Fire is its gun (Square; the
+    // Receiver Bot's too, as played); Wrench is the beam (Circle); the face buttons swapped so
+    // Circle shoots and Square beams, as Ratchet's fire and wrench sit. Crouch (it has none) toggles
+    // the strafe, held for it as for Ratchet with a weapon; Aim lets the strafe go (it looks only
+    // standing still).
+    const std::uint8_t form = memory.read<std::uint8_t>(kHeroForm);
+    if (form == kRobotForm) {
+        config.lock_strafe = s.lock != Lock::Off && gate != strafe::Gate::Off;
+        config.fire_button = strafe::kSquare;
+        config.wrench_button = strafe::kCircle;
+        config.swap_circle_square = true;
+        config.crouch_toggles = true;
+        config.aim_releases_strafe = true;
+    }
+    // The drawn page: L1 / R1 change the tab, Square asks to restore the defaults (taken in its frame).
+    if (g_drawn && g_shown == -1 && size >= 2) {
+        const std::uint8_t pressed = static_cast<std::uint8_t>(~report[strafe::kButtonsHigh]);
+        const std::uint8_t fresh = static_cast<std::uint8_t>(pressed & ~s.page_buttons);
+        if (fresh & strafe::kL1) g_tab_step = -1;
+        if (fresh & strafe::kR1) g_tab_step = 1;
+        if (fresh & strafe::kSquare) g_square = true;
+        s.page_buttons = pressed;
+    }
+    const std::uint32_t mouse = own_mouse_buttons(mod);  // (older OpenRAC)
+    static strafe::Latches latches;  // Strafe on/off and Aim on/off, between reports
+    const strafe::Outcome done = strafe::rewrite(report, size, config, gate, mouse, &latches);
+    // In a turret, or steering a thrown Spiderbot or Visibomb (state 0x1C), the pad otherwise the
+    // game's: the player's Fire is its Circle (the trigger; the remote's detonation). Only in play:
+    // paused, or with the pad masked, the report is the menu's.
+    const bool remote = memory.read<std::int32_t>(kHeroState) == kRemoteState;
+    const bool in_play = mod.play_status().phase == OPENRAC_PLAY_PLAYING && memory.read<std::int32_t>(kPadMode) == 0;
+    if ((s.in_turret || remote) && in_play && gate == strafe::Gate::Off && !menu) {
+        strafe::fire_only(report, size, config, mouse);
+    }
+    if (form == 0) auto_pad(report, size, gate);
+    // Crouch: Deadlocked's on the run, and the wrench toss (crouch_pad). In play only.
+    crouch_pad(mod, memory, report, size, s.crouch != CrouchMode::Standard && form == 0 && in_play && !menu && gate == strafe::Gate::Active);
+    s.aim_held = done.aim;
+    // Aim with movement: the aim button asks for the other view (first person, or third person for a
+    // player in first person); the game's L1 and L2 kept from it (in first person they fire), and
+    // its own strafing used (it strafes in first person). Started on foot or mid-swing (the
+    // Swingshot: the game takes first person there); once on, kept through his busy moments (a throw
+    // of the Chopper or Multi-Star is a state of its own: dropping it there zoomed out to show the
+    // throw).
+    const std::int32_t group = memory.read<std::int32_t>(kHeroGroup);
+    const bool swinging = group == 13 || group == 14 || group == 33;
+    s.fp_want = s.modern && s.aim_move && done.aim && form == 0
+        && (gate == strafe::Gate::Active
+            || ((s.fp_active || s.tp_active || swinging) && gate == strafe::Gate::Busy));
+    if (!done.aim) s.fp_refused = false;
+    // In the game's first person (the player's own, or Free Movement's) its L1 and L2 fire: the mod
+    // never holds them there in play, lock-strafe included (the game strafes in first person itself).
+    if ((s.fp_want && !s.fp_refused) || s.fp_active || s.tp_active
+        || (gate != strafe::Gate::Off && first_person_on(mod, memory))) {
+        if (size >= 2) report[strafe::kButtonsHigh] = static_cast<std::uint8_t>(report[strafe::kButtonsHigh] | strafe::kL1 | strafe::kL2);
+        if (size >= strafe::kFullReport) report[strafe::kL2Pressure] = report[strafe::kL1Pressure] = 0;
+    }
+    // The game's aim button (L1 once mapped) held: aiming starts next tick (its reticle swapped in time).
+    s.aim_input = size >= 2 && ((report[strafe::kButtonsHigh] & strafe::kL1) == 0 || (s.fp_want && !s.fp_refused));
+    s.stick_live = size > kRightStickY && (std::abs(static_cast<int>(report[kRightStickX]) - 0x80) >= 24
+                                           || std::abs(static_cast<int>(report[kRightStickY]) - 0x80) >= 24);
+    s.left_live = size > strafe::kLeftStickY && (std::abs(static_cast<int>(report[strafe::kLeftStickX]) - 0x80) >= 24
+                                                  || std::abs(static_cast<int>(report[strafe::kLeftStickY]) - 0x80) >= 24);
+    if (size > kRightStickY) {
+        s.stick_x = (static_cast<int>(report[kRightStickX]) - 0x80) / 127.0f;
+        s.stick_y = (static_cast<int>(report[kRightStickY]) - 0x80) / 127.0f;
+    }
+    own_pad_stick(report, size);  // (older OpenRAC)
+    // Modern, in third person: the right stick is the mod's (its camera), the game's at rest.
+    if (s.stick_owned && size > kRightStickY) {
+        report[kRightStickX] = 0x80;
+        report[kRightStickY] = 0x80;
+        s.stick_live = false;
+    }
+}

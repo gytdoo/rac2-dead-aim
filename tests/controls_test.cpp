@@ -141,6 +141,43 @@ int main() {
         r = run(kCross, defaults);
         check(down(r, kCross), "physical Cross untouched");
     }
+    {   // L3: nothing by default (left to the game, which ignores it); set, its action, and the game
+        // sees it up.
+        Report r = report();
+        r[kButtonsLow] = static_cast<std::uint8_t>(r[kButtonsLow] & ~kL3);
+        rewrite(r.data(), kFullReport, defaults, Gate::Active);
+        check((r[kButtonsLow] & kL3) == 0 && !down(r, kCross), "L3 by default: left as it is, nothing pressed");
+        Config jump_l3 = defaults;
+        jump_l3.l3 = Action::Jump;
+        Report q = report();
+        q[kButtonsLow] = static_cast<std::uint8_t>(q[kButtonsLow] & ~kL3);
+        rewrite(q.data(), kFullReport, jump_l3, Gate::Active);
+        check(down(q, kCross) && (q[kButtonsLow] & kL3) != 0, "L3 set to Jump: Cross pressed, L3 up");
+    }
+    {   // Aim on/off on L3, Strafe on/off on R2: a press switches it on, the next off; holding is one press.
+        Config c = defaults;
+        c.l3 = Action::ToggleAim;
+        c.actions[kShoulderR2] = Action::ToggleStrafe;
+        Latches latches;
+        const auto step = [&](std::uint8_t high, bool l3) {
+            Report r = report(high);
+            if (l3) r[kButtonsLow] = static_cast<std::uint8_t>(r[kButtonsLow] & ~kL3);
+            rewrite(r.data(), kFullReport, c, Gate::Active, 0, &latches);
+            return r;
+        };
+        check(!down(step(0, false), kL1), "aim on/off: off at first");
+        check(down(step(0, true), kL1), "aim on/off: pressed, aiming (game L1)");
+        check(down(step(0, true), kL1) && down(step(0, false), kL1), "aim on/off: held and let go, still aiming");
+        check(!down(step(0, true), kL1), "aim on/off: pressed again, off");
+        step(0, false);
+        check(down(step(0, false), kL2), "strafe on/off: lock strafe on by default (strafing)");
+        check(!down(step(kR2, false), kL2) && !down(step(kR2, false), kL2) && !down(step(0, false), kL2),
+              "strafe on/off: pressed, switched off, and stays off when let go");
+        check(down(step(kR2, false), kL2), "strafe on/off: pressed again, strafing");
+        Report m = report();
+        rewrite(m.data(), kFullReport, c, Gate::Off, 0, &latches);
+        check(!latches.aim, "aim on/off: let go in a menu");
+    }
     {   // A turret: only Fire, on Circle; the rest untouched.
         Report r = report(kR2);
         fire_only(r.data(), kFullReport, defaults);
@@ -179,7 +216,7 @@ int main() {
     }
     {   // Toggle strafe flips the lock while held.
         Config c = defaults;
-        c.actions[kShoulderL2] = Action::ToggleStrafe;
+        c.actions[kShoulderL2] = Action::HoldStrafe;
         Report r = run(kL2, c);
         check(!down(r, kL2) && r[kL2Pressure] == 0, "lock, toggle held: runs free");
         c.lock_strafe = false;
@@ -242,7 +279,7 @@ int main() {
         check(step_choice(Intent::Unknown, 0, 5, 1) == 1, "unknown takes the port's");
     }
     {   // The manifest's values.
-        bool ok = action_from_value("x") == Action::ToggleStrafe;
+        bool ok = action_from_value("x") == Action::HoldStrafe;
         for (int i = 0; i < kActionCount; ++i) {
             ok = ok && action_from_value(action_value(static_cast<Action>(i))) == static_cast<Action>(i);
         }

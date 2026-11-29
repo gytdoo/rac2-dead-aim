@@ -9,7 +9,7 @@
 [![Platforms](https://img.shields.io/badge/platforms-Linux%20%C2%B7%20Windows%20%C2%B7%20macOS%20%C2%B7%20Android-0b2a5c)](docs/versions.md#platforms)
 [![GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-2f8fe0)](LICENSE)
 
-<a href="https://www.youtube.com/watch?v=5teKYFX7wrM"><img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/showcase.jpg" width="80%" alt="Watch the Dead Aim showcase on YouTube"></a>
+<a href="https://www.youtube.com/watch?v=_hLd2oR6oQk"><img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/showcase.jpg" width="80%" alt="Watch the Dead Aim showcase on YouTube"></a>
 
 </div>
 
@@ -18,7 +18,7 @@ Up Your Arsenal and Deadlocked. All settings are in **Pause → Options → Dead
 launcher.
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/buttons-tab.png" width="49%" alt="The Buttons tab"> <img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/camera-tab.png" width="49%" alt="The Camera tab">
+<img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/buttons-tab.png" width="49%" alt="The Buttons tab"> <img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/camera-tab.png" width="49%" alt="The Camera tab: Aim Assist previewed">
 </p>
 
 ## Install
@@ -34,21 +34,24 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 
 | Feature | What it does |
 |---|---|
-| Modern camera | A free camera for the stick, mouse and gyro. It stays where you point it and is kept out of walls with a swept sphere, as in Up Your Arsenal. **Classic** keeps the game's own camera. |
+| Modern camera | A free camera for the stick, mouse and gyro. It stays where you point it and is kept out of walls with a swept sphere, as in Up Your Arsenal. **Camera Position** frames Ratchet as Deadlocked and Up Your Arsenal do (6 behind, level) or as Going Commando does (closer in, looking a little down). The **Standard** camera style keeps the game's own camera. |
 | Aiming | Shots go where the crosshair points. Each weapon shows its own reticle, and **Crosshair** sets their size. |
 | Aim Control | **Free Movement**: holding Aim switches to first person and you can keep walking (with the game's first-person option on, it switches to third person). **Standard**: the game's stand-still aim. |
 | Lock-strafe | Ratchet keeps his back to the camera while a weapon is out, always, or never. |
-| Shoulder buttons | L1, L2, R1 and R2 can each be Jump, Fire, Crouch, Aim, Wrench or Toggle strafe. |
+| Buttons | L1, L2, R1, R2 and L3 can each Jump, Fire, Crouch, Wrench, or Hold or Toggle the aim and the strafe: Hold works while the button is held, Toggle switches on with a press and off with the next. |
 | Crouch Behavior | **Deadlocked**: holding Crouch doesn't stop a run, so Crouch + Jump long jumps and Crouch + Square throws the wrench while running, swapping to it first if a weapon is out. **Joe Wrench** also throws it in the air. **Standard** is the game's crouch. |
 | Auto Gadgets | Fire at a gadget's target (a Swingshot node, a Dynamo socket, something the Tractor Beam can carry, water or ice for the Thermanator, a Receiver Bot) equips and uses that gadget, then switches back to your weapon. |
 | Camera speed | Deadlocked's five stick speeds. Holding the stick fully sideways turns faster, as in Deadlocked. |
-| Vertical sensitivity | The vertical camera speed relative to the horizontal: Deadlocked's, Up Your Arsenal's, or your own. |
+| Vertical sensitivity | A slider for how fast the camera tilts against how fast it turns, with Deadlocked's and Up Your Arsenal's marked on it. |
+| Invert camera | Up/Down and Left/Right, set together with the game's own camera options. New games start with up looking up and left looking left. |
 | Aim assist | Near an enemy, the stick slows down and the camera follows the target, with Deadlocked's or Up Your Arsenal's values. The mouse and gyro are not affected. |
 | Tight spaces | With little room behind Ratchet, the camera moves in close and Ratchet fades out. |
 | Turrets and remotes | Fire shoots turrets, and the right stick, mouse and gyro aim them. Fire detonates Spiderbots and Visibombs. |
-| Hypnomatic robot | The robot uses your button layout. |
-| Planetoids | The camera, aiming and first person work on the Jamming Array's planetoids. First person stays level with the ground as you walk round, where the game's own tips over. |
+| Hypnomatic robot | The robot uses your button layout: Fire shoots, Wrench fires the beam, and Crouch toggles the strafe. |
+| Arenas | The Modern camera stays on in Maktar's and Joba's arenas, up the walls of Joba's drum too. |
+| Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair round the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), and the camera turns with the gravity. First person stays level with the ground as you walk round, where the game's own tips over. |
 | Mouse and gyro | Uses OpenRAC's mouse and gyro settings where the build has them. On Linux, the gyro works with the DualSense, DualShock 4, Switch Pro Controller, Joy-Cons and Steam Deck. |
+| The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game), with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9. Older builds, the 1.1.0 release included, show the same settings as text pages. |
 
 <p align="center">
 <img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/planetoid-first-person.jpg" width="70%" alt="First person on a planetoid, firing upward"><br>
@@ -66,19 +69,27 @@ Set them in **Pause → Options → Dead Aim** (L1 and R1 switch tabs) or in the
 |---|---|---|
 | Lock Strafe | Off · With weapon · Always | With weapon |
 | Crouch Behavior | Standard · Deadlocked · Joe Wrench | Deadlocked |
-| L1 · L2 · R1 · R2 | Jump · Fire · Crouch · Aim · Wrench · Toggle strafe | Jump · Aim · Crouch · Fire |
+| L1 · L2 · R1 · R2 | Hold Strafe · Toggle Strafe · Jump · Fire · Crouch · Hold Aim · Toggle Aim · Wrench | Jump · Hold Aim · Crouch · Fire |
+| L3 | The same, or Nothing | Nothing |
 | Auto Gadgets | Off · Swingshot · All | All |
 
-**Camera**: with **Classic**, only the Camera row shows.
+**Camera**: with the **Standard** camera style, only the Camera Style row shows.
 
 | Setting | Choices | Default |
 |---|---|---|
-| Camera | Modern · Classic | Modern |
+| Camera Style | Modern · Standard | Modern |
+| Camera Position | Deadlocked · Standard | Deadlocked |
 | Aim Control | Free Movement · Standard | Free Movement |
 | Crosshair | Off, 10–150% | 30% |
 | Camera Speed | Slowest · Slower · Slow · Normal · Fast | Normal |
-| Vertical Sensitivity | Deadlocked · Up Your Arsenal · Custom (30–200%) | Deadlocked |
+| Vertical Sensitivity | 30–200%, with Deadlocked's and Up Your Arsenal's marked | Deadlocked |
+| Invert Camera | Off · Vertical · Horizontal · Both | Both (for a new game) |
 | Aim Assist | Off · Deadlocked · Up Your Arsenal | Deadlocked |
+
+**Invert Camera** is the game's own Options → Camera rows (Up/Down and Left/Right movement), so
+changing either place changes both. Off is the game as it comes, where pushing the stick down looks
+up and left looks right. A new game starts on Both (up looks up, left looks left); a loaded save keeps
+what it had.
 
 **Mouse** and **Gyro** tabs appear only on OpenRAC builds without OpenRAC's own mouse and gyro
 support.
@@ -127,17 +138,19 @@ back while swimming, at cranks, vendors and scenes, in vehicles, the Glider and 
 Clank or Giant Clank.
 
 The Modern camera steps aside wherever the game frames the shot itself: other cameras (cranks,
-turrets, scripted shots), grinding, bosses and arenas that set the camera, the Glider, Clank and the
-robot.
+turrets, scripted shots), grinding, bosses that set the camera, the Glider, Clank and the robot. In
+Maktar's and Joba's arenas it stays on, stepping aside only for a set piece such as Joba's moving
+platform.
 
 </details>
 
 ## Compatibility
 
-Going Commando USA v1.01 and v2.00, with the OpenRAC 1.1.0 release or a development build. The 1.0
-releases can't load it. Built for Linux, Windows, macOS and Android; tested on Linux and Android.
-See [Versions and support](docs/versions.md) for what each OpenRAC build, disc, platform and
-controller gets.
+Going Commando USA v1.01 and v2.00. Dead Aim supports the **latest OpenRAC release (1.1.0)** and
+the **latest development builds**; development builds in between should work but aren't tested, and
+the 1.0 releases can't load it. Built for Linux, Windows, macOS and Android; tested on Linux and
+Android. See [Versions and support](docs/versions.md) for what each OpenRAC build, disc, platform
+and controller gets.
 
 > [!IMPORTANT]
 > Dead Aim can't run alongside **Contextual Wrench and Fire**, **Steam Deck Pack**, **RAC-Board** or
@@ -147,10 +160,10 @@ controller gets.
 
 ## Status
 
-Tested by hand on Linux, on the 1.1.0 release and development builds: the camera, aiming,
+Tested by hand on Linux, on the 1.1.0 release and the latest development build: the camera, aiming,
 crosshairs, menus, Auto Gadgets, grinding, cranks, swimming, the Glider, the Levitator, the Charge
-Boots with Deadlocked crouch, Giant Clank, the planetoids in first and third person, the mouse and
-the DualSense gyro. Automated runs cover a pass through every level, the planetoids, turrets, the
+Boots with Deadlocked crouch, Giant Clank, the planetoids in first and third person, Maktar's arena
+and Joba's arena drum, the mouse and the DualSense gyro. Automated runs cover a pass through every level, the planetoids, turrets, the
 Hypnomatic's robot and Crouch Behavior.
 Played on Android too, with OpenRAC's touch controls.
 
@@ -159,7 +172,9 @@ DualSense, the mod's own mouse, multiplayer parties, and Windows and macOS.
 [Reports are welcome.](https://github.com/gytdoo/rac2-dead-aim/issues)
 
 > [!NOTE]
-> The menu is drawn in OpenRAC's overlay font, as mods can't use the game's.
+> The new menu page reads the game's font and menu art from the running game, so it needs a
+> development build with mod interface 1.41 or later. Its previews use the current level's sky from
+> your OpenRAC data, with a plain sky where there is none.
 
 <details>
 <summary><b>Building from source</b></summary>
@@ -175,10 +190,15 @@ ctest --test-dir build --output-on-failure
 python3 .sdk/openrac-mod-sdk-*/tools/package_mod.py build/package/rac2_dead_aim -o dist
 ```
 
+The mod is `src/mod.cpp` and its parts in [src/parts](src/parts), one per subject (the camera,
+aiming, Auto Gadgets, the menu and so on), with the controls, gyro and wrench toss logic as
+self-contained headers beside them, tested in `tests/`.
+
 Link `build/package/rac2_dead_aim` into OpenRAC's plugin folder to try a build. Pushing a tag
 `v<version>` publishes a release the launcher can install. The controller drawing comes from
-`tools/make_art.py` (needs Pillow), the logo from `tools/make_logo.py` (needs rsvg-convert), and
-[docs/notes](docs/notes) holds the research behind the mod.
+`tools/make_art.py` (needs Pillow), the logo from `tools/make_logo.py` (needs rsvg-convert and
+shapely), the menu's title art from `tools/make_header.py`, and [docs/notes](docs/notes) holds the
+research behind the mod.
 
 </details>
 
@@ -202,6 +222,9 @@ Link `build/package/rac2_dead_aim` into OpenRAC's plugin folder to try a build. 
   [wrench throw](https://github.com/chistianh/wrench-throw) for Ratchet & Clank.
 - **Insomniac Games**: Up Your Arsenal and Deadlocked inspired the controls, the camera and the menu,
   and Deadlocked's DreadZone emblem the logo (drawn for this mod).
+- **Sean Barrett**: [stb_image](https://github.com/nothings/stb) decodes the menu's pictures (MIT,
+  [notice](LICENSE-STB-IMAGE)).
 
 Licensed under [GPL-3.0-or-later](LICENSE). The SDK's build files and workflow carry the
-[OpenRAC Mod SDK MIT notice](LICENSE-OPENRAC-SDK).
+[OpenRAC Mod SDK MIT notice](LICENSE-OPENRAC-SDK), and stb_image its
+[MIT notice](LICENSE-STB-IMAGE).
