@@ -10,7 +10,6 @@ struct Pen {
     bool dry = false;  // measuring only: nothing drawn
     bool game_font = false;  // the game's own font (g_font), else the port's
     bool art = false;        // the game's menu art too (g_art): the page drawn as the game's
-    bool debug = false;      // DEADAIM_DEBUG_LAYOUT: every shape's box outlined magenta, every text's green
     int face = -1;           // the game's font to use (0 large, 1 small, 2 bold); -1 by the size
 
     explicit Pen(const openrac_overlay* overlay) : o(overlay) {
@@ -20,8 +19,6 @@ struct Pen {
         }
         game_font = g_font.ok && openrac::overlay_has_images(o);
         art = game_font && g_art.ok;
-        static const bool debug_layout = std::getenv("DEADAIM_DEBUG_LAYOUT") != nullptr;
-        debug = debug_layout;
     }
     // The game's font for a text `h` tall (the port font's cell, whose capitals are 7/8 of it): the
     // small one under 9, else the large; its texels' size so that its capitals are as tall.
@@ -36,12 +33,6 @@ struct Pen {
     void shape(int id, float x, float y, float w, float h, std::uint32_t c, float caps = 0.3f, bool flip_x = false,
                float unit = 0) const {
         if (dry || !art || id < 0 || id >= static_cast<int>(g_art.shapes.size()) || g_art.shapes[id].aspect <= 0) return;
-        if (debug) {
-            o->rect(o->context, x, y, w, 0.5f, 0xFF00FFFFu);
-            o->rect(o->context, x, y + h - 0.5f, w, 0.5f, 0xFF00FFFFu);
-            o->rect(o->context, x, y, 0.5f * ax, h, 0xFF00FFFFu);
-            o->rect(o->context, x + w - 0.5f * ax, y, 0.5f * ax, h, 0xFF00FFFFu);
-        }
         const GameShape& sh = g_art.shapes[id];
         const float tw = w / ax;  // the box's true width
         const auto map = [&](float u, float natural, float full) {
@@ -441,11 +432,7 @@ float art_text_run(const Pen& p, int face, float x, float y, float h, std::uint3
 }
 float art_width(const Pen& p, int face, float h, const std::string& t) { return art_text_run(p, face, 0, 0, h, 0, t, false); }
 void art_text(const Pen& p, int face, float x, float y, float h, std::uint32_t c, const std::string& t) {
-    const float w = art_text_run(p, face, x, y, h, c, t, !p.dry);
-    if (p.debug && !p.dry) {
-        p.o->rect(p.o->context, x, y, w, 0.5f, 0x00FF00FFu);
-        p.o->rect(p.o->context, x, y + h * 0.875f, w, 0.5f, 0x00FF00FFu);
-    }
+    art_text_run(p, face, x, y, h, c, t, !p.dry);
 }
 // `t` broken into lines no wider than `w`.
 std::vector<std::string> art_wrap(const Pen& p, int face, float h, const std::string& t, float w) {
