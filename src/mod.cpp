@@ -29,6 +29,7 @@
 #include "third_party/stb_image.h"
 
 #include "openrac/mod.hpp"
+#include "openrac/games/rac2.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -116,6 +117,19 @@ void load(openrac::Mod& mod) {
         g_fancy = r == OPENRAC_HOOK_OK;
         if (r != OPENRAC_HOOK_OK) mod.warn("the menu page's overlay was refused (" + std::to_string(r) + "): the text pages");
     }
+    // The view along the boom within the camera's own tick, where this OpenRAC has the hook point
+    // (development builds; the 1.1.0 release has not: there align_view's guess stands). Asked only
+    // where it is known to be there (hook_entry, interface 1.21): a hook point refused fails the load
+    // on the 1.1.0 release, whatever the mod does with the error.
+    if (mod.api().api_minor >= 21 && mod.hook_entry<openrac::rac2::FollowCamera_ReadStick>() != nullptr) try {
+        mod.hook<openrac::rac2::FollowCamera_ReadStick>([](auto original, std::uint32_t camera, std::uint32_t turn, std::uint32_t tilt) {
+            original(camera, turn, tilt);
+            if (g_view_hook) view_hook_after(camera);
+        });
+        g_view_hook = true;
+    } catch (const openrac::Error&) {
+        g_view_hook = false;
+    }
     mod.on_frame(auto_frame);
     mod.on_frame(frame);
     mod.on_frame(aim_frame);  // after the camera is placed
@@ -136,4 +150,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("rac2-dead-aim", "0.2.0", load)
+OPENRAC_MOD_CPP("rac2-dead-aim", "0.2.1", load)

@@ -12,16 +12,23 @@ void on_pad(int port, std::uint8_t* report, int size) {
     s.intent_at = std::chrono::steady_clock::now();
     const bool menu = strafe::opening_menu(report, size);
     const strafe::Gate gate = menu ? strafe::Gate::Off : gate_now(mod);
+    // On the mod's pages (out of play only: the d-pad picks weapons in play) the left stick moves the
+    // cursor up and down as on the game's own menus.
+    static strafe::MenuStick menu_stick;
+    if (g_shown != -2 && gate == strafe::Gate::Off) strafe::menu_stick(report, size, menu_stick);
+    else menu_stick = strafe::MenuStick{};
     const std::int32_t item = memory.read<std::int32_t>(kHeroItem);
     strafe::Config config = s.config;
+    // (Through an Auto Gadget's use, or a wrench throw's, the weapon it took the hand from.)
+    const std::int32_t lent = g_auto.phase != AutoPhase::Idle && g_auto.previous != 0 ? g_auto.previous : throw_item_before();
     config.lock_strafe = s.lock == Lock::Always
-        || (s.lock == Lock::Weapon && gate != strafe::Gate::Off
-            && is_weapon(g_auto.phase != AutoPhase::Idle && g_auto.previous != 0 ? g_auto.previous : item));
+        || (s.lock == Lock::Weapon && gate != strafe::Gate::Off && is_weapon(lent != 0 ? lent : item));
     // The Hypnomatic's robot: the player's layout on its buttons. Fire is its gun (Square; the
     // Receiver Bot's too, as played); Wrench is the beam (Circle); the face buttons swapped so
     // Circle shoots and Square beams, as Ratchet's fire and wrench sit. Crouch (it has none) toggles
-    // the strafe, held for it as for Ratchet with a weapon; Aim lets the strafe go (it looks only
-    // standing still).
+    // the strafe, held for it as for Ratchet with a weapon. Aim is kept from the game (its look stands
+    // the robot still and takes the camera): the mod's camera zooms in over its shoulder instead,
+    // walking and strafing on.
     const std::uint8_t form = memory.read<std::uint8_t>(kHeroForm);
     if (form == kRobotForm) {
         config.lock_strafe = s.lock != Lock::Off && gate != strafe::Gate::Off;
@@ -29,7 +36,7 @@ void on_pad(int port, std::uint8_t* report, int size) {
         config.wrench_button = strafe::kCircle;
         config.swap_circle_square = true;
         config.crouch_toggles = true;
-        config.aim_releases_strafe = true;
+        config.aim_to_game = false;
     }
     // The drawn page: L1 / R1 change the tab, Square asks to restore the defaults (taken in its frame).
     if (g_drawn && g_shown == -1 && size >= 2) {
@@ -53,7 +60,8 @@ void on_pad(int port, std::uint8_t* report, int size) {
     }
     if (form == 0) auto_pad(report, size, gate);
     // Crouch: Deadlocked's on the run, and the wrench toss (crouch_pad). In play only.
-    crouch_pad(mod, memory, report, size, s.crouch != CrouchMode::Standard && form == 0 && in_play && !menu && gate == strafe::Gate::Active);
+    const bool on_foot = form == 0 && in_play && !menu && gate == strafe::Gate::Active;
+    crouch_pad(mod, memory, report, size, s.crouch != CrouchMode::Standard && on_foot, done.throw_wrench && on_foot, done.strafe);
     s.aim_held = done.aim;
     // Aim with movement: the aim button asks for the other view (first person, or third person for a
     // player in first person); the game's L1 and L2 kept from it (in first person they fire), and

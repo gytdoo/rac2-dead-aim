@@ -1,5 +1,81 @@
 # Changelog
 
+## 0.2.1
+
+A Wrench Throw button, throws that never stop Ratchet, the Hypnomatic's robots aiming like
+Ratchet does, a camera that keeps clear of Oozla's platforms and Joba's drum, and a tidier menu.
+
+### The wrench
+
+- **Wrench Throw** (new): a button of its own for the throw, on **L3 by default**. With Crouch
+  Behavior on Deadlocked or Joe Wrench it throws at once wherever Crouch + Square throws; with
+  Standard, it presses the game's own throw on the ground.
+- **No more stops.** Standing or crouched, Crouch + Square and Wrench Throw now toss the wrench at
+  once, as on the run, instead of the game's crouch-throw that held Ratchet for a second.
+- **With a weapon out**, the wrench comes out for the throw and the weapon goes back in hand after
+  the catch, standing, running or (Joe Wrench) in the air, where Square used to become the Hyper
+  Strike.
+- **At the crosshair.** A throw made while strafing (lock-strafe with a weapon, or a held strafe)
+  flies at what the crosshair is on, as shots do, with the Modern camera. Lock-strafe holds through
+  the throw.
+- **Joe Wrench** throws on Gravity Boots surfaces too (magnetic strips, Joba's drum walls), and in
+  every jump, high and long ones included.
+- A second press while the wrench is out counts only in the moment before the catch; one made
+  early in the flight no longer throws by itself when the wrench comes back.
+
+### The Hypnomatic's robots
+
+- **The Modern camera follows them**, instead of the game's camera.
+- **Their shots fly at the crosshair**, up, down and sideways, as Ratchet's weapons do, and they
+  show the same crosshair, at the Crosshair setting's size.
+- **Aim** zooms the camera in over the robot's shoulder instead of the game's stand-still look, so
+  the robot keeps walking and strafing while aiming.
+- **Taking one over** cuts cleanly to the camera behind it, crosshair centred from the start.
+
+### Buttons
+
+- **Hold to Strafe** and **Hold to Aim** are the new names of Hold Strafe and Hold Aim. Saved
+  settings carry over.
+- The Hypnomatic's robots: Hold to Strafe and Toggle Strafe strafe as on foot, with Crouch toggling
+  the strafe only for a layout that has no strafe button.
+
+### Camera
+
+Much of the Modern camera was rebuilt this release, following how Up Your Arsenal's and Deadlocked's
+cameras work in their decompilations: where it hangs from, what may pull it in, and how its view is
+aimed. Where that shows:
+
+- **Deadlocked's eye.** The Modern camera hangs from Ratchet himself, as Deadlocked's does, and
+  holds level through a jump: all the way through a single jump, and through a double jump until it
+  would drop below his feet. Landing on something higher, it rises into place at the length it
+  keeps, with no dive in first.
+- **Oozla's tractor-beam platforms**: no sudden zoom when looking up on one (its top counts as a
+  floor past its edge), no dive when flipping onto one, and no catching inside one.
+- **Joba's drum**: the camera no longer dips through the curved floor.
+- **Objects** (crates, enemies, a platform drifting past) no longer pull the camera in by crossing
+  its line, only by touching it, as in Deadlocked.
+- **Close in**, pressed against a wall or a platform, the view looks straight along the camera's
+  line instead of flicking from side to side (on OpenRAC development builds; the 1.1.0 release
+  keeps 0.2's view there).
+- After a camera switch, the Modern camera's view is its own from the first moment; the game used
+  to ease it in from the shot before over about a second.
+
+### The menu
+
+- **The logo comes alive.** On opening the page, the emblem settles in and its crosshair fires: a
+  bolt races along the wordmark's scan line, drawing it, and the letters open out of the line. Then
+  the crosshair and the V breathe with a slow pulse of light, and a glint runs along the line every
+  7 to 10 seconds.
+- **The Standard camera style** keeps every Camera row in place: the Modern camera's settings are
+  dimmed and skipped, while **Invert Camera** and **Camera Speed** stay, Camera Speed then setting
+  the game's own camera rotation speed (Slow, Medium, Fast) from its Options → Camera page.
+- **The left stick** moves through the page's rows, as on the game's own menus.
+- **On the keyboard** the L3 row shows a controller's L3: OpenRAC's keyboard has no key for it (it
+  showed the movement keys, WASD).
+- The controller drawing on the Buttons tab holds still while moving through the rows and changing
+  them, and the rows keep their height.
+- Clearer wording here and there.
+
 ## 0.2.0
 
 A new menu, more camera settings, the Modern camera in the arenas, true aim on curved gravity
@@ -12,13 +88,13 @@ A new menu, more camera settings, the Modern camera in the arenas, true aim on c
   shapes, read from the running game (nothing of the game's is shipped with the mod). Options on
   the right, a picture of what they do on the left, and what the chosen value does under them.
 - **Live previews** on the Camera tab play each setting as it is set, in a little training room
-  under the current level's own sky (taken from your OpenRAC data): Camera Style, Camera Position,
+  under the current level's own sky (taken from the OpenRAC data): Camera Style, Camera Position,
   Camera Speed, Vertical Sensitivity, Invert Camera, Aim Assist and Aim Control run on the mod's
   real numbers, and Crosshair shows the crosshair at the size it has in play.
 - The Buttons tab's controller is larger and redrawn (its sticks, bumpers and triggers), and it
   lights everything a row touches: Crouch Behavior lights the crouch button with Square for
   Deadlocked, and Square and Cross for Joe Wrench, along with any shoulder or L3 doing the same.
-- Help texts show your device's button icons (the game's own on a PlayStation pad).
+- Help texts show the device's own button icons (the game's own on a PlayStation pad).
 - The page fills the screen at any shape, from 4:3 to 32:9: on a narrower one the preview gives way
   first, and the controller's face-button labels move under it.
 - Every build before interface 1.41, the 1.1.0 release among them, shows the settings as text
@@ -74,7 +150,7 @@ A new menu, more camera settings, the Modern camera in the arenas, true aim on c
 ## 0.1.3
 
 - Crouch Behavior: Crouch + Square on the run with a weapon out swaps to the wrench and throws it
-  without stopping (it stopped him in the game's crouch). Fire then brings your weapon back, as
+  without stopping (it stopped him in the game's crouch). Fire then brings the weapon back, as
   after the game's own Square.
 - The Hypnomatic's robot: on Yeedil's Receiver Bots, Fire shoots (it fired the Hypnomatic's beam,
   which stays on the Wrench button).

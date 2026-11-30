@@ -35,6 +35,7 @@ Report report(std::uint8_t high = 0, std::uint8_t low = 0) {
 }
 
 bool down(const Report& r, std::uint8_t bit) { return (r[kButtonsHigh] & bit) == 0; }
+bool down_low(const Report& r, std::uint8_t bit) { return (r[kButtonsLow] & bit) == 0; }
 
 Report run(std::uint8_t high, const Config& config, Gate gate = Gate::Active) {
     Report r = report(high);
@@ -105,11 +106,97 @@ void toss_tests() {
     bool launched = false;
     for (int t = 0; t < 12; ++t) launched = launched || busy.step(false, true, 0.0f, false).launch;
     check(launched, "toss: a press kept until the wrench is back");
+    toss::Motion early;
+    early.request();
+    for (int t = 0; t < 40; ++t) early.step(false, false, 0.0f, false);  // the wrench out a while
+    bool late = false;
+    for (int t = 0; t < 30; ++t) late = late || early.step(false, true, 0.0f, false).launch;
+    check(!late, "toss: a press early in the flight not thrown when the wrench comes back");
     check(toss::arm({}).empty() && toss::arm({1, 0, 0, 0}).size() == 3, "toss: the arm posed only while needed");
     check(toss::catch_reach(10.0f) == 0.0f && toss::catch_reach(1.5f) == 1.0f, "toss: the reach from distance");
 }
 
+// Wrench Throw: an input of its own, pressing no game button (crouch.ipp throws on its press). And
+// the Hypnomatic's robot with the strafe on buttons of their own: Hold to strafe and Toggle strafe
+// strafe as on foot (Crouch toggling it too, for a layout with no strafe button).
+void throw_and_robot_strafe_tests() {
+    {
+        Config c;
+        c.actions[kShoulderR2] = Action::Throw;
+        Report r = report(kR2);
+        const Outcome o = rewrite(r.data(), kFullReport, c, Gate::Active);
+        check(o.throw_wrench, "throw: the Throw input is seen");
+        check(!down(r, kSquare) && !down(r, kCircle) && !down(r, kR1) && !down(r, kR2) && !down(r, kCross),
+              "throw: no game button pressed for it");
+        Config l3 = Config{};
+        l3.l3 = Action::Throw;
+        Report q = report(0, kL3);
+        const Outcome o3 = rewrite(q.data(), kFullReport, l3, Gate::Active);
+        check(o3.throw_wrench && (q[kButtonsLow] & kL3) != 0, "throw: on L3, the game sees L3 up");
+    }
+    {
+        Config robot;
+        robot.fire_button = kSquare;
+        robot.wrench_button = kCircle;
+        robot.crouch_toggles = true;
+        robot.aim_releases_strafe = true;
+        robot.actions = {Action::Jump, Action::HoldStrafe, Action::ToggleStrafe, Action::Fire};
+        Report r = run(0, robot);
+        check(down(r, kL2), "robot strafe buttons: strafing with nothing held");
+        r = run(kL2, robot);
+        check(!down(r, kL2) && !down(r, kL1), "robot strafe buttons: Hold to strafe held lets it go (no aim)");
+        Latches latches;
+        Report a = report(kR1);
+        rewrite(a.data(), kFullReport, robot, Gate::Active, 0, &latches);
+        check(!down(a, kL2) && !down(a, kR1), "robot strafe buttons: Toggle strafe pressed switches it off, no R1");
+        Report b = report();
+        rewrite(b.data(), kFullReport, robot, Gate::Active, 0, &latches);
+        check(!down(b, kL2), "robot strafe buttons: off it stays when let go");
+        Report c = report(kR1);
+        rewrite(c.data(), kFullReport, robot, Gate::Active, 0, &latches);
+        Report d = report();
+        rewrite(d.data(), kFullReport, robot, Gate::Active, 0, &latches);
+        check(down(d, kL2), "robot strafe buttons: the next press switches it back on");
+        robot.actions = {Action::Jump, Action::Aim, Action::Crouch, Action::Fire};  // no strafe button
+        r = run(kR1, robot);
+        check(!down(r, kL2) && !down(r, kR1), "robot, no strafe button: Crouch lets the strafe go");
+    }
+}
+
+// The mod's pages: the left stick up and down pressed as the d-pad (the port moves the cursor by the
+// d-pad only): once past half way, then after the delay, then repeating; not leaning sideways, nor
+// over the d-pad held.
+void menu_stick_tests() {
+    MenuStick m;
+    int presses = 0, first_repeat = -1;
+    for (int t = 0; t < 60; ++t) {
+        Report r = report();
+        r[kLeftStickY] = 0xF0;  // down
+        menu_stick(r.data(), kFullReport, m);
+        if (down_low(r, kDown)) {
+            ++presses;
+            if (t > 0 && first_repeat < 0) first_repeat = t;
+        }
+        if (t == 0) check(down_low(r, kDown) && r[kDownPressure] == 0xFF, "menu stick: a push down presses Down at once");
+    }
+    check(first_repeat == kMenuStickFirst, "menu stick: the repeat after the delay");
+    check(presses == 1 + 1 + (59 - kMenuStickFirst) / kMenuStickNext, "menu stick: then every few reports");
+    MenuStick side;
+    Report r = report();
+    r[kLeftStickY] = 0x20;
+    r[kLeftStickX] = 0x00;  // more left than up
+    menu_stick(r.data(), kFullReport, side);
+    check(!down_low(r, kUp) && !down_low(r, kDown), "menu stick: leaning sideways presses nothing");
+    MenuStick pad;
+    Report d = report(0, kUp);
+    d[kLeftStickY] = 0xF0;
+    menu_stick(d.data(), kFullReport, pad);
+    check(down_low(d, kUp) && !down_low(d, kDown), "menu stick: the d-pad held is left alone");
+}
+
 int main() {
+    menu_stick_tests();
+    throw_and_robot_strafe_tests();
     run_crouch_tests();
     toss_tests();
     const Config stock = stock_config();
@@ -141,12 +228,18 @@ int main() {
         r = run(kCross, defaults);
         check(down(r, kCross), "physical Cross untouched");
     }
-    {   // L3: nothing by default (left to the game, which ignores it); set, its action, and the game
-        // sees it up.
+    {   // L3: Wrench Throw by default (an input of the mod's: the game sees L3 up, nothing pressed);
+        // Nothing leaves it to the game (which ignores it); set, its action, and the game sees it up.
         Report r = report();
         r[kButtonsLow] = static_cast<std::uint8_t>(r[kButtonsLow] & ~kL3);
-        rewrite(r.data(), kFullReport, defaults, Gate::Active);
-        check((r[kButtonsLow] & kL3) == 0 && !down(r, kCross), "L3 by default: left as it is, nothing pressed");
+        const Outcome by_default = rewrite(r.data(), kFullReport, defaults, Gate::Active);
+        check(by_default.throw_wrench && (r[kButtonsLow] & kL3) != 0 && !down(r, kCross), "L3 by default: Wrench Throw, nothing pressed");
+        Config none_l3 = defaults;
+        none_l3.l3 = Action::None;
+        Report n = report();
+        n[kButtonsLow] = static_cast<std::uint8_t>(n[kButtonsLow] & ~kL3);
+        rewrite(n.data(), kFullReport, none_l3, Gate::Active);
+        check((n[kButtonsLow] & kL3) == 0 && !down(n, kCross), "L3 Nothing: left as it is, nothing pressed");
         Config jump_l3 = defaults;
         jump_l3.l3 = Action::Jump;
         Report q = report();
@@ -187,12 +280,12 @@ int main() {
         check(!down(q, kCircle), "turret: nothing held, nothing pressed");
     }
     {   // The Hypnomatic's attack robot: Fire is Square, Wrench Circle (its beam), Crouch the toggle,
-        // Aim lets the strafe go.
+        // Aim the mod's own (no L1: the game's look would stand it still), strafing on.
         Config robot = defaults;
         robot.fire_button = kSquare;
         robot.wrench_button = kCircle;
         robot.crouch_toggles = true;
-        robot.aim_releases_strafe = true;
+        robot.aim_to_game = false;
         Report r = run(0, robot);
         check(down(r, kL2), "robot: strafing with nothing held");
         r = run(kR2, robot);
@@ -200,7 +293,7 @@ int main() {
         r = run(kR1, robot);
         check(!down(r, kR1) && !down(r, kL2), "robot: Crouch toggles the strafe off, presses no R1");
         r = run(kL2, robot);
-        check(down(r, kL1) && !down(r, kL2), "robot: Aim lets the strafe go");
+        check(!down(r, kL1) && down(r, kL2), "robot: Aim presses no L1 and keeps strafing");
         r = run(kL1, robot);
         check(down(r, kCross) && down(r, kL2), "robot: Jump still strafing");
         robot.swap_circle_square = true;

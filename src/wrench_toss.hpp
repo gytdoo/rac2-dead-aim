@@ -35,14 +35,20 @@ struct Step {
 // One tick at a time, while the same wrench is in play.
 class Motion {
 public:
-    static constexpr int kBuffer = 90;   // ticks a press waits for the wrench to be back in hand
     static constexpr int kRelease = 8;   // the swing's tick the wrench leaves
+    // Ticks a press is kept: kWait for the wrench to be back in hand, then through the wind-up to the
+    // release. (A press a moment before the catch still throws; one early in the flight is let go:
+    // kept 1.5 s, as Joebannerlord's queues one, it threw by itself when the wrench came back.)
+    static constexpr int kWait = 12;
+    static constexpr int kBuffer = kWait + kRelease + 1;
     static constexpr int kFinal = 21;    // the swing's last tick
 
     // A press: a throw is wanted (kept kBuffer ticks while the wrench is out).
     void request() {
         if (pending_ == 0) pending_ = kBuffer;
     }
+
+    bool pending() const { return pending_ > 0; }
 
     // `aim` the arm raised, `ready` the wrench in hand, `returning` how near the returning wrench
     // is (0 to 1), `caught` it came back this tick.

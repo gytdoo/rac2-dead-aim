@@ -56,7 +56,13 @@ void art_page(const Pen& p) {
     const float vx = 12, vw = cx - gutter * ax - 12, vh = bottom - top;
     // The cards as tall as the list's share of the column takes (most a tab has: 8), so what the
     // option does keeps room for its words and a slider's track.
-    const float step = std::fmin(34.0f, ((bottom - top) * 0.7f - 16) / std::max(1, nrows));
+    // Every row as tall as on the page's longest tab (Standard's Camera tab, a row alone, keeps the
+    // height it has among the others).
+    int most = nrows;
+    for (const Tab& t : g_tabs) {
+        if (t.rows && (!t.own || !openrac_input())) most = std::max(most, static_cast<int>(t.rows().size()));  // the tabs shown
+    }
+    const float step = std::fmin(34.0f, ((bottom - top) * 0.7f - 16) / std::max(1, most));
     const float card_h = step - 5, list_y = top;
     // The title, over the picture; the tabs, over the options (L1 and R1 at their ends).
     const std::string title = kPageName;
@@ -64,7 +70,7 @@ void art_page(const Pen& p) {
     // font without it).
     if (g_art.header != 0) {
         const float hh = 26, hw = hh * g_art.header_w / static_cast<float>(g_art.header_h) * ax;
-        p.picture(g_art.header, vx + vw / 2 - hw / 2, 6, hw, hh, 0xFFFFFFFFu);
+        header_draw(p, vx + vw / 2 - hw / 2, 6, hh / g_art.header_h, ax, art_clock() - g_page_opened);
     } else {
         const float title_w = art_width(p, 2, 14, title) + 56 * ax, title_x = vx + vw / 2 - title_w / 2;
         art_plate(p, title_x, 8, title_w, 22, false);
@@ -104,13 +110,13 @@ void art_page(const Pen& p) {
                                       : row.label == "R1" ? OPENRAC_PAD_R1 : row.label == "R2" ? OPENRAC_PAD_R2 : OPENRAC_PAD_L3;
             button_icon(p, x0 + 10 * ax, line_y - 1.5f, 12, bit, on);
         } else {
-            art_text(p, 0, x0 + 10 * ax, line_y, ts, on ? kArtText : kArtTextDim, row.label);
+            art_text(p, 0, x0 + 10 * ax, line_y, ts, row.off ? kArtTextOff : on ? kArtText : kArtTextDim, row.label);
         }
         const std::vector<std::string> values = values_of(row);
         if (values.empty()) continue;
         const int v = std::clamp(row.current(), 0, static_cast<int>(values.size()) - 1);
         const float right = x0 + w - (on ? 18 : 10) * ax, vw_ = art_width(p, 0, ts, values[v]);
-        art_text(p, 0, right - vw_, line_y, ts, on ? kArtOrange : kArtText, values[v]);
+        art_text(p, 0, right - vw_, line_y, ts, row.off ? kArtTextOff : on ? kArtOrange : kArtText, values[v]);
         if (on && values.size() > 1) {
             p.shape(75, right - vw_ - 9 * ax, line_y + ts * 0.43f - 4, 4.5f * ax, 8, kArtOrange);
             p.shape(74, right + 4 * ax, line_y + ts * 0.43f - 4, 4.5f * ax, 8, kArtOrange);

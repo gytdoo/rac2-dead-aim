@@ -68,6 +68,11 @@ struct GameArt {
     int hoop = 0;                         // and a thin ring, for a large circle
     int dot = 0;                          // and a hard-edged disc (the figures' joints)
     int header = 0, header_w = 0, header_h = 0;  // the page's title: our emblem and wordmark (header_art.hpp)
+    // Its emblem's crosshair and visor (the V), each a glow and the part itself, on canvases
+    // kHeaderGlowPad wider all round than the emblem (at the header's left), to animate over it.
+    int glow_cross = 0, glow_visor = 0, part_cross = 0, part_visor = 0, glow_w = 0, glow_h = 0;
+    int streak = 0;            // a soft level bar: the header laser's tail, the opening's edges, the glint
+    int letters = 0, scan = 0;  // the wordmark's letters, and its scan line, on header-size canvases
     int sky = 0, sky_level = -2;          // the level's own sky (its 360-degree picture in the player's data), and which
     std::uint32_t horizon = 0x2A3E58FFu;  // its colour along the horizon (the floor fades into it)
     std::vector<GameShape> shapes;  // by the model's id
@@ -321,7 +326,29 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
             art.header_w = w, art.header_h = h;
             stbi_image_free(rgba);
         }
+        const auto load = [&mod, &art](const unsigned char* png, int size) {
+            int w = 0, h = 0, n = 0;
+            unsigned char* px = stbi_load_from_memory(png, size, &w, &h, &n, 4);
+            if (px == nullptr) return 0;
+            const int image = mod.overlay_image_create(w, h, px, true);
+            art.glow_w = w, art.glow_h = h;
+            stbi_image_free(px);
+            return image;
+        };
+        art.glow_cross = load(kHeaderGlowCrosshairPng, static_cast<int>(sizeof kHeaderGlowCrosshairPng));
+        art.glow_visor = load(kHeaderGlowVisorPng, static_cast<int>(sizeof kHeaderGlowVisorPng));
+        art.part_cross = load(kHeaderCrosshairPng, static_cast<int>(sizeof kHeaderCrosshairPng));
+        art.part_visor = load(kHeaderVisorPng, static_cast<int>(sizeof kHeaderVisorPng));
+        int sw = art.glow_w, sh = art.glow_h;  // (load keeps the glow's size: the header-size ones after)
+        art.letters = load(kHeaderLettersPng, static_cast<int>(sizeof kHeaderLettersPng));
+        art.scan = load(kHeaderScanPng, static_cast<int>(sizeof kHeaderScanPng));
+        art.glow_w = sw, art.glow_h = sh;
     }
+    art.streak = make(128, 32, [](float u, float v) {
+        const float across = std::exp(-((v - 0.5f) / 0.2f) * ((v - 0.5f) / 0.2f));
+        const float ends = std::clamp(std::fmin(u, 1.0f - u) * 4.0f, 0.0f, 1.0f);
+        return across * ends;
+    });
     art.hoop = make(256, 256, [](float u, float v) {
         const float d = std::hypot(u - 0.5f, v - 0.5f) * 2;
         return std::clamp((1 - d) * 128, 0.0f, 1.0f) * std::clamp((d - 0.985f) * 128, 0.0f, 1.0f);

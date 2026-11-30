@@ -39,8 +39,11 @@ constexpr int kFullReport = 18;
 // Bits of kButtonsLow.
 constexpr std::uint8_t kL3 = 0x02;  // the left stick pressed in (Going Commando does nothing with it)
 constexpr std::uint8_t kStart = 0x08;
+constexpr std::uint8_t kUp = 0x10;
 constexpr std::uint8_t kRight = 0x20;
+constexpr std::uint8_t kDown = 0x40;
 constexpr std::uint8_t kLeft = 0x80;
+constexpr int kUpPressure = 8, kDownPressure = 9;
 
 // Bits of kButtonsHigh.
 constexpr std::uint8_t kL2 = 0x01;
@@ -66,8 +69,10 @@ constexpr int kR2Pressure = 17;
 // buttons' only (older OpenRAC): a shoulder always does something.
 // Hold: while the button is held (Hold Strafe turns Lock Strafe the other way, Aim aims). Toggle: a
 // press switches it on, the next off. Each Hold beside its Toggle, the menu's order.
-enum class Action : std::uint8_t { HoldStrafe = 0, ToggleStrafe, Jump, Fire, Crouch, Aim, ToggleAim, Wrench, None };
-constexpr int kActionCount = 9;
+// Throw: the wrench thrown, as Crouch + Square would (on the run the mod's toss, standing the game's
+// own throw: the caller's, crouch.ipp); it presses no game button itself.
+enum class Action : std::uint8_t { HoldStrafe = 0, ToggleStrafe, Jump, Fire, Crouch, Aim, ToggleAim, Wrench, Throw, None };
+constexpr int kActionCount = 10;
 
 struct ActionInfo {
     const char* value;  // the manifest's value
@@ -78,14 +83,15 @@ struct ActionInfo {
 // it does most of the time: what it does anywhere else (swimming, ...) is the game's, as for that
 // button.
 constexpr std::array<ActionInfo, kActionCount> kActions{{
-    {"strafe", "Hold strafe"},
+    {"strafe", "Hold to strafe"},
     {"strafe_latch", "Toggle strafe"},
     {"jump", "Jump"},
     {"fire", "Fire"},
     {"crouch", "Crouch"},
-    {"aim", "Hold aim"},
+    {"aim", "Hold to aim"},
     {"aim_latch", "Toggle aim"},
     {"wrench", "Wrench"},
+    {"throw", "Wrench throw"},
     {"none", "Nothing"},
 }};
 
@@ -140,7 +146,7 @@ struct Config {
     std::array<Action, kShoulderCount> actions{Action::Jump, Action::Aim, Action::Crouch, Action::Fire};
     std::array<Action, kMouseButtonCount> mouse{Action::Fire, Action::Wrench, Action::None};  // (older OpenRAC)
     // L3 (the left stick pressed in), free in the game: an action of its own, Nothing by default.
-    Action l3 = Action::None;
+    Action l3 = Action::Throw;
     // The game's buttons the actions press, for a body other than Ratchet's (the Hypnomatic's
     // robot): Fire and Wrench may swap, Crouch may be the strafe toggle, and Aim may let the strafe
     // go (the robot looks only standing still and not strafing).
@@ -148,6 +154,9 @@ struct Config {
     std::uint8_t wrench_button = kSquare;
     bool crouch_toggles = false;
     bool aim_releases_strafe = false;
+    // Aim presses the game's L1 (its look). The Hypnomatic's robot's does not: the game's look stands
+    // it still and takes the camera, so its Aim is the mod's own (camera.ipp zooms in).
+    bool aim_to_game = true;
     // The face buttons Circle and Square swapped (the robot: its shot on Circle and its beam on
     // Square, as Ratchet's fire and wrench sit).
     bool swap_circle_square = false;
@@ -195,6 +204,7 @@ struct Outcome {
     bool crouch = false;
     bool aim = false;
     bool wrench = false;
+    bool throw_wrench = false;  // a Throw input held (crouch.ipp throws on its press)
 };
 
 inline bool held(std::uint8_t byte, std::uint8_t bit) { return (byte & bit) == 0; }
@@ -250,6 +260,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
                 break;
             case Action::Aim: out.aim = true; aim = std::max(aim, pressure); break;
             case Action::Wrench: out.wrench = true; wrench = std::max(wrench, pressure); break;
+            case Action::Throw: out.throw_wrench = true; break;
             case Action::None: break;
         }
     };
@@ -296,7 +307,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     press(out.jump, kCross, kCrossPressure, jump);
     press(out.fire, config.fire_button, pressure_of(config.fire_button), fire);
     press(out.crouch, kR1, kR1Pressure, crouch);
-    press(out.aim, kL1, kL1Pressure, aim);
+    press(out.aim && config.aim_to_game, kL1, kL1Pressure, aim);
     press(out.wrench, config.wrench_button, pressure_of(config.wrench_button), wrench);
     report[kButtonsHigh] = buttons;
     return out;
@@ -357,6 +368,34 @@ inline Intent read_intent(const std::uint8_t* report, int size) {
         if (x < -dead) return Intent::Previous;
     }
     return Intent::Unknown;
+}
+
+// The left stick's up and down as the d-pad's on the mod's pages, which the port moves through by
+// the d-pad only (its Left and Right come from the stick past a third, as above): a press as the
+// stick goes past half way, then again after kMenuStickFirst reports and every kMenuStickNext while
+// it is held, as the game's own menus repeat. The d-pad held, left to itself.
+struct MenuStick {
+    int dir = 0;   // -1 up, 1 down, 0 neither
+    int held = 0;  // reports it has been
+};
+constexpr int kMenuStickFirst = 24, kMenuStickNext = 6;
+inline void menu_stick(std::uint8_t* report, int size, MenuStick& m) {
+    if (report == nullptr || size < 6) {
+        m = MenuStick{};
+        return;
+    }
+    const int x = static_cast<int>(report[kLeftStickX]) - 0x80, y = static_cast<int>(report[kLeftStickY]) - 0x80;
+    const int dir = std::abs(y) > 0x40 && std::abs(y) > std::abs(x) ? (y < 0 ? -1 : 1) : 0;
+    if (dir != m.dir) {
+        m.dir = dir;
+        m.held = 0;
+    } else if (dir != 0) {
+        ++m.held;
+    }
+    if (dir == 0 || held(report[kButtonsLow], kUp) || held(report[kButtonsLow], kDown)) return;
+    if (m.held != 0 && (m.held < kMenuStickFirst || (m.held - kMenuStickFirst) % kMenuStickNext != 0)) return;
+    report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] & ~(dir < 0 ? kUp : kDown));
+    if (size >= kFullReport) report[dir < 0 ? kUpPressure : kDownPressure] = 0xFF;
 }
 
 // A choice's new index for a change the port reports (`said`), the choice now at `current` of

@@ -2,7 +2,7 @@
   "format": 2,
   "id": "rac2-dead-aim",
   "name": "Dead Aim",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "author": "gytdoo",
   "description": "Deadlocked-style controls and camera for Going Commando: lock-strafe, remappable buttons, a free camera for the stick, mouse and gyro, aiming on the move, each weapon's own crosshair, aim assist, Auto Gadgets and a menu in the game's own look. Settings: Pause > Options > Dead Aim.",
   "license": "GPL-3.0-or-later",
@@ -29,7 +29,7 @@
       "type": "choice",
       "default": "weapon",
       "section": "Buttons",
-      "description": "Keeps Ratchet's back to the camera: never, while a weapon is out, or always. A Hold strafe button turns it the other way while held, a Toggle strafe button at each press.",
+      "description": "Keeps Ratchet's back to the camera: never, while a weapon is out, or always. A Hold to strafe button turns it the other way while held, a Toggle strafe button at each press.",
       "choices": [
         {
           "value": "off",
@@ -76,7 +76,7 @@
       "choices": [
         {
           "value": "strafe",
-          "name": "Hold strafe"
+          "name": "Hold to strafe"
         },
         {
           "value": "strafe_latch",
@@ -96,7 +96,7 @@
         },
         {
           "value": "aim",
-          "name": "Hold aim"
+          "name": "Hold to aim"
         },
         {
           "value": "aim_latch",
@@ -105,6 +105,10 @@
         {
           "value": "wrench",
           "name": "Wrench"
+        },
+        {
+          "value": "throw",
+          "name": "Wrench throw"
         }
       ],
       "description": "What L1 does as Ratchet."
@@ -118,7 +122,7 @@
       "choices": [
         {
           "value": "strafe",
-          "name": "Hold strafe"
+          "name": "Hold to strafe"
         },
         {
           "value": "strafe_latch",
@@ -138,7 +142,7 @@
         },
         {
           "value": "aim",
-          "name": "Hold aim"
+          "name": "Hold to aim"
         },
         {
           "value": "aim_latch",
@@ -147,6 +151,10 @@
         {
           "value": "wrench",
           "name": "Wrench"
+        },
+        {
+          "value": "throw",
+          "name": "Wrench throw"
         }
       ],
       "description": "What L2 does as Ratchet."
@@ -160,7 +168,7 @@
       "choices": [
         {
           "value": "strafe",
-          "name": "Hold strafe"
+          "name": "Hold to strafe"
         },
         {
           "value": "strafe_latch",
@@ -180,7 +188,7 @@
         },
         {
           "value": "aim",
-          "name": "Hold aim"
+          "name": "Hold to aim"
         },
         {
           "value": "aim_latch",
@@ -189,6 +197,10 @@
         {
           "value": "wrench",
           "name": "Wrench"
+        },
+        {
+          "value": "throw",
+          "name": "Wrench throw"
         }
       ],
       "description": "What R1 does as Ratchet."
@@ -202,7 +214,7 @@
       "choices": [
         {
           "value": "strafe",
-          "name": "Hold strafe"
+          "name": "Hold to strafe"
         },
         {
           "value": "strafe_latch",
@@ -222,7 +234,7 @@
         },
         {
           "value": "aim",
-          "name": "Hold aim"
+          "name": "Hold to aim"
         },
         {
           "value": "aim_latch",
@@ -231,11 +243,15 @@
         {
           "value": "wrench",
           "name": "Wrench"
+        },
+        {
+          "value": "throw",
+          "name": "Wrench throw"
         }
       ],
       "description": "What R2 does as Ratchet."
     },
-    { "key": "l3", "name": "L3", "type": "choice", "default": "none", "section": "Buttons", "choices": [{"value": "strafe", "name": "Hold strafe"}, {"value": "strafe_latch", "name": "Toggle strafe"}, {"value": "jump", "name": "Jump"}, {"value": "fire", "name": "Fire"}, {"value": "crouch", "name": "Crouch"}, {"value": "aim", "name": "Hold aim"}, {"value": "aim_latch", "name": "Toggle aim"}, {"value": "wrench", "name": "Wrench"}, {"value": "none", "name": "Nothing"}], "description": "What pressing the left stick in (L3) does as Ratchet. Going Commando does nothing with it." },
+    { "key": "l3", "name": "L3", "type": "choice", "default": "throw", "section": "Buttons", "choices": [{"value": "strafe", "name": "Hold to strafe"}, {"value": "strafe_latch", "name": "Toggle strafe"}, {"value": "jump", "name": "Jump"}, {"value": "fire", "name": "Fire"}, {"value": "crouch", "name": "Crouch"}, {"value": "aim", "name": "Hold to aim"}, {"value": "aim_latch", "name": "Toggle aim"}, {"value": "wrench", "name": "Wrench"}, {"value": "throw", "name": "Wrench throw"}, {"value": "none", "name": "Nothing"}], "description": "What pressing the left stick in (L3) does as Ratchet: Wrench Throw unless set. Going Commando does nothing with it." },
     {
       "key": "auto_gadgets",
       "name": "Auto Gadgets",
@@ -329,7 +345,7 @@
       "type": "choice",
       "default": "normal",
       "section": "Camera",
-      "description": "How fast the right stick turns the Modern camera, at one of Deadlocked's speeds. Holding the stick fully sideways turns faster. The Standard camera style uses the game's own speed (Options > Camera).",
+      "description": "How fast the right stick turns the Modern camera, at one of Deadlocked's speeds. Holding the stick fully sideways turns faster. The Standard camera uses the game's own rotation speed (Options > Camera), which the Dead Aim page sets too with Standard chosen.",
       "choices": [
         {
           "value": "slowest",
@@ -386,7 +402,7 @@
       "section": "Camera",
       "description": "With Vertical sensitivity on Custom: the vertical speed as a share of the horizontal (0.7 is about Deadlocked's)."
     },
-    { "key": "camera_invert", "name": "Invert camera", "type": "choice", "default": "both", "section": "Camera", "choices": [{"value": "off", "name": "Off"}, {"value": "vertical", "name": "Vertical"}, {"value": "horizontal", "name": "Horizontal"}, {"value": "both", "name": "Both"}], "description": "The game's own Options > Camera rows (Up/Down and Left/Right movement), set for a new game, each inverted or not: Both (up looks up, left looks left, as games do now), Vertical (up looks up, left looks right), Horizontal, or Off (the game as it comes: down looks up, left looks right). The page in Pause > Options > Dead Aim sets them for the game in progress too." },
+    { "key": "camera_invert", "name": "Invert camera", "type": "choice", "default": "both", "section": "Camera", "choices": [{"value": "off", "name": "Off"}, {"value": "vertical", "name": "Vertical"}, {"value": "horizontal", "name": "Horizontal"}, {"value": "both", "name": "Both"}], "description": "The game's own Options > Camera rows (Up/Down and Left/Right movement), set for a new game, each inverted or not: Both (up looks up, left looks left, as games do now), Vertical (up looks up, left looks right), Horizontal, or Off (as the game shipped: down looks up, left looks right). The page in Pause > Options > Dead Aim sets them for the game in progress too." },
     {
       "key": "aim_assist",
       "name": "Aim assist",
@@ -418,7 +434,7 @@
       "choices": [
         {
           "value": "strafe",
-          "name": "Hold strafe"
+          "name": "Hold to strafe"
         },
         {
           "value": "strafe_latch",
@@ -438,7 +454,7 @@
         },
         {
           "value": "aim",
-          "name": "Hold aim"
+          "name": "Hold to aim"
         },
         {
           "value": "aim_latch",
@@ -447,6 +463,10 @@
         {
           "value": "wrench",
           "name": "Wrench"
+        },
+        {
+          "value": "throw",
+          "name": "Wrench throw"
         },
         {
           "value": "none",
@@ -464,7 +484,7 @@
       "choices": [
         {
           "value": "strafe",
-          "name": "Hold strafe"
+          "name": "Hold to strafe"
         },
         {
           "value": "strafe_latch",
@@ -484,7 +504,7 @@
         },
         {
           "value": "aim",
-          "name": "Hold aim"
+          "name": "Hold to aim"
         },
         {
           "value": "aim_latch",
@@ -493,6 +513,10 @@
         {
           "value": "wrench",
           "name": "Wrench"
+        },
+        {
+          "value": "throw",
+          "name": "Wrench throw"
         },
         {
           "value": "none",
@@ -510,7 +534,7 @@
       "choices": [
         {
           "value": "strafe",
-          "name": "Hold strafe"
+          "name": "Hold to strafe"
         },
         {
           "value": "strafe_latch",
@@ -530,7 +554,7 @@
         },
         {
           "value": "aim",
-          "name": "Hold aim"
+          "name": "Hold to aim"
         },
         {
           "value": "aim_latch",
@@ -539,6 +563,10 @@
         {
           "value": "wrench",
           "name": "Wrench"
+        },
+        {
+          "value": "throw",
+          "name": "Wrench throw"
         },
         {
           "value": "none",

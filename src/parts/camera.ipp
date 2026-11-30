@@ -59,8 +59,11 @@ bool camera_overridden(const openrac::Mod& mod, const openrac::Memory& memory) {
 bool mod_camera_here(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera) {
     const std::int32_t group = memory.read<std::int32_t>(kHeroGroup);
     // Grinding (15, 16) the game's camera follows the rail itself: it is left to it, as its other
-    // set pieces are, and the boom takes the view back on stepping off.
-    return follow_live(mod, memory, camera) && memory.read<std::uint8_t>(kHeroForm) == 0
+    // set pieces are, and the boom takes the view back on stepping off. The Hypnomatic's robot rides
+    // the same follow camera, with Ratchet's presets and a straight up (docs/notes/
+    // rac2-robot-and-turret-controls.md 1c): the boom takes it too; its L1 look is the game's.
+    const std::uint8_t form = memory.read<std::uint8_t>(kHeroForm);
+    return follow_live(mod, memory, camera) && (form == 0 || form == kRobotForm)
         && memory.read<gaddr>(kHeroVehicle) == 0 && (foot_group(group) || move_group(group)) && group != 15 && group != 16
         && !scripted_state(memory.read<std::int32_t>(kHeroState)) && !camera_overridden(mod, memory);
 }
@@ -118,6 +121,16 @@ constexpr gaddr kStateAnchor = 0xC0, kStateDistance = 0x18C, kStateHeight = 0x19
 // height spring, +0x28, eased toward +0x190), which a level may set otherwise: 4 on the Jamming
 // Array's planetoids, where the game tips its view down to him. So the boom holds both at its own.
 constexpr float kHangHeight = 2.0f;
+// Deadlocked's eye (hero_eye_update; docs/notes/rac4-camera-review.md 1.4): its height springs
+// (approach_eased) at this ramp and top speed, per tick; in a jump it is held level while he is under
+// kJumpHold over where he left the ground.
+constexpr float kEyeRamp = 32.0f / 3600.0f, kEyeTop = 64.0f / 60.0f, kJumpHold = 3.5f;
+// Ours on top: on the ground under its height (landed higher than he left: a platform) it comes
+// back up kEyeLandRamp times as quickly. Under kEyeGuardBelow over his feet (held through a jump up
+// onto something), Deadlocked's eye guard: a 0.4 sphere from his chest to the eye, the eye kept
+// where it stops (fps_cam_place; rac4-camera-review.md 1.5 step 1), mobys too (Oozla's platforms).
+constexpr float kEyeLandRamp = 4.0f, kEyeGuardBelow = 1.15f;
+constexpr float kEyeHeldLowest = 0.4f;  // the held eye's lowest over his feet: where the guard keeps it off a floor there
 constexpr gaddr kStateEyeSprings[3] = {0x180, 0x184, 0x188};
 constexpr gaddr kStateShortfall = 0x220, kStateShortTimer = 0x224, kStateShortLock = 0x22A;
 constexpr gaddr kStateNoSweep = 0x23E;
@@ -128,8 +141,13 @@ constexpr gaddr kStateNoSweep = 0x23E;
 // (+0x34). Its own lag across, that half unit, and those two turns are what tipped the view off
 // the boom, the more the shorter it was (39 degrees at its shortest).
 constexpr gaddr kStateFeet = 0x60, kStateSmoothVel[2] = {0xD0, 0xE0};
+// s16: the view's start-up blend (the end of follow_camera_build_view): while non-zero, the view is
+// eased from the one before (+0x40 of the camera) by what is left of it. A camera switch sets it.
+constexpr gaddr kStateStartBlend = 0x20;
 constexpr gaddr kStateLookHeightNow = 0x24, kStateHeightNow = 0x28, kStateLookHeightVel = 0x2C, kStateHeightVel = 0x30;
 constexpr gaddr kStateLookAngle = 0x34, kStateLookAngleVel = 0x38, kStateExtraYaw = 0x48;
+constexpr gaddr kStateLookAt = 0xA0;
+constexpr float kLookAtFar = 0.5f;
 constexpr float kBoomMargin = 0.35f, kBoomMin = 0.25f;
 // Where there is little room behind him the camera comes in close, into his head at the closest,
 // and he fades (his model, the item in his hand and Clank on his back, by the game's own alpha,
@@ -144,7 +162,13 @@ constexpr int kFadeAlpha = 0x14;
 constexpr float kStuckLength = 2.0f;
 constexpr float kAnchorOutSeconds = 0.5f;
 constexpr float kRoomInSeconds = 0.05f;  // the hang point lowered under a roof: eased, not snapped
-constexpr float kMobyRoom = 0.45f;         // the camera kept this far off a moby's faces
+constexpr float kPlatFloorBelow = 0.1f;
+constexpr float kSettleGap = 0.25f;    // the eye this far under its height on landing higher: still coming up
+constexpr float kSettleProbe = 0.5f;   // the line down to the camera starts this far over his floor  // a jump from a moby keeps its floor while he is no lower than this under it
+constexpr float kMobyRoom = 0.5f;          // the camera kept this far short of a moby it touches (Deadlocked's 0.5)
+constexpr float kMobyTouch = 0.51f;        // the moby query round the camera (Deadlocked's 0.51)
+constexpr float kFloorMet = 0.4f;     // the moby he stands on is his floor where the boom meets it this high (or lower)
+constexpr float kFloorFacing = 0.5f;  // or a face of it turned up at him more than this
 constexpr int kWantHold = 30;  // ticks the nearest want is held
 constexpr float kAutoJump = 0.5f;  // radians in a tick: a turn this big in one tick is the game's own (a respawn, a door)
 constexpr float kHangRadius = 0.4f, kArmRadius = 0.35f;  // the sweeps' spheres (UYA: 0.4 and the arm)
@@ -160,6 +184,10 @@ constexpr float kBoomFollowIn = 0.25f;   // in by no more than this a tick: foll
 constexpr float kCloseFrom = 2.5f, kCloseTo = 0.6f, kCloseEye = 1.5f, kCloseRate = 0.04f;
 constexpr int kBoomClearTicks = 6;   // and has been for this long
 constexpr float kBoomHighest = 70.0f * kDeg, kBoomLowest = -60.0f * kDeg;  // the camera above / below
+constexpr ByDisc kDrawnEye{0x001B5340, 0x001B52C0};      // vec: g_camera_eye_state, the picture's eye
+constexpr ByDisc kDrawnForward{0x001B5570, 0x001B54F0};  // vec: the active camera's matrix row 0, the picture's forward
+constexpr float kRobotAimLength = 2.5f;  // the Hypnomatic's robot aiming: the camera this far in
+constexpr float kRobotZoomTicks = 9.0f;  // and the ease in or out (0.15 s)
 // Free Movement's ease into first person: this many ticks, the boom in along the view to the shortest,
 // its hang point down to the first-person eye's height (the one view_from_camera gives the game).
 constexpr int kAimEaseTicks = 10;
@@ -359,7 +387,9 @@ Swept sweep_piece(const Coll& c, const openrac::Memory& memory, gaddr q, V3 a, V
     for (int i = 0; i < n && i < kTrianglesMost; ++i) {
         const gaddr e = c.block + kTriangleList + 64 * static_cast<gaddr>(i);
         const V3 v0 = read_v3(memory, e), v1 = read_v3(memory, e + 0x10), v2 = read_v3(memory, e + 0x20);
-        if (sweep_triangle(a, d, r, v0, v1, v2, t_best)) hit = true;
+        if (sweep_triangle(a, d, r, v0, v1, v2, t_best)) {
+            hit = true;
+        }
     }
     if (hit) t_out = t_best;
     return hit ? Swept::Hit : Swept::Clear;
@@ -390,6 +420,30 @@ bool sphere_sweep(const openrac::Mod& mod, const openrac::Memory& memory, V3 A, 
         }
     }
     return true;
+}
+
+// Whether a moby (not him, not `skip`) is within `r` of `p`: the moby query CollSphere uses (CollLine
+// + 0x2C38), as Deadlocked asks it round its camera before letting a moby shorten the boom.
+bool moby_touching(const openrac::Mod& mod, const openrac::Memory& memory, V3 p, float r, gaddr skip) {
+    Coll c;
+    if (!coll_for_level(mod, memory, c)) return false;
+    for (float v : {p.x, p.y, p.z}) {
+        if (v - r <= 0.0f || v + r >= 1024.0f) return false;
+    }
+    openrac::StackFrame frame(mod, 0x10);
+    const gaddr q = frame.address();
+    memory.write<float>(q, p.x);
+    memory.write<float>(q + 4, p.y);
+    memory.write<float>(q + 8, p.z);
+    memory.write<float>(q + 12, 1.0f);
+    const gaddr hero = memory.read<gaddr>(kHeroMoby);
+    const int listed = c.mobys(q, 1, hero, 0, r);
+    for (int i = 0; i < listed && i < 64; ++i) {
+        const gaddr m = memory.read<gaddr>(c.block + kMobyList + 4 * static_cast<gaddr>(i));
+        if (m == 0) break;
+        if (m != skip) return true;
+    }
+    return false;
 }
 
 // Ratchet faded to `alpha` (0x80 his own): his model, his items and what he wears, Clank on his back.
@@ -426,6 +480,32 @@ void fade_hero(const openrac::Mod& mod, const openrac::Memory& memory, int alpha
     s.faded = alpha;
 }
 
+// The follow camera's stick read (rac2.camera.follow.read_stick; development builds): inside the
+// camera's tick, after Ratchet has moved and the camera has set its points from him, before it turns,
+// moves its eye and builds its view (cam_follow_run_frame, rac2-decomp L00_00426340.c:160-171). The
+// look point align_view put where he would be a tick on is put where he is: the view built this
+// tick then looks along the boom exactly. (Pressed against something, Oozla's tall platforms, his
+// steps come and go and that guess missed him by up to 0.3: close in, the view turned 10-14 degrees
+// back and forth every few ticks.) On a build without it, align_view's guess stands.
+bool g_view_hook = false;
+void view_hook_after(std::uint32_t camera) {
+    if (s.mod == nullptr || s.view_state == 0 || s.view_tick + 1 < s.frame_no || !s.boom_owned) return;
+    const auto memory = s.mod->memory();
+    const gaddr state = memory.read<gaddr>(camera + kCamState);
+    if (state != s.view_state) return;  // another camera than the boom's
+    const V3 up = s.view_up;
+    const V3 feet = read_v3(memory, kHeroPosition);
+    // The point the view aims at across (+0xA0): where he is, mostly; where his move would have put
+    // him, on a tick something stopped him short. The eye's pivot put there across makes the view's
+    // turn the boom's exactly. Far from him (a load, a warp: its first tick) his own place instead.
+    const V3 look_at = read_v3(memory, state + kStateLookAt);
+    const auto across_of = [up](V3 w) { return vec::sub(w, vec::mul(up, vec::dot(w, up))); };
+    const V3 gap = across_of(vec::sub(look_at, feet));
+    const V3 across = across_of(vec::dot(gap, gap) < kLookAtFar * kLookAtFar ? look_at : feet);
+    write_v3(memory, state + kStateAnchor, vec::add(across, vec::mul(up, s.view_hang_up)));
+    memory.write<std::int16_t>(state + kStateStartBlend, 0);  // (set by a switch this very tick: align_view's note)
+}
+
 // The game's view made the boom's for the next tick: its smoothed hang point put across where he
 // will be (his feet, +0x60, a tick on), so that it no longer trails him (its smoothing up and down,
 // jumps' and steps', kept; lowered under a roof as the boom's is), and its look point's height,
@@ -444,6 +524,10 @@ void align_view(const openrac::Memory& memory, gaddr state, V3 up, V3 anchor, fl
     // lowered under a roof), less the height the game adds on.
     const V3 hang = vec::sub(anchor, vec::mul(up, height));
     write_v3(memory, state + kStateAnchor, vec::add(across(vec::add(feet, step)), vec::mul(up, vec::dot(hang, up))));
+    s.view_up = up;
+    s.view_hang_up = vec::dot(hang, up);
+    s.view_state = state;
+    s.view_tick = s.frame_no;
     for (gaddr off : kStateSmoothVel) {
         const V3 w = read_v3(memory, state + off);
         write_v3(memory, state + off, vec::sub(w, across(w)));
@@ -455,6 +539,10 @@ void align_view(const openrac::Memory& memory, gaddr state, V3 up, V3 anchor, fl
     memory.write<float>(state + kStateLookAngle, 0.0f);
     memory.write<float>(state + kStateLookAngleVel, 0.0f);
     memory.write<float>(state + kStateExtraYaw, 0.0f);
+    // No start-up blend: the view is the boom's from its first tick. Taking over the Hypnomatic's
+    // robot, the game eased the view down from its takeover shot over a second, the robot's
+    // crosshair (in the middle of the picture) seeming to climb its body as it did.
+    memory.write<std::int16_t>(state + kStateStartBlend, 0);
 }
 
 // The game's eye springs (cam_follow_move_eye, cam_follow_get_ease_speeds in rac2-decomp; level 0's
@@ -501,6 +589,9 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     if (game_has_it) {
         fade_hero(mod, memory, 0x80);
         s.boom_owned = false;
+        s.eye_written_ok = false;
+        s.picture_off = 1e9f;
+        s.picture_turn = 1e9f;
         s.last_want = 1e9f;
         s.boom_turn = 0.0f;
         return;
@@ -520,6 +611,13 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         s.boom_length = std::sqrt(ground * ground + orbit.z * orbit.z);
         s.boom_owned = true;
         s.boom_fresh = true;
+        // Taking over the Hypnomatic's robot: straight to the boom's own length, not eased out from
+        // the game's close-in camera (the game cuts to the robot too).
+        s.robot_snap = memory.read<std::uint8_t>(kHeroForm) == kRobotForm;
+        s.eye_h = kHangHeight;  // (the eye from its own height, not mid-jump)
+        s.eye_v = 0.0f;
+        s.eye_jump = memory.read<std::int32_t>(kHeroGroup) == 4;
+        s.eye_let_go = true;
         for (float& w : s.want_ring) w = 1e9f;
     }
     // Looking up (pitch > 0) takes the camera down.
@@ -552,7 +650,9 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     } else {
         s.boom_yaw += s.boom_turn;
         const float jump = wrap_pi(game_yaw - (s.boom_yaw_written + s.boom_turn));
-        if (std::fabs(jump) > kAutoJump && s.fp_grace == 0 && s.last_want >= kStuckLength) s.boom_yaw = game_yaw;
+        if (std::fabs(jump) > kAutoJump && s.fp_grace == 0 && s.last_want >= kStuckLength) {
+            s.boom_yaw = game_yaw;
+        }
     }
     s.boom_fresh = false;
     s.boom_turn = 0.0f;
@@ -563,12 +663,67 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     float distance = memory.read<float>(state + kStateDistance);
     if (!(distance > 0.5f && distance < 50.0f)) distance = std::fmax(s.boom_length, 1.0f);
     if (s.distance_style == 0) distance = kDeadlockedDistance;  // Deadlocked's boom, wherever he is
+    if (s.robot_snap) {
+        s.boom_length = distance;
+        s.robot_snap = false;
+    }
     const float height = kHangHeight;
     const V3 pivot = read_v3(memory, state + kStatePivot);
-    // The eye hangs from the anchor (+0xC0, up by the height), put only as far up from his chest as
-    // there is room under a ceiling or a branch, eased back out (all or nothing, it flicked between
-    // the two under trees and in hallways: the shake).
-    V3 anchor = vec::add(read_v3(memory, state + kStateAnchor), vec::mul(fr.u, height));
+    // The eye hangs from Ratchet himself, as Deadlocked's does (hero_eye_update: his place + up x the
+    // eye height; rac4-camera-review.md 1.4, R2): welded to him across, only its height sprung. Not
+    // from the game's pivot (+0xC0): that lags him by its springs, and after a jump up onto something
+    // (Oozla's tractor-beam platforms) it stayed at the ground he left, the eye under the floor he
+    // stood on, every sweep from there meeting that floor's underside. In a jump the eye is held
+    // level (its height less the height he has gained) while he is under kJumpHold over where he left
+    // the ground, so it does not bob with each jump; then let go. On a platform he is carried, and so
+    // is the eye. Then put only as far up from his chest as there is room under a ceiling or a
+    // branch, eased back out (all or nothing, it flicked between the two under trees and in hallways:
+    // the shake).
+    const V3 hero_at = read_v3(memory, kHeroPosition);
+    {
+        float target = height;
+        if (memory.read<std::int32_t>(kHeroGroup) == 4) {  // a jump
+            if (!s.eye_jump) {
+                s.eye_jump = true;
+                s.eye_let_go = false;
+                s.eye_onto = false;
+                s.eye_takeoff = hero_at;
+                s.eye_held = height;
+            }
+            const float gained = vec::dot(vec::sub(hero_at, s.eye_takeoff), fr.u);
+            if (gained >= kJumpHold) s.eye_let_go = true;
+            if (!s.eye_let_go) {
+                // Held still in the world: what he rose over the takeoff this tick comes off the eye's
+                // height over him, so the spring has only the rest to do (the let-go, the landing).
+                // Chasing a target that moved with him every tick, the spring rose with him 1.4 and
+                // sank a unit under the takeoff before he landed: the camera bobbed on every jump.
+                // Never under kEyeHeldLowest over his feet, though (Deadlocked's goes to 1.5 under
+                // them): a jump (1.05 high) is held level all the way, a double jump (2.6) to 1.6;
+                // higher, the eye goes up with him. Under his feet it was beside or inside whatever he
+                // went up onto (Oozla's platforms, 3 up), lifted out at touchdown in a tick.
+                const float held = std::fmax(kEyeHeldLowest, height - std::fmax(0.0f, gained));
+                s.eye_h += held - s.eye_held;
+                s.eye_held = held;
+                target = held;
+            }
+        } else {
+            s.eye_jump = false;
+            s.eye_onto = false;
+        }
+        // approach_eased: speeding up by the ramp a tick to kEyeTop, slowing by the same into it.
+        const float ramp = (!s.eye_jump || s.eye_onto) && s.eye_h < target ? kEyeRamp * kEyeLandRamp : kEyeRamp;
+        const float left = target - s.eye_h;
+        const float most = std::fmin(kEyeTop, std::sqrt(2.0f * ramp * std::fabs(left)));
+        const float want_v = left >= 0.0f ? most : -most;
+        s.eye_v += std::clamp(want_v - s.eye_v, -ramp, ramp);
+        if (std::fabs(left) <= std::fabs(s.eye_v) || std::fabs(left) < 1e-4f) {
+            s.eye_h = target;
+            s.eye_v = 0.0f;
+        } else {
+            s.eye_h += s.eye_v;
+        }
+    }
+    V3 anchor = vec::add(hero_at, vec::mul(fr.u, s.eye_h));
     // Up Your Arsenal's ceiling test for its eye (docs/notes/rac3-camera-review.md 3a): a 0.4 sphere
     // swept from his chest (0.7 over his feet) up to the hang point; anything over or beside his head
     // (a roof, a branch, the top of a wall just taller than him) brings the hang point down under it.
@@ -594,14 +749,42 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
                                        + (hit.point[2] - pv[2]) * (hit.point[2] - pv[2]));
         room = std::clamp((to_hit - 0.3f) / up_len, 0.0f, 1.0f);
     }
-    if (room < s.anchor_room) {
+    // Deadlocked's guard reaches mobys too (its mask 0x10004), where the sphere passes them: held low
+    // through a jump up onto a platform, the eye stays over its top, not inside it.
+    // (The game's line passes his own moby; Clank on his back is passed here too. Not level_line's
+    // "on him" by distance: a platform under him may have its middle that near.)
+    if (s.eye_h < kEyeGuardBelow && up_len > 1e-3f) {
+        float from_at[3] = {pv[0], pv[1], pv[2]};
+        LineHit m;
+        for (int tries = 0; tries < 3 && game_line(mod, memory, from_at, av, m) && m.hit && in_ram(m.moby); ++tries) {
+            if (memory.read<std::int16_t>(m.moby + kMobyClass) == kClankOnBack) {
+                for (int k = 0; k < 3; ++k) from_at[k] = m.point[k] + (av[k] - pv[k]) / up_len * 0.05f;
+                continue;
+            }
+            const float to_hit = std::sqrt((m.point[0] - pv[0]) * (m.point[0] - pv[0]) + (m.point[1] - pv[1]) * (m.point[1] - pv[1])
+                                           + (m.point[2] - pv[2]) * (m.point[2] - pv[2]));
+            room = std::fmin(room, std::clamp((to_hit - kHangRadius) / up_len, 0.0f, 1.0f));
+            break;
+        }
+    }
+    if (vec::dot(up, fr.u) < 0.0f) {
+        // The eye under his chest (held through a jump up onto something): a floor under him stops it
+        // at once (eased, as a roof is, it lagged inside an Oozla platform's top at touchdown and the
+        // boom from there snapped to its shortest), and the hold lets go: he is going up onto it, not
+        // back to where he left, so the eye comes up now (as quickly as on landing), not after.
+        if (room < 1.0f && s.eye_jump) {
+            s.eye_let_go = true;
+            s.eye_onto = true;
+        }
+        anchor = {chest.x + up.x * room, chest.y + up.y * room, chest.z + up.z * room};
+    } else if (room < s.anchor_room) {
         // Down: at once if the point is through the ceiling by much, else quickly.
         if (room < s.anchor_room - 0.9f) s.anchor_room = room;  // a teleport's
         else s.anchor_room += (room - s.anchor_room) * (1.0f - std::exp(-(1.0f / 60.0f) / kRoomInSeconds));
     } else {
         s.anchor_room += (room - s.anchor_room) * (1.0f - std::exp(-(1.0f / 60.0f) / kAnchorOutSeconds));
     }
-    anchor = {chest.x + up.x * s.anchor_room, chest.y + up.y * s.anchor_room, chest.z + up.z * s.anchor_room};
+    if (vec::dot(up, fr.u) >= 0.0f) anchor = {chest.x + up.x * s.anchor_room, chest.y + up.y * s.anchor_room, chest.z + up.z * s.anchor_room};
     // Coming in close (by last tick's length): toward his eyes, eased and rate-limited, never lower
     // than his eyes (a roof may have brought it down further already).
     {
@@ -613,110 +796,159 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         const float drop = std::clamp(s.close_drop, 0.0f, std::fmax(over_eye, 0.0f));
         anchor = vec::sub(anchor, vec::mul(fr.u, drop));
     }
-    // Where the sphere cannot be asked: lines out along the boom, a margin past its length, its middle
-    // and four round it (kBoomRadius off it: one thin line flickers between meeting an edge and
-    // missing it as the hero moves). The nearest of them sets the length.
-    const float reach = distance + kBoomMargin / 0.25f;
-    const V3 side = unit(vec::cross(dir, fr.u), fr.f);
-    const V3 rise = vec::cross(side, dir);
-    const V3 offsets[5] = {{0, 0, 0},
-                           {side.x * kBoomRadius, side.y * kBoomRadius, side.z * kBoomRadius},
-                           {-side.x * kBoomRadius, -side.y * kBoomRadius, -side.z * kBoomRadius},
-                           {rise.x * kBoomRadius, rise.y * kBoomRadius, rise.z * kBoomRadius},
-                           {-rise.x * kBoomRadius, -rise.y * kBoomRadius, -rise.z * kBoomRadius}};
+    // Landed on something higher than he left (a jump up onto an Oozla platform), the eye still
+    // coming up from where the jump held it: the length is found from where the eye is going (its
+    // height over him, under any roof) and the camera hangs from where it is, so it rises into place
+    // at the length it will keep, as Deadlocked's does. From the low eye every rule rightly found no
+    // room for a look up (the platform's top, by the sweep and by the moby rules alike), took the
+    // boom all the way in, and let it back out only once the eye was up: a dive and a slow return.
+    // Only where the camera's way down from there to here is clear (a line straight down: else the
+    // camera would be inside something, and the length is found from the eye where it is).
+    const V3 cam_anchor = anchor;
+    V3 probe = anchor;
+    bool rising_onto = false;
+    if (in_ram(memory.read<gaddr>(kHero + 0x33C)) && s.eye_h < kHangHeight - kSettleGap) {
+        const float drop = std::clamp(s.close_drop, 0.0f, kHangHeight - kCloseEye);
+        const float raise = vec::dot(hero_at, fr.u) + kHangHeight - drop - vec::dot(anchor, fr.u);
+        if (raise > 0.05f) {
+            const V3 top = vec::add(anchor, vec::mul(fr.u, raise));
+            float f = 1.0f;
+            if (sphere_sweep(mod, memory, anchor, top, kHangRadius, sweep_mask, f)) {
+                const float k = f < 1.0f ? std::fmax(0.0f, f - 0.02f / raise) : 1.0f;
+                probe = vec::add(anchor, vec::mul(fr.u, raise * k));
+                rising_onto = k > 0.0f;
+            }
+        }
+    }
     float want = distance;
-    s.boom_inside = 1e9f;
-    bool swept = false;
-    {
-        // The arm: a sphere along the boom (Up Your Arsenal's 0.4 hang guard and its arm sweep),
-        // and the middle line only to tell whether the camera is behind a face already.
-        const float far = distance + 0.1f;
-        float frac = 1.0f;
-        const V3 end{anchor.x + dir.x * far, anchor.y + dir.y * far, anchor.z + dir.z * far};
-        const bool ok = sphere_sweep(mod, memory, anchor, end, kArmRadius, sweep_mask, frac);
-        if (ok) {
-            swept = true;
-            want = std::fmin(distance, frac * far - 0.05f);
-            const float from[3] = {anchor.x, anchor.y, anchor.z}, to[3] = {end.x, end.y, end.z};
+    for (int pass = rising_onto ? 0 : 1; pass < 2; ++pass) {
+        anchor = pass == 0 ? probe : cam_anchor;
+        // Where the sphere cannot be asked: lines out along the boom, a margin past its length, its middle
+        // and four round it (kBoomRadius off it: one thin line flickers between meeting an edge and
+        // missing it as the hero moves). The nearest of them sets the length.
+        const float reach = distance + kBoomMargin / 0.25f;
+        const V3 side = unit(vec::cross(dir, fr.u), fr.f);
+        const V3 rise = vec::cross(side, dir);
+        const V3 offsets[5] = {{0, 0, 0},
+                               {side.x * kBoomRadius, side.y * kBoomRadius, side.z * kBoomRadius},
+                               {-side.x * kBoomRadius, -side.y * kBoomRadius, -side.z * kBoomRadius},
+                               {rise.x * kBoomRadius, rise.y * kBoomRadius, rise.z * kBoomRadius},
+                               {-rise.x * kBoomRadius, -rise.y * kBoomRadius, -rise.z * kBoomRadius}};
+        want = distance;
+        s.boom_inside = 1e9f;
+        bool swept = false;
+        {
+            // The arm: a sphere along the boom (Up Your Arsenal's 0.4 hang guard and its arm sweep),
+            // and the middle line only to tell whether the camera is behind a face already.
+            const float far = distance + 0.1f;
+            float frac = 1.0f;
+            const V3 end{anchor.x + dir.x * far, anchor.y + dir.y * far, anchor.z + dir.z * far};
+            const bool ok = sphere_sweep(mod, memory, anchor, end, kArmRadius, sweep_mask, frac);
+            if (ok) {
+                swept = true;
+                want = std::fmin(distance, frac * far - 0.05f);
+                const float from[3] = {anchor.x, anchor.y, anchor.z}, to[3] = {end.x, end.y, end.z};
+                if (level_line(mod, memory, from, to, hit) && hit.hit) {
+                    s.boom_inside = (hit.point[0] - anchor.x) * dir.x + (hit.point[1] - anchor.y) * dir.y + (hit.point[2] - anchor.z) * dir.z;
+                }
+            }
+        }
+        for (int i = 0; i < 5 && !swept; ++i) {
+            const V3 o{anchor.x + offsets[i].x, anchor.y + offsets[i].y, anchor.z + offsets[i].z};
+            const float from[3] = {o.x, o.y, o.z};
+            const float to[3] = {o.x + dir.x * reach, o.y + dir.y * reach, o.z + dir.z * reach};
             if (level_line(mod, memory, from, to, hit) && hit.hit) {
-                s.boom_inside = (hit.point[0] - anchor.x) * dir.x + (hit.point[1] - anchor.y) * dir.y + (hit.point[2] - anchor.z) * dir.z;
+                const float along = (hit.point[0] - o.x) * dir.x + (hit.point[1] - o.y) * dir.y + (hit.point[2] - o.z) * dir.z;
+                const float facing = i == 0 ? std::fabs(dir.x * hit.normal[0] + dir.y * hit.normal[1] + dir.z * hit.normal[2]) : 1.0f;
+                want = std::fmin(want, along - kBoomMargin / std::fmax(facing, 0.5f));
+                if (i == 0) s.boom_inside = std::fmin(s.boom_inside, along);
+            }
+        }
+        // Room behind the camera's spot, past the usual length, for putting it behind a moby.
+        const float level_room = std::fmin(want, reach - kBoomMargin);
+        s.last_want = want;
+        want = std::clamp(want, kBoomMin, distance);
+        // Mobys (crates, enemies, platforms, a ship overhead): Deadlocked's rule (fps_cam_place;
+        // rac4-camera-review.md 1.5 step 4, R5): the boom passes through them, unless the camera already
+        // touches one (a 0.51 moby query round where it is now): then the moby the line meets shortens it,
+        // 0.5 short of it. So a crate or an enemy crossing the line, or a platform's thin floor, never
+        // yanks it in. The moby he stands on is his floor where the boom meets it under his feet (a
+        // platform, Joba's arena drum): the camera slides along it toward him as along the ground, never
+        // through it (the eye starts over it: it hangs from him); its rails and frame over his feet are
+        // passed.
+        {
+            const float a0[3] = {anchor.x, anchor.y, anchor.z};
+            const float end[3] = {anchor.x + dir.x * want, anchor.y + dir.y * want, anchor.z + dir.z * want};
+            if (const gaddr under = memory.read<gaddr>(kHero + 0x33C); in_ram(under)) {
+                s.ground_moby = under;
+                s.ground_moby_ticks = 120;
+            } else if (s.ground_moby_ticks > 0 && --s.ground_moby_ticks == 0) {
+                s.ground_moby = 0;
+            }
+            LineHit in;
+            if (level_line(mod, memory, a0, end, in, true) && in.hit && in.moby != 0) {
+                const float e = (in.point[0] - a0[0]) * dir.x + (in.point[1] - a0[1]) * dir.y + (in.point[2] - a0[2]) * dir.z;
+                const V3 met{in.point[0], in.point[1], in.point[2]};
+                const float met_h = vec::dot(vec::sub(met, hero_at), fr.u);
+                if (in.moby == s.ground_moby) {
+                    // His floor where the boom meets it under his feet, or anywhere it faces up at him
+                    // and the eye (Joba's drum curves up round him: met 0.4 to 1.5 over his feet, its
+                    // floor was passed and the camera went under it for a moment). Its rails, posts
+                    // and the undersides of its frames face across or down: passed.
+                    const V3 n{in.normal[0], in.normal[1], in.normal[2]};
+                    const bool faces_him = vec::dot(n, fr.u) > kFloorFacing && vec::dot(n, dir) < 0.0f;
+                    if (met_h < kFloorMet || faces_him) {  // his floor: the camera slides along it, as along the ground
+                        want = std::fmin(want, e - kMobyRoom);
+                        s.boom_inside = std::fmin(s.boom_inside, e);
+                    }
+                } else if (moby_touching(mod, memory, read_v3(memory, camera + kCamEye), kMobyTouch, s.ground_moby)) {
+                    want = std::fmin(want, e - kMobyRoom);
+                }
+                want = std::fmax(want, kBoomMin);
+            }
+        }
+        // The top of the moby he stands on is a floor past its rim too (Oozla's tractor-beam platforms, a
+        // lift, a crate): the camera, looking up, slides in toward him as over open ground, instead of
+        // hanging out at its length under the rim until the boom met the top and it jumped in by
+        // metres (and back out a degree lower). Kept through a jump from it while he is over it; eased
+        // in, not at once (past the rim there is no face to be seen through; landing on one while
+        // looking up, the camera comes up smoothly). Where the boom meets the top itself, the floor
+        // rule above holds it as before.
+        {
+            const float feet_h = vec::dot(hero_at, fr.u);
+            if (in_ram(memory.read<gaddr>(kHero + 0x33C))) {
+                s.plat_floor = true;
+                s.plat_floor_h = feet_h;
+            } else if (!(s.plat_floor && memory.read<std::int32_t>(kHeroGroup) == 4 && feet_h > s.plat_floor_h - kPlatFloorBelow)) {
+                s.plat_floor = false;
+            }
+            const float sink = -vec::dot(dir, fr.u);  // how steeply the boom goes down from the eye
+            // (Not from an eye under the top, still coming up after a jump onto it: no floor to measure.)
+            if (s.plat_floor && sink > 0.05f && vec::dot(anchor, fr.u) > s.plat_floor_h) {
+                const float e = (vec::dot(anchor, fr.u) - s.plat_floor_h) / sink;
+                const float plat_want = std::fmax(e - kMobyRoom, kBoomMin);
+                want = std::fmin(want, plat_want);
+            }
+        }
+        // The nearest the way has been over the last half second: the length goes out only to that
+        // (a side line grazing a floor or a wall comes and goes as he moves; going out each time it
+        // went and in each time it came back was the shake).
+        if (pass == 0) {
+            // The camera's way from where the length was found down to where it will hang: clear at
+            // this tick's length and at the one it goes to.
+            bool clear = true;
+            for (const float L : {std::fmax(s.boom_length, kBoomMin), want}) {
+                const V3 hi = vec::add(probe, vec::mul(dir, L)), lo = vec::add(cam_anchor, vec::mul(dir, L));
+                const float h3[3] = {hi.x, hi.y, hi.z}, l3[3] = {lo.x, lo.y, lo.z};
+                LineHit down;
+                if (!game_line(mod, memory, h3, l3, down) || down.hit) clear = false;
+            }
+            if (clear) {
+                break;
             }
         }
     }
-    for (int i = 0; i < 5 && !swept; ++i) {
-        const V3 o{anchor.x + offsets[i].x, anchor.y + offsets[i].y, anchor.z + offsets[i].z};
-        const float from[3] = {o.x, o.y, o.z};
-        const float to[3] = {o.x + dir.x * reach, o.y + dir.y * reach, o.z + dir.z * reach};
-        if (level_line(mod, memory, from, to, hit) && hit.hit) {
-            const float along = (hit.point[0] - o.x) * dir.x + (hit.point[1] - o.y) * dir.y + (hit.point[2] - o.z) * dir.z;
-            const float facing = i == 0 ? std::fabs(dir.x * hit.normal[0] + dir.y * hit.normal[1] + dir.z * hit.normal[2]) : 1.0f;
-            want = std::fmin(want, along - kBoomMargin / std::fmax(facing, 0.5f));
-            if (i == 0) s.boom_inside = std::fmin(s.boom_inside, along);
-        }
-    }
-    // Room behind the camera's spot, past the usual length, for putting it behind a moby.
-    const float level_room = std::fmin(want, reach - kBoomMargin);
-    s.last_want = want;
-    want = std::clamp(want, kBoomMin, distance);
-    // A moby (a crate, a tree, a pillar) the camera would sit in: the line along the boom meets
-    // it before the camera's spot, and the line back from past the spot meets its far side after
-    // it. The camera goes to the nearer side of it, in front or behind (if the level leaves room),
-    // and keeps to that side while it is in the same one. A moby only passed through (the ship
-    // overhead, Ratchet under it) is left alone, as the game's camera leaves it.
-    {
-        const float a0[3] = {anchor.x, anchor.y, anchor.z};
-        const float end[3] = {anchor.x + dir.x * want, anchor.y + dir.y * want, anchor.z + dir.z * want};
-        LineHit in;
-        bool inside = false;
-        float front = 0, back = 0;
-        gaddr which = 0;
-        if (const gaddr under = memory.read<gaddr>(kHero + 0x33C); in_ram(under)) {
-            s.ground_moby = under;
-            s.ground_moby_ticks = 120;
-        } else if (s.ground_moby_ticks > 0 && --s.ground_moby_ticks == 0) {
-            s.ground_moby = 0;
-        }
-        if (level_line(mod, memory, a0, end, in, true) && in.hit && in.moby != 0) {
-            const float e = (in.point[0] - a0[0]) * dir.x + (in.point[1] - a0[1]) * dir.y + (in.point[2] - a0[2]) * dir.z;
-            const float far_len = std::fmin(want + 2.5f, level_room + 2.0f);
-            const float far[3] = {anchor.x + dir.x * far_len, anchor.y + dir.y * far_len, anchor.z + dir.z * far_len};
-            LineHit out_hit;
-            float x = -1.0f;
-            if (game_line(mod, memory, far, a0, out_hit) && out_hit.hit && out_hit.moby == in.moby) {
-                x = (out_hit.point[0] - a0[0]) * dir.x + (out_hit.point[1] - a0[1]) * dir.y + (out_hit.point[2] - a0[2]) * dir.z;
-            }
-            if (in.moby == s.ground_moby) {
-                // His floor (the drum of Joba's arena is a moby, a thin shell): never passed
-                // through, however thin; the camera comes in to his side of it at once.
-                inside = true;
-                which = in.moby;
-                front = e - kMobyRoom;
-                back = 1e9f;
-                s.boom_inside = std::fmin(s.boom_inside, e);
-            } else if (e < want + kMobyRoom && (x < 0.0f || x > want - kMobyRoom)) {
-                inside = true;
-                which = in.moby;
-                front = e - kMobyRoom;
-                back = x < 0.0f ? 1e9f : x + kMobyRoom;
-            }
-        }
-        if (inside) {
-            const bool back_ok = back <= level_room && back <= distance + 2.0f;
-            int side = (back_ok && back - want < want - front) ? 1 : -1;
-            if (which == s.moby_in && s.moby_side == 1 && back_ok) side = 1;
-            if (which == s.moby_in && s.moby_side == -1) side = -1;
-            if (which == s.ground_moby) side = -1;  // his floor: his side of it
-            s.moby_in = which;
-            s.moby_side = side;
-            want = std::clamp(side > 0 ? back : front, kBoomMin, distance + 2.0f);
-        } else {
-            s.moby_side = 0;
-            s.moby_in = 0;
-        }
-    }
-    // The nearest the way has been over the last half second: the length goes out only to that
-    // (a side line grazing a floor or a wall comes and goes as he moves; going out each time it
-    // went and in each time it came back was the shake).
+    anchor = cam_anchor;
     s.want_ring[s.want_at] = want;
     s.want_at = (s.want_at + 1) % kWantHold;
     const float held = *std::min_element(s.want_ring, s.want_ring + kWantHold);
@@ -757,22 +989,44 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         const float above = vec::dot(vec::sub(anchor, feet), fr.u) - kAimEaseEye;
         if (above > 0.0f) anchor = vec::sub(anchor, vec::mul(fr.u, above * k));
     }
+    // The Hypnomatic's robot aiming (Aim held: the game's own look would stand it still and take the
+    // camera): the camera eased in over it to kRobotAimLength and as quickly back out, walking and the
+    // crosshair kept. The length shown, under the boom's: walls still win.
+    s.robot_zoom = std::clamp(s.robot_zoom + ((memory.read<std::uint8_t>(kHeroForm) == kRobotForm && s.aim_held) ? 1.0f : -1.0f) / kRobotZoomTicks,
+                              0.0f, 1.0f);
+    const float zk = s.robot_zoom * s.robot_zoom * (3.0f - 2.0f * s.robot_zoom);
+    const float shown = s.boom_length + (std::fmin(kRobotAimLength, s.boom_length) - s.boom_length) * zk;
     {
-        const float t = std::clamp((s.boom_length - kFadeNear) / (kFadeFar - kFadeNear), 0.0f, 1.0f);
+        const float t = std::clamp((shown - kFadeNear) / (kFadeFar - kFadeNear), 0.0f, 1.0f);
         fade_hero(mod, memory, kFadeAlpha + static_cast<int>(std::lround(t * (0x80 - kFadeAlpha))));
     }
-    const V3 v{dir.x * s.boom_length, dir.y * s.boom_length, dir.z * s.boom_length};
+    const V3 v{dir.x * shown, dir.y * shown, dir.z * shown};
     memory.write<float>(state + kStateHeight, kHangHeight);
     memory.write<float>(state + kStateHeightNow, kHangHeight);
     memory.write<float>(state + kStateHeightVel, 0.0f);
     // Camera Position: Going Commando's own looks 6.3 degrees down at its length (its look point 0.5
     // under its eye at 4.65), the same angle however far the boom is in.
-    align_view(memory, state, fr.u, anchor, height, s.distance_style == 1 ? s.boom_length * kStandardLookDown : 0.0f);
+    align_view(memory, state, fr.u, anchor, height, s.distance_style == 1 ? shown * kStandardLookDown : 0.0f);
     write_v3(memory, state + kStateOrbits[0], v);
     write_v3(memory, state + kStateOrbits[1], v);
     write_v3(memory, state + kStateEyes[0], {pivot.x + v.x, pivot.y + v.y, pivot.z + v.z});
     write_v3(memory, state + kStateEyes[1], {pivot.x + v.x, pivot.y + v.y, pivot.z + v.z});
-    write_v3(memory, camera + kCamEye, {anchor.x + v.x, anchor.y + v.y, anchor.z + v.z});
+    // Where the picture is drawn from (the active camera's eye, g_camera_eye_state, after the game's
+    // blend between cameras) against where the boom put the camera the tick before. Taking over the
+    // Hypnomatic's robot, the game eases the picture from its takeover shot (looking down from high
+    // over the robot) to the follow camera over a second: the robot's crosshair, in the middle of the
+    // picture, waits for the two to meet (aim.ipp), else it looked to rise up the robot as it eased.
+    // The ease is in the picture's turn as well: its eye was the boom's at once, its view still the
+    // takeover shot's, looking down at the robot. So its forward (the active camera's matrix) against
+    // the follow camera's from the same tick too.
+    if (s.eye_written_ok) {
+        s.picture_off = length(vec::sub(read_v3(memory, boot_global(mod, kDrawnEye)), s.eye_written));
+        const V3 drawn = unit(read_v3(memory, boot_global(mod, kDrawnForward)), {0, 0, 0}), view = unit(read_v3(memory, camera), {0, 0, 0});
+        s.picture_turn = std::acos(std::clamp(vec::dot(drawn, view), -1.0f, 1.0f));
+    }
+    s.eye_written = {anchor.x + v.x, anchor.y + v.y, anchor.z + v.z};
+    s.eye_written_ok = true;
+    write_v3(memory, camera + kCamEye, s.eye_written);
     for (gaddr off : kStateEyeSprings) memory.write<float>(state + off, 0.0f);
     s.boom_wrote = s.frame_no;
     memory.write<float>(state + kStateShortfall, distance - s.boom_length);

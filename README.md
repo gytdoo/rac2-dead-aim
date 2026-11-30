@@ -34,28 +34,29 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 
 | Feature | What it does |
 |---|---|
-| Modern camera | A free camera for the stick, mouse and gyro. It stays where you point it and is kept out of walls with a swept sphere, as in Up Your Arsenal. **Camera Position** frames Ratchet as Deadlocked and Up Your Arsenal do (6 behind, level) or as Going Commando does (closer in, looking a little down). The **Standard** camera style keeps the game's own camera. |
+| Modern camera | A free camera for the stick, mouse and gyro. It stays where it is pointed and is kept out of walls with a swept sphere, as in Up Your Arsenal, and like Deadlocked's it hangs from Ratchet and holds level through a jump. **Camera Position** frames Ratchet as Deadlocked and Up Your Arsenal do (6 behind, level) or as Going Commando does (closer in, looking a little down). The **Standard** camera style keeps the game's own camera. |
 | Aiming | Shots go where the crosshair points. Each weapon shows its own reticle, and **Crosshair** sets their size. |
-| Aim Control | **Free Movement**: holding Aim switches to first person and you can keep walking (with the game's first-person option on, it switches to third person). **Standard**: the game's stand-still aim. |
+| Aim Control | **Free Movement**: holding Aim switches to first person while Ratchet keeps walking (with the game's first-person option on, it switches to third person). **Standard**: the game's stand-still aim. |
 | Lock-strafe | Ratchet keeps his back to the camera while a weapon is out, always, or never. |
-| Buttons | L1, L2, R1, R2 and L3 can each Jump, Fire, Crouch, Wrench, or Hold or Toggle the aim and the strafe: Hold works while the button is held, Toggle switches on with a press and off with the next. |
-| Crouch Behavior | **Deadlocked**: holding Crouch doesn't stop a run, so Crouch + Jump long jumps and Crouch + Square throws the wrench while running, swapping to it first if a weapon is out. **Joe Wrench** also throws it in the air. **Standard** is the game's crouch. |
-| Auto Gadgets | Fire at a gadget's target (a Swingshot node, a Dynamo socket, something the Tractor Beam can carry, water or ice for the Thermanator, a Receiver Bot) equips and uses that gadget, then switches back to your weapon. |
-| Camera speed | Deadlocked's five stick speeds. Holding the stick fully sideways turns faster, as in Deadlocked. |
+| Buttons | L1, L2, R1, R2 and L3 can each Jump, Fire, Crouch, Wrench, Wrench Throw, or Hold or Toggle the aim and the strafe: Hold to Aim and Hold to Strafe work while the button is held, Toggle switches on with a press and off with the next. |
+| Crouch Behavior | **Deadlocked**: holding Crouch doesn't stop a run, so Crouch + Jump long jumps and Crouch + Square throws the wrench without stopping, running or standing. **Joe Wrench** also throws it in the air, high and long jumps included. **Standard** is the game's crouch. |
+| Wrench Throw | A button of its own for the throw, L3 by default. With Deadlocked or Joe Wrench crouch it throws at once wherever Crouch + Square does. With a weapon out, the wrench comes out for the throw and the weapon goes back in hand after the catch. While strafing, the wrench flies at the crosshair. |
+| Auto Gadgets | Fire at a gadget's target (a Swingshot node, a Dynamo socket, something the Tractor Beam can carry, water or ice for the Thermanator, a Receiver Bot) equips and uses that gadget, then switches back to the weapon. |
+| Camera speed | Deadlocked's five stick speeds. Holding the stick fully sideways turns faster, as in Deadlocked. With the Standard camera style it sets the game's own rotation speed. |
 | Vertical sensitivity | A slider for how fast the camera tilts against how fast it turns, with Deadlocked's and Up Your Arsenal's marked on it. |
 | Invert camera | Up/Down and Left/Right, set together with the game's own camera options. New games start with up looking up and left looking left. |
 | Aim assist | Near an enemy, the stick slows down and the camera follows the target, with Deadlocked's or Up Your Arsenal's values. The mouse and gyro are not affected. |
 | Tight spaces | With little room behind Ratchet, the camera moves in close and Ratchet fades out. |
 | Turrets and remotes | Fire shoots turrets, and the right stick, mouse and gyro aim them. Fire detonates Spiderbots and Visibombs. |
-| Hypnomatic robot | The robot uses your button layout: Fire shoots, Wrench fires the beam, and Crouch toggles the strafe. |
+| Hypnomatic robot | The robot uses the same button layout and the Modern camera: Fire shoots, Wrench fires the beam, the strafe buttons strafe, and Crouch toggles the strafe. Its shots fly at the crosshair, it shows the same crosshair, and Aim zooms in over its shoulder while it keeps walking. |
 | Arenas | The Modern camera stays on in Maktar's and Joba's arenas, up the walls of Joba's drum too. |
-| Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair round the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), and the camera turns with the gravity. First person stays level with the ground as you walk round, where the game's own tips over. |
+| Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair round the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), and the camera turns with the gravity. First person stays level with the ground all the way round, where the game's own tips over. |
 | Mouse and gyro | Uses OpenRAC's mouse and gyro settings where the build has them. On Linux, the gyro works with the DualSense, DualShock 4, Switch Pro Controller, Joy-Cons and Steam Deck. |
-| The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game), with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9. Older builds, the 1.1.0 release included, show the same settings as text pages. |
+| The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game) under an animated logo, with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9, and the left stick moves through it as through the game's own menus. Older builds, the 1.1.0 release included, show the same settings as text pages. |
 
 <p align="center">
 <img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/planetoid-first-person.jpg" width="70%" alt="First person on a planetoid, firing upward"><br>
-<sub>First person on the Jamming Array's planetoids: level with the ground, firing where you aim.</sub>
+<sub>First person on the Jamming Array's planetoids: level with the ground, firing where the crosshair points.</sub>
 </p>
 
 <details>
@@ -69,11 +70,11 @@ Set them in **Pause → Options → Dead Aim** (L1 and R1 switch tabs) or in the
 |---|---|---|
 | Lock Strafe | Off · With weapon · Always | With weapon |
 | Crouch Behavior | Standard · Deadlocked · Joe Wrench | Deadlocked |
-| L1 · L2 · R1 · R2 | Hold Strafe · Toggle Strafe · Jump · Fire · Crouch · Hold Aim · Toggle Aim · Wrench | Jump · Hold Aim · Crouch · Fire |
-| L3 | The same, or Nothing | Nothing |
+| L1 · L2 · R1 · R2 | Hold to Strafe · Toggle Strafe · Jump · Fire · Crouch · Hold to Aim · Toggle Aim · Wrench · Wrench Throw | Jump · Hold to Aim · Crouch · Fire |
+| L3 | The same, or Nothing | Wrench Throw |
 | Auto Gadgets | Off · Swingshot · All | All |
 
-**Camera**: with the **Standard** camera style, only the Camera Style row shows.
+**Camera**: with the **Standard** camera style, the Modern camera's rows are dimmed. Invert Camera and Camera Speed stay, both set on the game's own Options → Camera page.
 
 | Setting | Choices | Default |
 |---|---|---|
@@ -81,13 +82,13 @@ Set them in **Pause → Options → Dead Aim** (L1 and R1 switch tabs) or in the
 | Camera Position | Deadlocked · Standard | Deadlocked |
 | Aim Control | Free Movement · Standard | Free Movement |
 | Crosshair | Off, 10–150% | 30% |
-| Camera Speed | Slowest · Slower · Slow · Normal · Fast | Normal |
+| Camera Speed | Slowest · Slower · Slow · Normal · Fast (Standard style: the game's Slow · Medium · Fast) | Normal (Standard style: Medium) |
 | Vertical Sensitivity | 30–200%, with Deadlocked's and Up Your Arsenal's marked | Deadlocked |
 | Invert Camera | Off · Vertical · Horizontal · Both | Both (for a new game) |
 | Aim Assist | Off · Deadlocked · Up Your Arsenal | Deadlocked |
 
 **Invert Camera** is the game's own Options → Camera rows (Up/Down and Left/Right movement), so
-changing either place changes both. Off is the game as it comes, where pushing the stick down looks
+changing either place changes both. Off is the game as it shipped, where pushing the stick down looks
 up and left looks right. A new game starts on Both (up looks up, left looks left); a loaded save keeps
 what it had.
 
@@ -99,11 +100,11 @@ support.
 <details>
 <summary><b>Auto Gadgets, gadget by gadget</b></summary>
 
-- **Swingshot** (with **Swingshot** or **All**): the node you look at, standing, jumping or
+- **Swingshot** (with **Swingshot** or **All**): the node the camera faces, standing, jumping or
   hovering. It stays out while another node is in reach.
 - With **All**, also the **Dynamo** at its sockets, **Tractor Beam** at what it can carry (hold Fire to carry, let go to
-  drop), **Thermanator** at water and ice (hold Fire; it stays out a few seconds so you can read its
-  meter), **Hypnomatic** at Receiver Bots (hold Fire until the beam takes the bot).
+  drop), **Thermanator** at water and ice (hold Fire; it stays out a few seconds so its meter can be
+  read), **Hypnomatic** at Receiver Bots (hold Fire until the beam takes the bot).
 
 A gadget only comes out where the game itself would find a target for it. With two in reach, or
 the gadget already in hand, Fire does what the game's Circle does.
@@ -118,7 +119,7 @@ the gadget already in hand, Fire does what the game's Circle does.
   turns itself.
 - **The gyro**: OpenRAC doesn't share its gyro with mods, so the mod reads the controller the way
   OpenRAC does, with SDL's report layouts and a port of OpenRAC's own gyro filter. It sends the
-  controller no commands, follows the controller you're using, and needs read access to it (Steam's
+  controller no commands, follows the controller in use, and needs read access to it (Steam's
   `steam-devices` rules give it).
 - **Older builds** (the 1.1.0 release): the mod's own mouse buttons, mouse camera and gyro, in the
   Mouse and Gyro tabs. There, third-party Switch pads send no motion.
@@ -130,15 +131,15 @@ the gadget already in hand, Fire does what the game's Circle does.
 </details>
 
 <details>
-<summary><b>Where your layout applies</b></summary>
+<summary><b>Where the layout applies</b></summary>
 
-Your layout applies on foot, in moves started on foot (jumps, ledges, the hover, grinding, the
+The layout applies on foot, in moves started on foot (jumps, ledges, the hover, grinding, the
 Swingshot, Charge Boots, the Levitator) and as the Hypnomatic's robot. The game's own buttons come
 back while swimming, at cranks, vendors and scenes, in vehicles, the Glider and the ship, and as
 Clank or Giant Clank.
 
 The Modern camera steps aside wherever the game frames the shot itself: other cameras (cranks,
-turrets, scripted shots), grinding, bosses that set the camera, the Glider, Clank and the robot. In
+turrets, scripted shots), grinding, bosses that set the camera, the Glider and Clank. In
 Maktar's and Joba's arenas it stays on, stepping aside only for a set piece such as Joba's moving
 platform.
 
@@ -163,7 +164,8 @@ and controller gets.
 Tested by hand on Linux, on the 1.1.0 release and the latest development build: the camera, aiming,
 crosshairs, menus, Auto Gadgets, grinding, cranks, swimming, the Glider, the Levitator, the Charge
 Boots with Deadlocked crouch, Giant Clank, the planetoids in first and third person, Maktar's arena
-and Joba's arena drum, the mouse and the DualSense gyro. Automated runs cover a pass through every level, the planetoids, turrets, the
+and Joba's arena drum, Oozla's tractor-beam platforms, the wrench throw (standing, running and in
+the air, with a weapon out and on Gravity Boots surfaces), the mouse and the DualSense gyro. Automated runs cover a pass through every level, the planetoids, turrets, the
 Hypnomatic's robot and Crouch Behavior.
 Played on Android too, with OpenRAC's touch controls.
 
@@ -174,7 +176,7 @@ DualSense, the mod's own mouse, multiplayer parties, and Windows and macOS.
 > [!NOTE]
 > The new menu page reads the game's font and menu art from the running game, so it needs a
 > development build with mod interface 1.41 or later. Its previews use the current level's sky from
-> your OpenRAC data, with a plain sky where there is none.
+> the OpenRAC data, with a plain sky where there is none.
 
 <details>
 <summary><b>Building from source</b></summary>
@@ -197,8 +199,9 @@ self-contained headers beside them, tested in `tests/`.
 Link `build/package/rac2_dead_aim` into OpenRAC's plugin folder to try a build. Pushing a tag
 `v<version>` publishes a release the launcher can install. The controller drawing comes from
 `tools/make_art.py` (needs Pillow), the logo from `tools/make_logo.py` (needs rsvg-convert and
-shapely), the menu's title art from `tools/make_header.py`, and [docs/notes](docs/notes) holds the
-research behind the mod.
+shapely), the menu's title art and its animation's layers from `tools/make_header.py` (needs Pillow, plus
+make_logo's shapely and rsvg-convert), and [docs/notes](docs/notes) holds the research behind the
+mod.
 
 </details>
 

@@ -203,6 +203,23 @@ bool view_of(const openrac::Memory& memory, gaddr camera, V3& f) {
 // crosshair starts as far out as Ratchet, so that what is between the camera and him does not count.
 float depth_along(V3 eye, V3 f, V3 p) { return std::fmax(0.0f, vec::dot(vec::sub(p, eye), f)); }
 
+// The crosshair's point: the camera's ray through the middle of the picture, from as far out as the
+// hero (what is between the camera and him does not count) on for kAimReach, at what it meets (the
+// level or a moby) or its end. The guns aim at it (aim_frame), and a wrench tossed while strafing
+// (crouch.ipp).
+bool crosshair_point(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, V3& at) {
+    const V3 eye = read_v3(memory, camera + kCamEye);
+    V3 f;
+    if (!view_of(memory, camera, f)) return false;
+    const float out = depth_along(eye, f, read_v3(memory, kHeroPosition));
+    const float from[3] = {eye.x + f.x * out, eye.y + f.y * out, eye.z + f.z * out};
+    const float to[3] = {from[0] + f.x * kAimReach, from[1] + f.y * kAimReach, from[2] + f.z * kAimReach};
+    LineHit hit;
+    at = {to[0], to[1], to[2]};
+    if (game_line(mod, memory, from, to, hit) && hit.hit) at = {hit.point[0], hit.point[1], hit.point[2]};
+    return true;
+}
+
 // Each weapon's own first-person reticle, ported to third person (docs/notes/rac2-weapon-reticles.md):
 // what its update queues on the HUD marker list while he aims (hud_add_moby_marker, no world point:
 // drawn at the screen's centre, where the shot goes), with its colour rule read from the same
@@ -525,6 +542,73 @@ V3 curved_aim(V3 muzzle, V3 at, V3 centre, bool strip) {
     return d;
 }
 
+// The Hypnomatic's robot (a Receiver Bot) aims as Ratchet's guns do, at the crosshair's point, and
+// shows the same crosshair. Its gun (shooter_fire_shot, rac2-decomp L18_00427BE0-shot-g8.c, called
+// from hero_update_held_grab) fires flat along the bot's facing while the player drives it (its
+// +0xBC set: the target's height is not aimed for), each shot a moby of its own
+// (receiver_bot_spawn_streak_projectile, L18_0043FFF8-g8.c: vars +0x00 its velocity a tick, +0x10
+// the bot; its look +0xF4 pitch, +0xF8 yaw, rows +0xC0 to +0xE0). So each shot fresh from the bot is
+// turned at the crosshair's point, its speed kept, its look turned with it (as the Multi-Star's
+// blades are, aim_blades). Its crosshair: the Lancer's ring, in the middle of the picture as the
+// game draws a gun's (no position given: it does not lag the camera).
+constexpr std::int16_t kRobotShotClass = 0x1263;
+constexpr int kRobotRingAfter = 6;
+constexpr float kRobotPictureTurn = 2.0f * kDeg;  // and turned this near it
+constexpr float kRobotPictureNear = 0.6f;  // the picture's eye this near the boom's (a tick's run is under 0.3): the boom's
+void robot_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
+    if (memory.read<std::uint8_t>(kHeroForm) != kRobotForm) {
+        s.robot_shots.clear();
+        s.robot_owned = 0;
+        return;
+    }
+    const gaddr camera = find_camera(mod);
+    if (camera == 0 || !mod_camera_here(mod, memory, camera) || !s.boom_owned) {
+        s.robot_owned = 0;
+        return;
+    }
+    // Counted once the picture is drawn from the boom's camera (the game's ease from its takeover shot
+    // over); once shown, kept.
+    s.robot_owned = s.robot_owned >= kRobotRingAfter || (s.picture_off < kRobotPictureNear && s.picture_turn < kRobotPictureTurn)
+        ? s.robot_owned + 1 : 0;
+    const gaddr robot = memory.read<gaddr>(kHeroMoby);
+    V3 point;
+    if (!moby_live(memory, robot) || !crosshair_point(mod, memory, camera, point)) return;
+    std::vector<gaddr> now;
+    for (const gaddr m : moby_table(mod, memory)) {
+        if (memory.read<std::uint8_t>(m + 0x20) >= 0x80 || memory.read<std::int16_t>(m + kMobyClass) != kRobotShotClass) continue;
+        const gaddr vars = memory.read<gaddr>(m + kMobyVars);
+        if (!in_ram(vars) || memory.read<gaddr>(vars + 0x10) != robot) continue;
+        now.push_back(m);
+        if (std::find(s.robot_shots.begin(), s.robot_shots.end(), m) != s.robot_shots.end()) continue;
+        const V3 v = read_v3(memory, vars);
+        const float speed = length(v);
+        const V3 to = vec::sub(point, read_v3(memory, m + 0x10));
+        const float far = length(to);
+        if (speed < 1e-4f || far < 1.0f) continue;
+        const V3 was = vec::mul(v, 1.0f / speed), way = vec::mul(to, 1.0f / far);
+        write_v3(memory, vars, vec::mul(way, speed));
+        write_v3(memory, m + 0xC0, vec::mul(way, speed));
+        for (const gaddr row : {gaddr{0xD0}, gaddr{0xE0}}) write_v3(memory, m + row, carry_turn(read_v3(memory, m + row), was, way));
+        memory.write<float>(m + 0xF8, std::atan2(way.y, way.x));
+        memory.write<float>(m + 0xF4, -std::atan2(way.z, std::sqrt(way.x * way.x + way.y * way.y)));
+    }
+    s.robot_shots = now;
+    // Its crosshair once the camera is the mod's (not while the takeover's camera still settles), at
+    // the Crosshair setting's size; the list then filled, as in first person, so a full-size one of
+    // the game's own is refused.
+    if (crosshair_shown() && s.robot_owned >= kRobotRingAfter) {
+        const gaddr list = marker_list(mod, memory);
+        if (list != 0 && memory.read<std::int32_t>(list + kMarkerCount) == 0) {
+            queue_marker(memory, list, robot, 38, 1.0f, kReticleGreen);
+            for (std::int32_t n = memory.read<std::int32_t>(list + kMarkerCount); n >= 0 && n < kMarkersMax; ++n) {
+                const gaddr e = list + static_cast<gaddr>(n) * kMarkerSize;
+                for (gaddr o = 0; o < kMarkerSize; o += 4) memory.write<std::uint32_t>(e + o, 0);  // no moby: skipped
+                memory.write<std::int32_t>(list + kMarkerCount, n + 1);
+            }
+        }
+    }
+}
+
 void aim_frame() {
     openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
@@ -535,19 +619,12 @@ void aim_frame() {
         const gaddr cam = find_camera(mod);
         if (cam != 0) first_person_crosshair(mod, memory, cam);
     }
+    robot_aim(mod, memory);
     gaddr camera = 0;
     if (!aim_follow_now(mod, memory, camera)) return;
-    const V3 eye = read_v3(memory, camera + kCamEye);
-    V3 f;
-    if (!view_of(memory, camera, f)) return;
+    V3 at;
+    if (!crosshair_point(mod, memory, camera, at)) return;
     const V3 hero = read_v3(memory, kHeroPosition);
-    const float out = depth_along(eye, f, hero);
-    const float from[3] = {eye.x + f.x * out, eye.y + f.y * out, eye.z + f.z * out};
-    const float to[3] = {from[0] + f.x * kAimReach, from[1] + f.y * kAimReach, from[2] + f.z * kAimReach};
-    LineHit hit;
-    V3 at{to[0], to[1], to[2]};
-    const bool hit_any = game_line(mod, memory, from, to, hit) && hit.hit;
-    if (hit_any) at = {hit.point[0], hit.point[1], hit.point[2]};
     // On a planetoid too the shot goes at the crosshair's point, its height included, as the game's
     // own first person aims it. In flight the game turns a shot with the ground's up, so it keeps its
     // angle to the ground (rac2-decomp part_steer_effect_direction; the Vaporizer's flies straight).

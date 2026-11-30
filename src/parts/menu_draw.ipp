@@ -74,9 +74,13 @@ struct Pen {
     }
     // A picture of the mod's over the box, tinted.
     void picture(int image, float x, float y, float w, float h, std::uint32_t c) const {
+        picture_part(image, x, y, w, h, 0, 0, 1, 1, c);
+    }
+    // The part of a picture from (u0, v0) to (u1, v1) of it (0 to 1), into the rectangle.
+    void picture_part(int image, float x, float y, float w, float h, float u0, float v0, float u1, float v1, std::uint32_t c) const {
         if (dry || image == 0 || !game_font) return;
         const float xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
-        static const float uv[8] = {0, 0, 1, 0, 0, 1, 1, 1};
+        const float uv[8] = {u0, v0, u1, v0, u0, v1, u1, v1};
         o->image_quad(o->context, image, xy, uv, c);
     }
     // A button's icon from the game's font (the characters 0x10 to 0x19, as its own prompts draw
@@ -230,7 +234,19 @@ int device_label(std::uint32_t bit, std::string& label) {
             return OPENRAC_BUTTONS_KEYS;
         }
     }
+    // L3 has no key in OpenRAC's keyboard controls (it has no action of its own there), and the port
+    // names it by the movement keys ("WASD"): the controller's own L3 shown instead.
+    if (bit == OPENRAC_PAD_L3 && kind == OPENRAC_BUTTONS_KEYS) {
+        label = "L3";
+        return OPENRAC_BUTTONS_PLAYSTATION;
+    }
     return kind;
+}
+
+// Whether the player plays on the keyboard (OpenRAC names the buttons by their keys).
+bool on_keys() {
+    std::string label;
+    return device_label(OPENRAC_PAD_CROSS, label) == OPENRAC_BUTTONS_KEYS;
 }
 
 constexpr std::uint32_t kIconEdge = 0xC8D6E4FFu, kIconFill = 0x2A323CFFu;
@@ -316,6 +332,7 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
 constexpr std::uint32_t kArtDeep = 0x001724C0u, kArtEdge = 0x70C0F0AAu, kArtBright = 0x8DDEFFFFu,
                         kArtSelect = 0xEDFEFFE0u, kArtOrange = 0xC08040FFu, kArtText = 0xF0F0F0FFu, kArtTextDim = 0xB4C2CEFFu,
                         kArtLit = 0x1E5C7CE0u;
+constexpr std::uint32_t kArtTextOff = 0x5C6874A0u;  // a setting that does nothing as things are set: dim, as the game's locked entries
 
 // The DualSense art (tools/make_art.py: our own drawing, as runs of cells), its middle at
 // (cx, cy), `k` true units a design unit; `lit` the parts lit (a bit a slot). Its parts' centres come
@@ -517,6 +534,103 @@ float art_clock() {
     return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
 }
 
+constexpr float kHeaderEmblemIn = 0.3f;                        // the emblem's coming in, then its crosshair fires
+constexpr float kHeaderBoltFrom = 0.32f, kHeaderBoltIn = 0.3f;    // the bolt along the wordmark's line
+constexpr float kHeaderOpenFrom = 0.55f, kHeaderOpenIn = 0.4f;    // the letters opening out of it
+constexpr float kHeaderGlintFrom = 0.95f, kHeaderGlintIn = 0.5f;  // a glint along it, then again and again
+constexpr float kHeaderGlintRest = 7.0f, kHeaderGlintMore = 3.0f;  // 7 to 10 seconds between glints
+constexpr float kHeaderBreath = 3.2f;                             // seconds a breath
+constexpr std::uint32_t kHeaderCyan = 0x78E1FF;                   // the logo's cyan (its glows')
+
+// The header, `t` seconds after the page opened, its top left at (x, y), `k` screen units a pixel of
+// it (times `ax` across). It comes in once, the logo's own scan line its laser: the emblem settles in
+// and its crosshair fires; a bolt races along the wordmark's line, drawing it; the letters open out of
+// the line between two bright edges; a glint runs along it, and again every 7 to 10 seconds (each wait
+// its own, from a fixed sequence, so it is no metronome). Then the emblem breathes: its crosshair's
+// and visor's (the V's) light easing from full down to half and back, together (never looking off).
+// Each glow is drawn under its part, so the light shows round the lines instead of filling them.
+void header_draw(const Pen& p, float x, float y, float k, float ax, float t) {
+    const float W = static_cast<float>(g_art.header_w), H = static_cast<float>(g_art.header_h);
+    const float ew = static_cast<float>(kHeaderEmblemW);
+    const auto ease = [](float u) {
+        u = std::clamp(u, 0.0f, 1.0f);
+        return u * u * (3.0f - 2.0f * u);
+    };
+    const auto out = [](float u) {  // fast, then settling
+        u = std::clamp(u, 0.0f, 1.0f);
+        return 1.0f - (1.0f - u) * (1.0f - u) * (1.0f - u);
+    };
+    const auto bell = [](float u) { return u <= 0.0f || u >= 1.0f ? 0.0f : std::sin(kPi * u); };
+    const auto tint = [](std::uint32_t rgb, float a) { return (rgb << 8) | static_cast<std::uint32_t>(std::clamp(a, 0.0f, 1.0f) * 255.0f); };
+    const auto X = [&](float px) { return x + px * k * ax; };
+    const auto Y = [&](float py) { return y + py * k; };
+    // The emblem in.
+    const float in = ease(t / kHeaderEmblemIn), grow = 1.0f + 0.15f * (1.0f - in);
+    const float cx = X(ew * 0.5f), cy = Y(H * 0.5f), w = ew * k * ax * grow, h = H * k * grow;
+    p.picture_part(g_art.header, cx - w / 2, cy - h / 2, w, h, 0, 0, ew / W, 1, tint(0xFFFFFF, in));
+    if (g_art.letters == 0 || g_art.scan == 0) {  // (no split: the wordmark as it is)
+        if (t >= kHeaderEmblemIn) p.picture_part(g_art.header, X(ew), y, (W - ew) * k * ax, H * k, ew / W, 0, 1, 1, tint(0xFFFFFF, 1));
+    } else {
+        const float sy = static_cast<float>(kHeaderScanY), sl = static_cast<float>(kHeaderScanL), sr = static_cast<float>(kHeaderScanR);
+        // The letters, opening up and down out of the line.
+        const float open = ease((t - kHeaderOpenFrom) / kHeaderOpenIn);
+        if (open > 0.0f) {
+            const float top = sy - sy * open, bottom = sy + (H - sy) * open;
+            p.picture_part(g_art.letters, x, Y(top), W * k * ax, (bottom - top) * k, 0, top / H, 1, bottom / H, tint(0xFFFFFF, 1));
+            if (open < 1.0f) {  // its two edges, bright, fading as they part
+                const float a = 1.0f - open, eh = 6.0f * k;
+                p.picture(g_art.streak, X(sl), Y(top) - eh / 2, (sr - sl) * k * ax, eh, tint(kHeaderCyan, a));
+                p.picture(g_art.streak, X(sl), Y(bottom) - eh / 2, (sr - sl) * k * ax, eh, tint(kHeaderCyan, a));
+            }
+        }
+        // The line, drawn by the bolt.
+        const float run = out((t - kHeaderBoltFrom) / kHeaderBoltIn);
+        if (run > 0.0f) {
+            const float head = sl + (sr - sl) * run;
+            p.picture_part(g_art.scan, x, y, head * k * ax, H * k, 0, 0, head / W, 1, tint(0xFFFFFF, 1));
+            if (run < 1.0f) {  // the bolt: a streak behind its white-hot head
+                const float tail = std::fmin(head - sl, 90.0f);
+                p.picture(g_art.streak, X(head - tail), Y(sy) - 7.0f * k, tail * k * ax, 14.0f * k, tint(kHeaderCyan, 0.9f));
+                p.picture(g_art.disc, X(head) - 9.0f * k * ax, Y(sy) - 9.0f * k, 18.0f * k * ax, 18.0f * k, tint(kHeaderCyan, 1.0f));
+                p.picture(g_art.dot, X(head) - 3.0f * k * ax, Y(sy) - 3.0f * k, 6.0f * k * ax, 6.0f * k, tint(0xFFFFFF, 1.0f));
+            }
+        }
+        // A glint along it: after the bolt, then each 7 to 10 seconds.
+        float glint = kHeaderGlintFrom;
+        for (std::uint32_t n = 0; n < 100000u; ++n) {
+            std::uint32_t r = (n + 1u) * 2654435761u;
+            r ^= r >> 13;
+            r *= 0x5bd1e995u;
+            r ^= r >> 15;
+            const float next = glint + kHeaderGlintIn + kHeaderGlintRest + kHeaderGlintMore * static_cast<float>(r % 1000u) / 1000.0f;
+            if (t < next) break;
+            glint = next;
+        }
+        const float g = (t - glint) / kHeaderGlintIn;
+        if (g > 0.0f && g < 1.0f) {
+            const float gx = sl + (sr - sl) * ease(g), gl = 40.0f;
+            p.picture(g_art.streak, X(gx - gl / 2), Y(sy) - 4.0f * k, gl * k * ax, 8.0f * k, tint(0xFFFFFF, bell(g)));
+        }
+    }
+    if (t < kHeaderEmblemIn || g_art.glow_cross == 0) return;
+    // The crosshair fires (its glow over full a moment), then the breath: full, down to half and back.
+    const float since = t - kHeaderEmblemIn;
+    const float fire = std::exp(-since / 0.12f);
+    const float breath = 0.75f + 0.25f * std::cos(2.0f * kPi * since / kHeaderBreath);  // 0.5 to 1.0
+    const float lit = 0.9f + 0.1f * (breath - 0.5f) / 0.5f;                               // the lines 0.9 to 1.0
+    const auto lines = [](float v) {
+        const auto c = static_cast<std::uint32_t>(std::clamp(v, 0.0f, 1.0f) * 255.0f);
+        return (c << 24) | (c << 16) | (c << 8) | 0xFFu;
+    };
+    const float gx = x - kHeaderGlowPad * k * ax, gy = y - kHeaderGlowPad * k;
+    const float gw = g_art.glow_w * k * ax, gh = g_art.glow_h * k;
+    p.picture(g_art.glow_visor, gx, gy, gw, gh, tint(0xFFFFFF, breath));
+    p.picture(g_art.part_visor, gx, gy, gw, gh, lines(lit));
+    p.picture(g_art.glow_cross, gx, gy, gw, gh, tint(0xFFFFFF, breath));
+    if (fire > 0.02f) p.picture(g_art.glow_cross, gx, gy, gw, gh, tint(0xFFFFFF, fire));  // the shot
+    p.picture(g_art.part_cross, gx, gy, gw, gh, lines(lit));
+}
+
 // The Buttons tab's picture: the controller large on the blueprint, a chip a button.
 void visual_buttons(const Pen& p, float x, float y, float w, float h, int cursor) {
     art_grid(p, x, y, w, h);
@@ -537,10 +651,12 @@ void visual_buttons(const Pen& p, float x, float y, float w, float h, int cursor
         if (jump) lit |= 1u << art::kCross;
         for (int i = 0; i < 4; ++i) {
             const strafe::Action a = s.config.actions[i];
-            if ((wrench && a == strafe::Action::Wrench) || (jump && a == strafe::Action::Jump)) lit |= 1u << slot_of_row[i];
+            if ((wrench && (a == strafe::Action::Wrench || a == strafe::Action::Throw)) || (jump && a == strafe::Action::Jump))
+                lit |= 1u << slot_of_row[i];
         }
         const strafe::Action l3 = s.config.l3;
-        if (l3 == strafe::Action::Crouch || (wrench && l3 == strafe::Action::Wrench) || (jump && l3 == strafe::Action::Jump))
+        if (l3 == strafe::Action::Crouch || (wrench && (l3 == strafe::Action::Wrench || l3 == strafe::Action::Throw))
+            || (jump && l3 == strafe::Action::Jump))
             lit |= 1u << art::kLstick;
     }
     // As large as the box takes: the shoulders' chips over it (reaching in from each shoulder), the
@@ -558,16 +674,22 @@ void visual_buttons(const Pen& p, float x, float y, float w, float h, int cursor
         chips_w = std::fmax(chips_w, chip_w(0, f.text) / p.ax);
         col_w = std::fmax(col_w, chip_w(f.bit, f.text));
     }
+    // The layout is the same whatever is chosen or set (the page holds still as the cursor moves
+    // and values change): each shoulder's room is its widest action's, and L3's chip always has room.
     std::string shoulder_text[4];
     float shoulder_w[4];
     for (int i = 0; i < 4; ++i) {
         shoulder_text[i] = title_case(strafe::action_name(s.config.actions[i]));
-        shoulder_w[i] = chip_w(bit_of_row[i], shoulder_text[i]);
+        shoulder_w[i] = 0;
+        for (int a = 0; a < strafe::kActionCount; ++a) {
+            if (static_cast<strafe::Action>(a) == strafe::Action::None) continue;
+            shoulder_w[i] = std::fmax(shoulder_w[i], chip_w(bit_of_row[i], title_case(strafe::action_name(static_cast<strafe::Action>(a)))));
+        }
     }
     const bool l3_chip = s.config.l3 != strafe::Action::None || cursor == 6;
     const float col_gap = 6 * p.ax;
     const int legend_cols = 2 * col_w + col_gap <= w - 16 * p.ax ? 2 : 1;
-    const float legend_gap = l3_chip ? 34.0f : 18.0f, legend_h = (4 / legend_cols) * 17.0f;
+    const float legend_gap = 34.0f, legend_h = (4 / legend_cols) * 17.0f;
     // Each shoulder's leader, across from the controller's middle at size k (the triggers' a little
     // outside the bumpers').
     const float pad_x[4] = {art::kL1X, art::kL2X, art::kR1X, art::kR2X};
@@ -588,7 +710,7 @@ void visual_buttons(const Pen& p, float x, float y, float w, float h, int cursor
     // The group's height over and under the controller's middle, for size k.
     const auto over = [&](float k, bool rows4) { return (rows4 ? 66.0f : 36.0f) + 80 * k; };
     const auto under = [&](float k, bool legend) {
-        return 0.62f * 80 * k + (legend ? legend_gap + legend_h - 10 : (l3_chip ? 22.5f : 6.5f));
+        return 0.62f * 80 * k + (legend ? legend_gap + legend_h - 10 : 22.5f);
     };
     const auto size_for = [&](bool legend, bool rows4) {
         const float across = legend ? (wt - 34) / 230 : (wt - 34 - chips_w - 8) / 230;

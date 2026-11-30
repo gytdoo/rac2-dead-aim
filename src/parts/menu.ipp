@@ -22,12 +22,14 @@ strafe::Intent recent_intent() {
 // game's font draws as the pad's icons and the overlay as the player's device has the button.
 // ---------------------------------------------------------------------------------------------
 
-// A setting's choice as the menu shows it: the manifest's name, each word capitalised.
+// A setting's choice as the menu shows it: the manifest's name, each word capitalised but a small
+// one after the first ("Hold to Aim").
 std::string title_case(std::string t) {
     bool start = true;
-    for (char& ch : t) {
-        if (start) ch = static_cast<char>(std::toupper(static_cast<unsigned char>(ch)));
-        start = ch == ' ';
+    for (std::size_t i = 0; i < t.size(); ++i) {
+        const bool small = i > 0 && t.compare(i, 3, "to ") == 0;
+        if (start && !small) t[i] = static_cast<char>(std::toupper(static_cast<unsigned char>(t[i])));
+        start = t[i] == ' ';
     }
     return t;
 }
@@ -55,6 +57,9 @@ struct Row {
     std::function<int()> current;
     std::function<void(int)> set;
     bool slider = false;  // shown as a bar on the drawn page (its choices run low to high)
+    // Shown dim, the cursor passing over it, unchangeable: a setting that does nothing as things are
+    // set (the Modern camera's, with Standard). Kept on the page so the page keeps its shape.
+    bool off = false;
 };
 
 // A tab: its name, its rows (made again each time it shows, so they tell the settings as they are)
@@ -116,7 +121,7 @@ void restore_defaults() {
         save_setting(strafe::kShoulderInfo[i].key, std::string(strafe::action_value(defaults.actions[i])));
     }
     {
-        save_setting("l3", std::string("none"));
+        save_setting("l3", std::string(strafe::action_value(defaults.l3)));
     }
     save_setting("crouch", std::string("deadlocked"));
     save_setting("auto_gadgets", std::string("all"));
@@ -132,6 +137,8 @@ void restore_defaults() {
     own_restore_defaults();  // (older OpenRAC)
     read_config(*s.mod);
 }
+
+bool on_keys();  // (menu_draw.ipp)
 
 std::vector<Row> buttons_rows() {
     std::vector<Row> rows;
@@ -168,6 +175,7 @@ std::vector<Row> buttons_rows() {
             case strafe::Action::Crouch: return "Crouches; Crouch Behavior sets what it does on the run.";
             case strafe::Action::Aim: return "Aims while held; Aim Control sets whether you keep moving.";
             case strafe::Action::Wrench: return "Swings the wrench, as " OPENRAC_UI_SQUARE " does.";
+            case strafe::Action::Throw: return "Throws the wrench, as Crouch and " OPENRAC_UI_SQUARE " do: on the run without stopping.";
             case strafe::Action::ToggleStrafe: return "A press switches Lock Strafe the other way; the next press switches it back.";
             case strafe::Action::ToggleAim: return "A press starts aiming and keeps it; the next press stops. A menu or a scene lets go.";
             default: return "Does nothing.";
@@ -177,8 +185,10 @@ std::vector<Row> buttons_rows() {
         rows.push_back(action_row(icons[i], does(s.config.actions[i]), &s.config.actions[i], strafe::kShoulderInfo[i].key));
     }
     // L3, the left stick pressed in: free in the game, so Nothing is one of its choices.
-    rows.push_back(action_row("L3", s.config.l3 == strafe::Action::None ? "Pressing the left stick in does nothing, as in the game."
-                                                                       : does(s.config.l3), &s.config.l3, "l3", true));
+    std::string l3_help = s.config.l3 == strafe::Action::None ? "Pressing the left stick in does nothing, as the game shipped."
+                                                               : does(s.config.l3);
+    if (on_keys()) l3_help += " (A controller's: OpenRAC's keyboard has no key for L3.)";
+    rows.push_back(action_row("L3", l3_help, &s.config.l3, "l3", true));
     Row gadgets;
     gadgets.label = "Auto Gadgets";
     gadgets.help = g_auto.tier == AutoTier::Off       ? "Equip gadgets yourself."
@@ -222,7 +232,8 @@ std::vector<Row> camera_rows() {
     std::vector<Row> rows;
     Row style;
     style.label = "Camera Style";
-    style.help = s.modern ? "A free camera: weapons aim where you look." : "The game's own camera, untouched.";
+    style.help = s.modern ? "A free camera: weapons aim where you look."
+                          : "The camera and aim as the game shipped. Dimmed settings are the Modern camera's.";
     style.choices = [] { return menu_names(kStyleNames); };
     style.current = [] { return s.modern ? 0 : 1; };
     style.set = [](int i) {
@@ -230,8 +241,6 @@ std::vector<Row> camera_rows() {
         save_setting("camera_style", std::string(kStyleValues[i]));
     };
     rows.push_back(style);
-    // Standard: the game's own camera, aim and crosshairs, untouched; nothing more to set.
-    if (!s.modern) return rows;
     Row distance;
     distance.label = "Camera Position";
     distance.help = s.distance_style == 0 ? "Deadlocked's and Up Your Arsenal's: further back, looking level."
@@ -273,10 +282,22 @@ std::vector<Row> camera_rows() {
     rows.push_back(crosshair);
     Row speed;
     speed.label = "Camera Speed";
-    speed.help = "Deadlocked's speeds. Full stick sideways turns faster.";
-    speed.choices = [] { return menu_names(kCameraSpeedNames); };
-    speed.current = [] { return s.camera_speed; };
+    // Standard: the game's own Camera page's rotation speed, read and set as it is there.
+    speed.help = s.modern ? "Deadlocked's speeds. Full stick sideways turns faster."
+                          : "The camera rotation speed from the game's own Camera options.";
+    speed.choices = [] {
+        if (s.modern) return menu_names(kCameraSpeedNames);
+        return std::vector<std::string>(std::begin(kGameSpeedNames), std::end(kGameSpeedNames));
+    };
+    speed.current = [] {
+        if (s.modern) return s.camera_speed;
+        return std::clamp(s.mod->memory().read<std::int32_t>(boot_global(*s.mod, kCameraRotationSpeed)), 0, 2);
+    };
     speed.set = [](int i) {
+        if (!s.modern) {
+            s.mod->memory().write<std::int32_t>(boot_global(*s.mod, kCameraRotationSpeed), std::clamp(i, 0, 2));
+            return;
+        }
         s.camera_speed = i;
         save_setting("camera_speed", std::string(kCameraSpeedValues[i]));
     };
@@ -334,7 +355,7 @@ std::vector<Row> camera_rows() {
     };
     {
         const int now = camera_invert_now();
-        invert.help = now == 0   ? "As the game comes: the stick down looks up, left looks right."
+        invert.help = now == 0   ? "As the game shipped: the stick down looks up, left looks right."
                       : now == 1 ? "Up looks up, left looks right."
                       : now == 2 ? "The stick down looks up, left looks left."
                                  : "Up looks up, left looks left.";
@@ -352,6 +373,14 @@ std::vector<Row> camera_rows() {
         save_setting("aim_assist", std::string(kAssistValues[i]));
     };
     rows.push_back(assist);
+    // Standard: the game's own camera, aim and crosshairs: the rest kept, dim, but for the game's own
+    // camera options (Invert Camera, and Camera Speed as its rotation speed).
+    if (!s.modern) {
+        for (std::size_t r = 1; r < rows.size(); ++r) {
+            const std::string& l = rows[r].label;
+            rows[r].off = !(l == "Invert Camera" || l == "Camera Speed");
+        }
+    }
     return rows;
 }
 
@@ -359,8 +388,10 @@ std::vector<Row> camera_rows() {
 // itself, over the game's, so the game's are blank (a row of them peeked out between its panels).
 void fill_items(openrac::UiContent& content, const std::vector<Row>& rows) {
     for (const Row& row : rows) {
-        content.items.push_back(openrac::UiItem::choice_of(" ", std::vector<std::string>(row.choices().size(), " "),
-                                                           static_cast<std::uint32_t>(row.current())));
+        openrac::UiItem item = openrac::UiItem::choice_of(" ", std::vector<std::string>(row.choices().size(), " "),
+                                                          static_cast<std::uint32_t>(row.current()));
+        if (row.off) item.flags = OPENRAC_UI_DISABLED;  // the cursor passes over it
+        content.items.push_back(std::move(item));
     }
 }
 
@@ -390,6 +421,7 @@ void show_page() {
 
 // A change to a row's value (the drawn page's and the text pages' alike): the step the pad asked for.
 void change_row(const Row& row, const openrac::UiEvent& event) {
+    if (row.off) return;
     const int count = static_cast<int>(row.choices().size());
     if (const auto next = strafe::step_choice(recent_intent(), row.current(), count, event.value())) row.set(*next);
 }
@@ -398,6 +430,7 @@ void on_fancy(const openrac::UiEvent& event) {
     const int n = tab_count();
     if (event.is(OPENRAC_UI_SHOW)) {
         g_shown = -1;
+        g_page_opened = art_clock();  // the header comes in again (header_draw)
         g_tab_step = 0;
         g_square = false;
         g_asking = false;
@@ -459,7 +492,9 @@ void text_show_tab(int t) {
     openrac::UiContent content;
     content.title = g_tabs[t].name;
     for (const Row& row : g_tabs[t].rows()) {
-        content.items.push_back(openrac::UiItem::choice_of(row.label, row.choices(), static_cast<std::uint32_t>(row.current())));
+        openrac::UiItem item = openrac::UiItem::choice_of(row.label, row.choices(), static_cast<std::uint32_t>(row.current()));
+        if (row.off) item.flags = OPENRAC_UI_DISABLED;
+        content.items.push_back(std::move(item));
     }
     g_text_pages[t].set(content);
 }

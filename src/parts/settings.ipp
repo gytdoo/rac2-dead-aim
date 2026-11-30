@@ -37,6 +37,10 @@ constexpr const char* kInvertValues[] = {"off", "vertical", "horizontal", "both"
 constexpr const char* kInvertNames[] = {"Off", "Vertical", "Horizontal", "Both"};
 constexpr ByDisc kCameraUpDown{0x001A7BA4, 0x001A7BAC};     // u8: Up/Down movement (g_invert_aim_option)
 constexpr ByDisc kCameraLeftRight{0x001A7BA8, 0x001A7BB0};  // u8: Left/Right movement
+// s32: Change camera rotation speed, 0 Slow, 1 Medium (the game's start), 2 Fast: the follow camera's
+// turn rate from a table by it (rac2-decomp g_control_mode_option, hero_refresh_linked_object).
+constexpr ByDisc kCameraRotationSpeed{0x001A7BAC, 0x001A7BB4};
+constexpr const char* kGameSpeedNames[] = {"Slow", "Medium", "Fast"};
 
 // Aim Control: Free Movement (Aim switches view and he keeps moving) or Standard (the game's aim).
 constexpr const char* kAimValues[] = {"free", "standard"};
@@ -205,8 +209,28 @@ struct State {
     float anchor_room = 1.0f;
     float want_ring[30] = {};  // the boom's want, the last kWantHold ticks
     int want_at = 0;
-    int moby_side = 0;         // the camera in a moby: -1 put in front of it, 1 behind, 0 none
-    gaddr moby_in = 0;
+    // Deadlocked's eye (camera.ipp): its height over his feet, sprung, and the jump hold (the eye
+    // kept level through a jump while he is under kJumpHold over where he left the ground).
+    bool plat_floor = false;  // the moby he stands on (or jumped from) is the camera's floor past its rim
+    float plat_floor_h = 0.0f;
+    float eye_h = 2.0f, eye_v = 0.0f;
+    bool robot_snap = false;   // the boom just took over the Hypnomatic's robot: to its own length (camera.ipp)
+    float robot_zoom = 0.0f;   // the robot aiming: 0 out, 1 in
+    int robot_owned = 0;       // ticks the picture has been the Modern camera's on the robot (its crosshair after kRobotRingAfter)
+    V3 eye_written{0, 0, 0};   // the camera's eye the boom wrote last tick, and how far the game's was from it after its tick
+    bool eye_written_ok = false;
+    float picture_off = 0.0f;
+    float picture_turn = 0.0f;  // and the angle between the picture's forward and the follow camera's
+    std::vector<gaddr> robot_shots;  // the Hypnomatic robot's shots already turned at the crosshair (aim.ipp)
+    float eye_held = 2.0f;   // the held eye's height over him last tick, in a jump (camera.ipp)
+    bool eye_onto = false;   // a jump up onto something: the hold let go, the eye rising as on landing
+    // What align_view gave the game's view, for the stick read's fix-up (camera.ipp view_hook_after).
+    V3 view_up{0, 0, 1};
+    float view_hang_up = 0.0f;
+    gaddr view_state = 0;
+    long long view_tick = -10;
+    bool eye_jump = false, eye_let_go = false;
+    V3 eye_takeoff{0, 0, 0};
     gaddr ground_moby = 0;  // the moby he stands on, or stood on up to 2 s ago (a jump off it)
     int ground_moby_ticks = 0;
     float boom_inside = 0;     // this tick, the nearest level face along the boom, with no margin
@@ -220,6 +244,8 @@ bool crosshair_shown() { return s.crosshair_size >= 0.05f; }
 
 // The menu's page (see "The menu" below): which is shown, and the drawn page's tab, cursor and the
 // presses it takes in its next frame.
+float g_page_opened = -100.0f;  // art_clock() when the drawn page came up: its header's coming in
+float art_clock();
 int g_shown = -2;       // the page shown (-1 the hub or the drawn page, a tab's text page, -2 none)
 bool g_fancy = false;   // the page can be drawn: OpenRAC 1.41 and newer, its menu overlay taken
 bool g_drawn = false;   // this showing of the page is drawn, else the text pages (decided as it opens)
@@ -328,7 +354,7 @@ void read_config(const openrac::Mod& mod) {
     }
     {
         const std::string l3 = mod.setting<std::string>("l3");
-        s.config.l3 = l3.empty() ? strafe::Action::None : strafe::action_from_value(l3);
+        s.config.l3 = l3.empty() ? strafe::Config{}.l3 : strafe::action_from_value(l3);
     }
     s.crouch = static_cast<CrouchMode>(index_of(kCrouchValues, mod.setting<std::string>("crouch"), 1));
     g_auto.tier =

@@ -25,12 +25,19 @@ between the two should work; they aren't tested.
   shapes, which Dead Aim reads from the running game when a level is loaded (it ships none of them).
   It needs interface 1.41, which lets a mod draw pictures in its overlay. It fills the picture at
   any shape OpenRAC draws, 4:3 to 32:9: on a narrower one the preview beside the options gives way
-  first, then the options' column. Its previews play under the current level's sky, read from your
+  first, then the options' column. Its previews play under the current level's sky, read from the
   OpenRAC data (`port/<disc>/level_NN/sky.png`); without it they use a plain sky.
 - **Mouse and gyro** on builds with OpenRAC's own support: Dead Aim uses OpenRAC's bindings and
   settings (open them with **`** or **Start + Select**), and its Mouse and Gyro tabs are hidden.
   On builds without it, the Mouse and Gyro tabs set Dead Aim's own mouse buttons, mouse camera and
   gyro.
+- **The keyboard** has no key for L3 in OpenRAC's controls, so Wrench Throw's default button is a
+  controller's. On the keyboard, Crouch + Square throws the wrench, or Wrench Throw can be set on
+  another button.
+- **The camera close in**: on development builds with the follow camera's stick hook
+  (`rac2.camera.follow.read_stick`), the Modern camera's view looks straight along its line even
+  pressed against a wall or a platform. The 1.1.0 release has no such hook; there the view can turn
+  a few degrees when the camera is right up against something, as in 0.2.
 
 ## Game discs
 
@@ -119,7 +126,7 @@ layout and camera settings. Party play has not been tested yet.
 
 ## Reporting a problem
 
-[Open an issue](https://github.com/gytdoo/rac2-dead-aim/issues) with your OpenRAC version, the disc
-(v1.01 or v2.00), your system, the controller, and the settings you changed. The game log helps
+[Open an issue](https://github.com/gytdoo/rac2-dead-aim/issues) with the OpenRAC version, the disc
+(v1.01 or v2.00), the system, the controller, and any settings changed from their defaults. The game log helps
 too: `openrac-rac2-ntsc.log` (or `-ntsc2.log` for v2.00) in the game's data folder, which on Linux
 is `~/OpenRAC/active/rac2/data/`.
