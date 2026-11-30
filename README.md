@@ -153,11 +153,13 @@ the 1.0 releases can't load it. Built for Linux, Windows, macOS and Android; tes
 Android. See [Versions and support](docs/versions.md) for what each OpenRAC build, disc, platform
 and controller gets.
 
-> [!IMPORTANT]
-> Dead Aim can't run alongside **Contextual Wrench and Fire**, **Steam Deck Pack**, **RAC-Board** or
-> **Shoulder Camera**: the launcher marks the pair, and the game won't load them together. With
-> Joebannerlord's **Auto Gadgets** installed, Dead Aim's own Auto Gadgets turns itself off. Every
-> other Going Commando mod works alongside it.
+> [!NOTE]
+> Dead Aim runs alongside every Going Commando mod in OpenRAC's index. Where another mod wants the
+> same buttons or camera, Dead Aim steps aside: **Contextual Wrench and Fire** keeps L2 and R2,
+> **Steam Deck Pack**'s gyro and trackpad turn the camera through the right stick, and with
+> Joebannerlord's **Auto Gadgets** installed, Dead Aim's own Auto Gadgets turns itself off. Dead
+> Aim's menu shows what another mod has taken, dimmed. See
+> [Other mods](docs/versions.md#other-mods).
 
 ## Status
 
