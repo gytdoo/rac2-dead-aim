@@ -79,7 +79,7 @@ void own_capture(const openrac::Mod& mod, bool playing) {
     const auto input = mod.input();
     bool buttons = false;
     for (const strafe::Action action : s.config.mouse) buttons = buttons || action != strafe::Action::None;
-    const bool want = DEAD_AIM_OWN_MOUSE && !openrac_input() && (g_own.mouse_camera || buttons) && playing && input.focused() &&
+    const bool want = DEAD_AIM_OWN_MOUSE && !openrac_input() && !others().steam_deck && (g_own.mouse_camera || buttons) && playing && input.focused() &&
                       !input.raw().overlay;
     if (want != g_own.captured) {
         mod.capture_mouse(want);
@@ -104,7 +104,7 @@ gyro::GyroOptions own_gyro_options() {
 // bind them itself.
 std::uint32_t own_mouse_buttons(const openrac::Mod& mod) {
     const auto input = mod.input();
-    return DEAD_AIM_OWN_MOUSE && !openrac_input() && input.raw().captured ? input.raw().mouse_held : 0;
+    return DEAD_AIM_OWN_MOUSE && !openrac_input() && !others().steam_deck && input.raw().captured ? input.raw().mouse_held : 0;
 }
 
 // The mod's own mouse and gyro as another camera's right stick (own_game_camera), unless the

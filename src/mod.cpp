@@ -22,6 +22,10 @@
 // (GPL), which turns Ratchet & Clank's follow camera the same way. Auto Gadgets is adapted from
 // Joebannerlord's Auto Gadgets (GPL-3.0-or-later) and glawks' Auto Swingshot (MIT; see its part).
 #include "controls.hpp"
+
+// The mod's version: the one it declares (OPENRAC_MOD_CPP, below) and the one its page's header shows.
+#define DEAD_AIM_VERSION "0.2.2"
+
 #include "art_dualsense.hpp"
 #include "gyro.hpp"
 #include "wrench_toss.hpp"
@@ -150,4 +154,4 @@ void load(openrac::Mod& mod) {
 
 }  // namespace
 
-OPENRAC_MOD_CPP("rac2-dead-aim", "0.2.1", load)
+OPENRAC_MOD_CPP("rac2-dead-aim", DEAD_AIM_VERSION, load)

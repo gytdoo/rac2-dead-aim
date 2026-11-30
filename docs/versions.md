@@ -104,20 +104,23 @@ own driver reads too. Read access to the controller's device is needed; Steam's 
 
 | Mod | With Dead Aim |
 |---|---|
-| Auto Gadgets (Joebannerlord) | Works. Dead Aim's own Auto Gadgets turns itself off, so his handles the gadgets. |
-| Contextual Wrench and Fire (Joebannerlord) | Conflict: both change the shoulder buttons and Fire. |
-| Steam Deck Pack (Moritz Wallinger) | Conflict: both turn the camera from Steam Input's gyro and trackpad. Dead Aim reads the Steam Deck's gyro itself. |
-| RAC-Board (Mateusz Kłysz) | Conflict: the board rides on the shoulder buttons, which Dead Aim remaps, and both move the camera. |
-| Shoulder Camera (OpenRAC, not listed yet) | Conflict: both move the camera and hold L2. |
+| Auto Gadgets (Joebannerlord) | Works. Dead Aim's own Auto Gadgets turns itself off, so his handles the gadgets; Dead Aim's menu shows its row dimmed. Auto Gadgets asks to be first in the mod list. |
+| Contextual Wrench and Fire (Joebannerlord) | Works (0.2.2 on). Dead Aim leaves L2 and R2 to it, as pressed, and its menu shows those two dimmed with what they do there; the other buttons stay Dead Aim's. |
+| Steam Deck Pack (Moritz Wallinger) | Works (0.2.2 on). It turns Steam Input's gyro and trackpad into the right stick, which the Modern camera follows; Dead Aim's own mouse and gyro turning stands down. |
+| RAC-Board (Mateusz Kłysz) | A Ratchet & Clank (2002) mod: never loaded with Going Commando's. |
 | Any other Going Commando mod | Works. None of the others change the controls or the camera. |
 
-A conflict shows on the mod's row in the launcher ("Conflicts with"), and the game won't load the
-two together: turn one of them off.
+Dead Aim declares no conflicts: where another mod wants the same buttons or camera, Dead Aim steps
+aside, and it loads after Contextual Wrench and Fire and Steam Deck Pack so they see the pad as
+pressed.
 
-Checked on 29 November 2026 against every Going Commando mod in OpenRAC's mod index: Accessibility
-Pack, Ammo Max, Boldan Nanotech, Cutscene Manager, Difficulty, HD Achievements, Item Randomizer,
-Megaturret Fix, Multiplayer, New Game++, Platinum Weapons, Seeker Fix, Showroom Star Explorer,
-Stadia button icons, Wrench Swap and Xbox Icons.
+Checked on 30 November 2026 against every Going Commando mod in OpenRAC's mod index: Accessibility
+Pack, Auto Gadgets, Challenge Bolt Streak, Challenge Environment Bolts, Challenge Minigame Skip,
+Charge Boots, Contextual Wrench and Fire, Cutscene Manager, Difficulty, HD Achievements, Item
+Randomizer, Multiplayer, NG++, Platinum Weapons, Seeker Fix, Showroom Star Explorer, Stadia button
+icons, Steam Deck Pack, Wrench Swap and Xbox button icons. Auto Gadgets and Contextual Wrench and
+Fire were played alongside Dead Aim on the OpenRAC 1.1.0 release, the only build they load on for
+now.
 
 ## Multiplayer
 

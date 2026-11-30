@@ -545,7 +545,8 @@ constexpr std::uint32_t kHeaderCyan = 0x78E1FF;                   // the logo's 
 // The header, `t` seconds after the page opened, its top left at (x, y), `k` screen units a pixel of
 // it (times `ax` across). It comes in once, the logo's own scan line its laser: the emblem settles in
 // and its crosshair fires; a bolt races along the wordmark's line, drawing it; the letters open out of
-// the line between two bright edges; a glint runs along it, and again every 7 to 10 seconds (each wait
+// the line between two bright edges, and runs on over the version (a small footnote past the line's
+// end); a glint runs along it all, and again every 7 to 10 seconds (each wait
 // its own, from a fixed sequence, so it is no metronome). Then the emblem breathes: its crosshair's
 // and visor's (the V's) light easing from full down to half and back, together (never looking off).
 // Each glow is drawn under its part, so the light shows round the lines instead of filling them.
@@ -583,11 +584,17 @@ void header_draw(const Pen& p, float x, float y, float k, float ax, float t) {
                 p.picture(g_art.streak, X(sl), Y(bottom) - eh / 2, (sr - sl) * k * ax, eh, tint(kHeaderCyan, a));
             }
         }
-        // The line, drawn by the bolt.
+        // The version: a footnote just past the line's end, on it as the letters are, small and dim.
+        const std::string version = "v" DEAD_AIM_VERSION;
+        const float vh = 7.0f, vx0 = sr + 6.0f;  // its height on the page; its left, in the header's pixels
+        const float px_w = k * ax;               // a header pixel's width on the page
+        const float vend = vx0 + art_width(p, 0, vh, version) / px_w;
+        // The line, drawn by the bolt, which runs on over the version.
         const float run = out((t - kHeaderBoltFrom) / kHeaderBoltIn);
+        const float head = sl + (vend - sl) * run;
         if (run > 0.0f) {
-            const float head = sl + (sr - sl) * run;
-            p.picture_part(g_art.scan, x, y, head * k * ax, H * k, 0, 0, head / W, 1, tint(0xFFFFFF, 1));
+            const float drawn = std::fmin(head, sr);
+            p.picture_part(g_art.scan, x, y, drawn * k * ax, H * k, 0, 0, drawn / W, 1, tint(0xFFFFFF, 1));
             if (run < 1.0f) {  // the bolt: a streak behind its white-hot head
                 const float tail = std::fmin(head - sl, 90.0f);
                 p.picture(g_art.streak, X(head - tail), Y(sy) - 7.0f * k, tail * k * ax, 14.0f * k, tint(kHeaderCyan, 0.9f));
@@ -607,8 +614,26 @@ void header_draw(const Pen& p, float x, float y, float k, float ax, float t) {
             glint = next;
         }
         const float g = (t - glint) / kHeaderGlintIn;
-        if (g > 0.0f && g < 1.0f) {
-            const float gx = sl + (sr - sl) * ease(g), gl = 40.0f;
+        const bool glinting = g > 0.0f && g < 1.0f;
+        const float gx = sl + (vend - sl) * ease(g);  // (over the version too)
+        // The version's characters: each in as the bolt reaches it (a flash as it passes), lit as the
+        // glint flows over it.
+        if (run > 0.0f) {
+            float cx = vx0;
+            for (std::size_t i = 0; i < version.size(); ++i) {
+                const std::string ch = version.substr(i, 1);
+                const float cw = art_width(p, 0, vh, ch) / px_w, mid = cx + cw / 2;
+                const float in = run >= 1.0f ? 1.0f : std::clamp((head - cx) / 6.0f, 0.0f, 1.0f);
+                const float flash = run >= 1.0f ? 0.0f : std::exp(-((head - mid) / 10.0f) * ((head - mid) / 10.0f));
+                const float lit = glinting ? bell(g) * std::exp(-((gx - mid) / 14.0f) * ((gx - mid) / 14.0f)) : 0.0f;
+                const float top = Y(sy) - vh * 0.5f;
+                if (in > 0.0f) art_text(p, 0, X(cx), top, vh, tint(0x9CC8E6, 0.75f * in), ch);
+                if (flash + lit > 0.02f) art_text(p, 0, X(cx), top, vh, tint(0xFFFFFF, std::fmin(1.0f, flash + lit)), ch);
+                cx += cw;
+            }
+        }
+        if (glinting) {
+            const float gl = 40.0f;
             p.picture(g_art.streak, X(gx - gl / 2), Y(sy) - 4.0f * k, gl * k * ax, 8.0f * k, tint(0xFFFFFF, bell(g)));
         }
     }
@@ -679,7 +704,7 @@ void visual_buttons(const Pen& p, float x, float y, float w, float h, int cursor
     std::string shoulder_text[4];
     float shoulder_w[4];
     for (int i = 0; i < 4; ++i) {
-        shoulder_text[i] = title_case(strafe::action_name(s.config.actions[i]));
+        shoulder_text[i] = (others_shoulders() & (1u << i)) != 0 ? std::string("Other Mod") : title_case(strafe::action_name(s.config.actions[i]));
         shoulder_w[i] = 0;
         for (int a = 0; a < strafe::kActionCount; ++a) {
             if (static_cast<strafe::Action>(a) == strafe::Action::None) continue;

@@ -325,6 +325,33 @@ Look own_look(const openrac::Input& input, bool gyro_read, Look gyro);
 void own_game_camera(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, bool here, bool fp,
                      bool aiming, bool boom_view, bool turret_aim, Look look);
 
+// Other mods Dead Aim makes room for, found once the game plays (before then, looked for each time):
+// where both want the same thing, the other mod's way is kept and Dead Aim's steps aside.
+struct Others {
+    bool known = false;
+    bool auto_gadgets = false;       // Joebannerlord's Auto Gadgets: Circle at a gadget's target is its
+    bool contextual_wrench = false;  // Joebannerlord's Contextual Wrench and Fire: L2 and R2 are its
+    bool steam_deck = false;         // Steam Deck Pack: it turns the mouse (Steam Input's gyro and trackpad) into the right stick
+};
+Others g_others;
+const Others& others() {
+    if (!g_others.known && s.mod != nullptr) {
+        Others o;
+        for (const auto& other : s.mod->mods()) {
+            if (other.id == "rac2-auto-gadgets") o.auto_gadgets = true;
+            if (other.id == "rac2-contextual-wrench") o.contextual_wrench = true;
+            if (other.id == "steam-deck-pack") o.steam_deck = true;
+        }
+        o.known = s.mod->play_status().phase == OPENRAC_PLAY_PLAYING;
+        g_others = o;
+    }
+    return g_others;
+}
+// The shoulders another mod takes (strafe::Config::passed).
+std::uint8_t others_shoulders() {
+    return others().contextual_wrench ? static_cast<std::uint8_t>((1u << strafe::kShoulderL2) | (1u << strafe::kShoulderR2)) : 0;
+}
+
 // A setting told to the launcher (a change on the page, or the defaults). A value the port refuses
 // is logged, once: the page then shows it for this run only.
 bool g_told_refused = false;

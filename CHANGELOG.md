@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.2.2
+
+Room for other mods, and shorter help.
+
+- **Other mods first.** Where another mod wants the same thing, its way is kept and Dead Aim's
+  steps aside, so they can be on together (no more conflicts declared):
+  - **Contextual Wrench and Fire** keeps L2 and R2: Dead Aim leaves those two buttons as pressed,
+    and its menu shows them dimmed, with what they do there.
+  - **Steam Deck Pack** turns Steam Input's gyro and trackpad into the right stick, which the
+    Modern camera follows: Dead Aim's own mouse and gyro turning stands down, so the camera never
+    turns twice.
+  - **Auto Gadgets** (Joebannerlord's): Dead Aim's own Auto Gadgets already stayed off with it;
+    the menu now shows the row dimmed, saying so.
+  - Dead Aim loads after Contextual Wrench and Fire and Steam Deck Pack, so they see the buttons
+    as pressed.
+- **Help text** under each setting no longer repeats the choice shown above it.
+- **The version** shows beside the logo on the menu page, small: the laser that draws the wordmark's
+  line runs on to bring it in, and the logo's glint flows over it too.
+
 ## 0.2.1
 
 A Wrench Throw button, throws that never stop Ratchet, the Hypnomatic's robots aiming like

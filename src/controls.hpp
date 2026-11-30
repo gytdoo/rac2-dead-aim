@@ -144,6 +144,8 @@ struct Config {
     // Strafe on foot without holding anything; a Toggle strafe shoulder held then runs free.
     bool lock_strafe = true;
     std::array<Action, kShoulderCount> actions{Action::Jump, Action::Aim, Action::Crouch, Action::Fire};
+    // Shoulders another mod takes (1 << Shoulder each): left as the player presses them, no action.
+    std::uint8_t passed = 0;
     std::array<Action, kMouseButtonCount> mouse{Action::Fire, Action::Wrench, Action::None};  // (older OpenRAC)
     // L3 (the left stick pressed in), free in the game: an action of its own, Nothing by default.
     Action l3 = Action::Throw;
@@ -266,7 +268,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     };
     for (int i = 0; i < kShoulderCount; ++i) {
         const ShoulderInfo& s = kShoulderInfo[i];
-        if (held(high, s.bit)) {
+        if ((config.passed & (1u << i)) == 0 && held(high, s.bit)) {
             take(config.actions[i], full ? std::max<std::uint8_t>(report[s.pressure], 1) : 0xFF, 1u << i);
         }
     }
@@ -289,11 +291,16 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     }
     out.strafe = gate == Gate::Active && config.lock_strafe != toggle && !(config.aim_releases_strafe && out.aim);
 
-    // The shoulders are the mod's now: all up, then the ones its actions press.
-    std::uint8_t buttons = static_cast<std::uint8_t>(high | kShoulders);
+    // The shoulders are the mod's now (but those another mod takes, left as they are): all up, then
+    // the ones its actions press.
+    std::uint8_t mine = 0;
+    for (int i = 0; i < kShoulderCount; ++i) {
+        if ((config.passed & (1u << i)) == 0) mine = static_cast<std::uint8_t>(mine | kShoulderInfo[i].bit);
+    }
+    std::uint8_t buttons = static_cast<std::uint8_t>(high | mine);
     if (full) {
-        for (const ShoulderInfo& s : kShoulderInfo) {
-            report[s.pressure] = 0;
+        for (int i = 0; i < kShoulderCount; ++i) {
+            if ((config.passed & (1u << i)) == 0) report[kShoulderInfo[i].pressure] = 0;
         }
     }
     const auto press = [&](bool on, std::uint8_t bit, int pressure_at, std::uint8_t pressure) {
@@ -322,7 +329,7 @@ inline void fire_only(std::uint8_t* report, int size, const Config& config, std:
     bool fire = false;
     for (int i = 0; i < kShoulderCount; ++i) {
         const ShoulderInfo& s = kShoulderInfo[i];
-        if (config.actions[i] == Action::Fire && held(report[kButtonsHigh], s.bit)) {
+        if ((config.passed & (1u << i)) == 0 && config.actions[i] == Action::Fire && held(report[kButtonsHigh], s.bit)) {
             fire = true;
             pressure = std::max<std::uint8_t>(pressure, full ? std::max<std::uint8_t>(report[s.pressure], 1) : 0xFF);
         }

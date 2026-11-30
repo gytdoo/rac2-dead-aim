@@ -2,7 +2,7 @@
   "format": 2,
   "id": "rac2-dead-aim",
   "name": "Dead Aim",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "author": "gytdoo",
   "description": "Deadlocked-style controls and camera for Going Commando: lock-strafe, remappable buttons, a free camera for the stick, mouse and gyro, aiming on the move, each weapon's own crosshair, aim assist, Auto Gadgets and a menu in the game's own look. Settings: Pause > Options > Dead Aim.",
   "license": "GPL-3.0-or-later",
@@ -16,12 +16,7 @@
   },
   "hooks": [],
   "multiplayer": "input",
-  "conflicts": [
-    { "id": "rac2-contextual-wrench", "reason": "both change what the shoulder buttons and Fire do" },
-    { "id": "shoulder-camera", "reason": "both move the follow camera and hold L2" },
-    { "id": "steam-deck-pack", "reason": "both turn the camera from Steam Input's gyro and trackpad" },
-    { "id": "rac-board", "reason": "the board rides on the shoulder buttons Dead Aim remaps, and both move the camera" }
-  ],
+  "load": { "after": ["rac2-contextual-wrench", "steam-deck-pack"] },
   "settings": [
     {
       "key": "lock_mode",

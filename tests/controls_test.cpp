@@ -116,6 +116,25 @@ void toss_tests() {
     check(toss::catch_reach(10.0f) == 0.0f && toss::catch_reach(1.5f) == 1.0f, "toss: the reach from distance");
 }
 
+// Shoulders another mod takes (Contextual Wrench and Fire's L2 and R2): left as the player presses
+// them, pressure and all, and no action of Dead Aim's from them; the rest remapped as ever.
+void passed_shoulder_tests() {
+    Config c;
+    c.passed = static_cast<std::uint8_t>((1u << kShoulderL2) | (1u << kShoulderR2));
+    Report r = report(kR2 | kL1);
+    r[kShoulderInfo[kShoulderR2].pressure] = 0x80;
+    const Outcome o = rewrite(r.data(), kFullReport, c, Gate::Active);
+    check(down(r, kR2) && r[kShoulderInfo[kShoulderR2].pressure] == 0x80, "passed: R2 left pressed, its pressure kept");
+    check(!o.fire && !down(r, kCircle), "passed: R2 fires nothing of Dead Aim's");
+    check(o.jump && down(r, kCross) && !down(r, kL1), "passed: L1 still Dead Aim's (Jump)");
+    Report up = report(0);
+    rewrite(up.data(), kFullReport, c, Gate::Active);
+    check(!down(up, kR2), "passed: R2 up stays up");
+    Report f = report(kR2);
+    fire_only(f.data(), kFullReport, c);
+    check(!down(f, kCircle), "passed: a turret's Fire not from a passed R2");
+}
+
 // Wrench Throw: an input of its own, pressing no game button (crouch.ipp throws on its press). And
 // the Hypnomatic's robot with the strafe on buttons of their own: Hold to strafe and Toggle strafe
 // strafe as on foot (Crouch toggling it too, for a layout with no strafe button).
@@ -196,6 +215,7 @@ void menu_stick_tests() {
 
 int main() {
     menu_stick_tests();
+    passed_shoulder_tests();
     throw_and_robot_strafe_tests();
     run_crouch_tests();
     toss_tests();

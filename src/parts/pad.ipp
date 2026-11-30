@@ -19,6 +19,7 @@ void on_pad(int port, std::uint8_t* report, int size) {
     else menu_stick = strafe::MenuStick{};
     const std::int32_t item = memory.read<std::int32_t>(kHeroItem);
     strafe::Config config = s.config;
+    config.passed = others_shoulders();
     // (Through an Auto Gadget's use, or a wrench throw's, the weapon it took the hand from.)
     const std::int32_t lent = g_auto.phase != AutoPhase::Idle && g_auto.previous != 0 ? g_auto.previous : throw_item_before();
     config.lock_strafe = s.lock == Lock::Always

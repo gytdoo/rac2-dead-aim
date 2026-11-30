@@ -646,11 +646,9 @@ void auto_pad(std::uint8_t* report, int size, strafe::Gate gate) {
     const bool fresh = fire && !a.fire_was;
     a.fire_was = fire;
     if (!fire) a.swallow = false;
-    if (!a.others_checked && mod.play_status().phase == OPENRAC_PLAY_PLAYING) {
+    if (!a.others_checked && others().known) {
         a.others_checked = true;
-        for (const auto& other : mod.mods()) {
-            if (other.id == "rac2-auto-gadgets") a.deferred = true;
-        }
+        a.deferred = others().auto_gadgets;
         if (a.deferred) mod.info("auto gadget: Joebannerlord's Auto Gadgets is loaded: ours is off, so the two never both switch");
     }
     if (a.tier == AutoTier::Off || a.deferred || gate == strafe::Gate::Off) {

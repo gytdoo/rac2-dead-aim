@@ -290,8 +290,10 @@ void frame() {
     // player's Aim button held, or first person; the mod's lock-strafe, held with any weapon out, is
     // not aiming.
     const bool aiming_for_gyro = s.aim_held || fp || aiming || s.fp_active;
-    const Look look = openrac_input() ? builtin_look(input, mod_view, aiming_for_gyro, gyro_read, gyro_turn)
-                                      : own_look(input, gyro_read, gyro_turn);  // (older OpenRAC)
+    // (With Steam Deck Pack, its mouse is already the right stick: none of it again here.)
+    const Look look = others().steam_deck ? Look{}
+                      : openrac_input()   ? builtin_look(input, mod_view, aiming_for_gyro, gyro_read, gyro_turn)
+                                          : own_look(input, gyro_read, gyro_turn);  // (older OpenRAC)
     const float yaw = stick_yaw + track_yaw + look.yaw, pitch = stick_pitch + track_pitch + look.pitch;
     const bool moved = yaw != 0.0f || pitch != 0.0f;
     // The game's own cameras (Standard's, Clank's, the robot's, the Glider's, a vehicle's, the aim
