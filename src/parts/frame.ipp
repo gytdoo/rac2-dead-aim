@@ -251,6 +251,23 @@ void frame() {
         return;
     }
     const gaddr camera = find_camera(mod);
+    // Steering a thrown Spiderbot or Tankbot (Modern): the follow camera kept the game's camera (the
+    // game would put its own, class 27, behind the bot), the boom hanging from the bot.
+    const gaddr bot_before = g_bot.bot;
+    if (g_bot.bot == 0) g_bot.toggled = false;  // (a new bot starts as Lock Strafe says)
+    g_bot.bot = s.modern && camera != 0 && memory.read<std::int32_t>(kHeroState) == kRemoteState ? bot_now(mod, memory) : 0;
+    if ((bot_before == 0) != (g_bot.bot == 0)) {
+        // The boom's body changed (Ratchet to a bot, or back): straight to the new one's length and
+        // eye height, the view's heading kept; over a bot, a gentle look down.
+        s.robot_snap = true;
+        s.eye_h = g_bot.bot != 0 ? kBotHang : kHangHeight;
+        s.eye_v = 0.0f;
+        if (g_bot.bot != 0) s.boom_lift = kBotLift;
+    }
+    if (g_bot.bot != 0) {
+        memory.write<gaddr>(camera_slot(mod), camera);
+        memory.write<std::int16_t>(camera_slot(mod) + kPhaseAboveSlot, 0);  // (and no blend to the game's bot camera)
+    }
     if (camera == 0) {
         fade_hero(mod, memory, 0x80);
         let_go();
@@ -312,5 +329,6 @@ void frame() {
         // Modern: the turn to the boom's direction, then the boom put out at it.
         if (yaw != 0.0f) apply_yaw(memory, camera, yaw);
         boom_tick(mod, memory, camera, pitch);
+        if (g_bot.bot != 0 && g_bot.strafe) bot_face(memory, g_bot.bot, -s.boom_heading.x, -s.boom_heading.y);
     }
 }

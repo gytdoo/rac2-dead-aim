@@ -62,7 +62,10 @@ bool mod_camera_here(const openrac::Mod& mod, const openrac::Memory& memory, gad
     // set pieces are, and the boom takes the view back on stepping off. The Hypnomatic's robot rides
     // the same follow camera, with Ratchet's presets and a straight up (docs/notes/
     // rac2-robot-and-turret-controls.md 1c): the boom takes it too; its L1 look is the game's.
+    // A thrown Spiderbot or Tankbot steered (frame.ipp keeps the follow camera on screen for it): the
+    // boom takes the view, hanging from the bot.
     const std::uint8_t form = memory.read<std::uint8_t>(kHeroForm);
+    if (g_bot.bot != 0) return follow_live(mod, memory, camera) && !camera_overridden(mod, memory);
     return follow_live(mod, memory, camera) && (form == 0 || form == kRobotForm)
         && memory.read<gaddr>(kHeroVehicle) == 0 && (foot_group(group) || move_group(group)) && group != 15 && group != 16
         && !scripted_state(memory.read<std::int32_t>(kHeroState)) && !camera_overridden(mod, memory);
@@ -121,6 +124,10 @@ constexpr gaddr kStateAnchor = 0xC0, kStateDistance = 0x18C, kStateHeight = 0x19
 // height spring, +0x28, eased toward +0x190), which a level may set otherwise: 4 on the Jamming
 // Array's planetoids, where the game tips its view down to him. So the boom holds both at its own.
 constexpr float kHangHeight = 2.0f;
+// A steered Spiderbot or Tankbot (a quarter of a moby's size): the boom hangs this far over it, this
+// long (Aim: this near; the game's own camera for it is 2.8 off, 1.25 up).
+constexpr float kBotHang = 0.7f, kBotBoom = 3.5f, kBotAimBoom = 1.8f;
+constexpr float kBotLift = 12.0f * kDeg;  // the boom's tilt over the bot as the view takes it
 // Deadlocked's eye (hero_eye_update; docs/notes/rac4-camera-review.md 1.4): its height springs
 // (approach_eased) at this ramp and top speed, per tick; in a jump it is held level while he is under
 // kJumpHold over where he left the ground.
@@ -214,7 +221,7 @@ bool level_line(const openrac::Mod& mod, const openrac::Memory& memory, const fl
         if (!game_line(mod, memory, start, to, out)) return false;
         if (!out.hit || !in_ram(out.moby)) return true;
         // A moby on Ratchet (Clank on his back, his gun) is passed: its place is his.
-        const V3 hero = read_v3(memory, kHeroPosition);
+        const V3 hero = body_position(memory);
         const V3 at = read_v3(memory, out.moby + 0x10);
         const float mx = at.x - hero.x, my = at.y - hero.y, mz = at.z - hero.z;
         const bool on_him = !mobys || mx * mx + my * my + mz * mz < kNearMoby * kNearMoby
@@ -493,8 +500,19 @@ void view_hook_after(std::uint32_t camera) {
     const auto memory = s.mod->memory();
     const gaddr state = memory.read<gaddr>(camera + kCamState);
     if (state != s.view_state) return;  // another camera than the boom's
+    // A steered bot: the game's look point and heights are Ratchet's camera's; the view is to look
+    // at the bot, from the bot's height (written here, just before the game's eye springs, which
+    // otherwise pull the height up toward Ratchet's within the tick).
+    if (g_bot.bot != 0) {
+        write_v3(memory, state + kStateLookAt, body_position(memory));
+        memory.write<float>(state + kStateHeight, kBotHang);
+        memory.write<float>(state + kStateHeightNow, kBotHang);
+        memory.write<float>(state + kStateLookHeightNow, kBotHang);
+        memory.write<float>(state + kStateHeightVel, 0.0f);
+        memory.write<float>(state + kStateLookHeightVel, 0.0f);
+    }
     const V3 up = s.view_up;
-    const V3 feet = read_v3(memory, kHeroPosition);
+    const V3 feet = body_position(memory);
     // The point the view aims at across (+0xA0): where he is, mostly; where his move would have put
     // him, on a tick something stopped him short. The eye's pivot put there across makes the view's
     // turn the boom's exactly. Far from him (a load, a warp: its first tick) his own place instead.
@@ -517,7 +535,7 @@ void align_view(const openrac::Memory& memory, gaddr state, V3 up, V3 anchor, fl
     // tipped far up or down), +0x60 among them, and taking that push for a step put the hang point
     // further out the next tick, which the next push answered: a shudder that grew, wedged into a
     // corner looking up (Barlow's pool room). (Its smoothing up and down is kept, below.)
-    const V3 feet = read_v3(memory, kHeroPosition);
+    const V3 feet = body_position(memory);
     const V3 step = s.hero_step;
     const auto across = [up](V3 w) { return vec::sub(w, vec::mul(up, vec::dot(w, up))); };
     // Across: his feet a tick on. Up and down: the boom's hang point (the game's own smoothing,
@@ -532,6 +550,11 @@ void align_view(const openrac::Memory& memory, gaddr state, V3 up, V3 anchor, fl
         const V3 w = read_v3(memory, state + off);
         write_v3(memory, state + off, vec::sub(w, across(w)));
     }
+    // A steered bot: the game's own height over the hang point (Ratchet's camera's) the bot's.
+    if (g_bot.bot != 0) {
+        memory.write<float>(state + kStateHeightNow, kBotHang);
+        memory.write<float>(state + kStateHeightVel, 0.0f);
+    }
     // The game's view aims at its look point, `look_drop` under the hang point (0: level along the
     // boom, Deadlocked's; Going Commando's own looks down at his head).
     memory.write<float>(state + kStateLookHeightNow, memory.read<float>(state + kStateHeightNow) - look_drop);
@@ -543,6 +566,7 @@ void align_view(const openrac::Memory& memory, gaddr state, V3 up, V3 anchor, fl
     // robot, the game eased the view down from its takeover shot over a second, the robot's
     // crosshair (in the middle of the picture) seeming to climb its body as it did.
     memory.write<std::int16_t>(state + kStateStartBlend, 0);
+    if (g_bot.bot != 0) write_v3(memory, state + kStateLookAt, feet);  // (a steered bot: the view looks at it)
 }
 
 // The game's eye springs (cam_follow_move_eye, cam_follow_get_ease_speeds in rac2-decomp; level 0's
@@ -613,8 +637,8 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         s.boom_fresh = true;
         // Taking over the Hypnomatic's robot: straight to the boom's own length, not eased out from
         // the game's close-in camera (the game cuts to the robot too).
-        s.robot_snap = memory.read<std::uint8_t>(kHeroForm) == kRobotForm;
-        s.eye_h = kHangHeight;  // (the eye from its own height, not mid-jump)
+        s.robot_snap = memory.read<std::uint8_t>(kHeroForm) == kRobotForm || g_bot.bot != 0;  // (a steered bot too)
+        s.eye_h = g_bot.bot != 0 ? kBotHang : kHangHeight;  // (the eye from its own height, not mid-jump)
         s.eye_v = 0.0f;
         s.eye_jump = memory.read<std::int32_t>(kHeroGroup) == 4;
         s.eye_let_go = true;
@@ -663,11 +687,12 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     float distance = memory.read<float>(state + kStateDistance);
     if (!(distance > 0.5f && distance < 50.0f)) distance = std::fmax(s.boom_length, 1.0f);
     if (s.distance_style == 0) distance = kDeadlockedDistance;  // Deadlocked's boom, wherever he is
+    if (g_bot.bot != 0) distance = kBotBoom;
     if (s.robot_snap) {
         s.boom_length = distance;
         s.robot_snap = false;
     }
-    const float height = kHangHeight;
+    const float height = g_bot.bot != 0 ? kBotHang : kHangHeight;
     const V3 pivot = read_v3(memory, state + kStatePivot);
     // The eye hangs from Ratchet himself, as Deadlocked's does (hero_eye_update: his place + up x the
     // eye height; rac4-camera-review.md 1.4, R2): welded to him across, only its height sprung. Not
@@ -679,7 +704,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     // is the eye. Then put only as far up from his chest as there is room under a ceiling or a
     // branch, eased back out (all or nothing, it flicked between the two under trees and in hallways:
     // the shake).
-    const V3 hero_at = read_v3(memory, kHeroPosition);
+    const V3 hero_at = body_position(memory);
     {
         float target = height;
         if (memory.read<std::int32_t>(kHeroGroup) == 4) {  // a jump
@@ -732,7 +757,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     // the ground he left until he lands: jumping up a ledge they stayed below its top, the sweep
     // started inside it, took the ledge for a ceiling and dropped the eye 1.3 in a tick, then threw
     // it up 1.0 when the feet caught up (Barlow's doorway).
-    const V3 chest = vec::add(read_v3(memory, kHeroPosition), vec::mul(fr.u, kChestHeight));
+    const V3 chest = vec::add(body_position(memory), vec::mul(fr.u, kChestHeight));
     LineHit hit;
     const float pv[3] = {chest.x, chest.y, chest.z}, av[3] = {anchor.x, anchor.y, anchor.z};
     const V3 up{anchor.x - chest.x, anchor.y - chest.y, anchor.z - chest.z};
@@ -792,7 +817,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         const float t = std::clamp((kCloseFrom - L) / (kCloseFrom - kCloseTo), 0.0f, 1.0f);
         const float want_drop = (kHangHeight - kCloseEye) * t * t * (3.0f - 2.0f * t);
         s.close_drop += std::clamp(want_drop - s.close_drop, -kCloseRate, kCloseRate);
-        const float over_eye = vec::dot(vec::sub(anchor, read_v3(memory, kHeroPosition)), fr.u) - kCloseEye;
+        const float over_eye = vec::dot(vec::sub(anchor, body_position(memory)), fr.u) - kCloseEye;
         const float drop = std::clamp(s.close_drop, 0.0f, std::fmax(over_eye, 0.0f));
         anchor = vec::sub(anchor, vec::mul(fr.u, drop));
     }
@@ -992,11 +1017,16 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     // The Hypnomatic's robot aiming (Aim held: the game's own look would stand it still and take the
     // camera): the camera eased in over it to kRobotAimLength and as quickly back out, walking and the
     // crosshair kept. The length shown, under the boom's: walls still win.
-    s.robot_zoom = std::clamp(s.robot_zoom + ((memory.read<std::uint8_t>(kHeroForm) == kRobotForm && s.aim_held) ? 1.0f : -1.0f) / kRobotZoomTicks,
-                              0.0f, 1.0f);
+    // Aim on a body the mod's camera follows that has no look of its own (the robot, a bot): the boom
+    // eased in over its shoulder.
+    const bool zoom_wanted = (memory.read<std::uint8_t>(kHeroForm) == kRobotForm && s.aim_held) || (g_bot.bot != 0 && g_bot.aim);
+    s.robot_zoom = std::clamp(s.robot_zoom + (zoom_wanted ? 1.0f : -1.0f) / kRobotZoomTicks, 0.0f, 1.0f);
     const float zk = s.robot_zoom * s.robot_zoom * (3.0f - 2.0f * s.robot_zoom);
-    const float shown = s.boom_length + (std::fmin(kRobotAimLength, s.boom_length) - s.boom_length) * zk;
-    {
+    const float zoom_to = g_bot.bot != 0 ? kBotAimBoom : kRobotAimLength;
+    const float shown = s.boom_length + (std::fmin(zoom_to, s.boom_length) - s.boom_length) * zk;
+    if (g_bot.bot != 0) {
+        fade_hero(mod, memory, 0x80);  // (Ratchet is not where the boom is)
+    } else {
         const float t = std::clamp((shown - kFadeNear) / (kFadeFar - kFadeNear), 0.0f, 1.0f);
         fade_hero(mod, memory, kFadeAlpha + static_cast<int>(std::lround(t * (0x80 - kFadeAlpha))));
     }

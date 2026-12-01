@@ -44,6 +44,7 @@ constexpr gaddr kHeroItem = kHero + 0x1248;      // s32: the item in hand
 constexpr gaddr kHeroVehicle = kHero + 0x1830;   // u32: the vehicle he rides, 0 on foot
 constexpr gaddr kHeroMoby = kHero + 0x2290;      // u32: his moby
 constexpr gaddr kHeroState = kHero + 0x2294;     // s32: his state
+constexpr std::int16_t kSpiderbotGloveClass = 0x0907, kTankbotGloveClass = 0x0E7A;  // the glove in his hand
 constexpr std::int32_t kRemoteState = 0x1C;      // his state steering a thrown Spiderbot or Visibomb (Circle ends it)
 constexpr gaddr kHeroGroup = kHero + 0x229C;     // s32: his state's group
 constexpr gaddr kHeroNoUpdate = kHero + 0x22BD;  // u8: his update stopped

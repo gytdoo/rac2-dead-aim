@@ -48,7 +48,7 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 | Aim assist | Near an enemy, the stick slows down and the camera follows the target, with Deadlocked's or Up Your Arsenal's values. The mouse and gyro are not affected. |
 | Tight spaces | With little room behind Ratchet, the camera moves in close and Ratchet fades out. |
 | Turrets and remotes | Fire shoots turrets, and the right stick, mouse and gyro aim them. Fire detonates Spiderbots and Visibombs. |
-| Hypnomatic robot | The robot uses the same button layout and the Modern camera: Fire shoots, Wrench fires the beam, the strafe buttons strafe, and Crouch toggles the strafe. Its shots fly at the crosshair, it shows the same crosshair, and Aim zooms in over its shoulder while it keeps walking. |
+| Hypnomatic robot | The robot uses the same button layout and the Modern camera: Fire shoots, Wrench and Crouch fire the beam, the strafe buttons strafe, and Triangle blows it up, as the game shipped. Its shots fly at the crosshair, it shows the same crosshair, and Aim zooms in over its shoulder while it keeps walking. |
 | Arenas | The Modern camera stays on in Maktar's and Joba's arenas, up the walls of Joba's drum too. |
 | Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair round the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), and the camera turns with the gravity. First person stays level with the ground all the way round, where the game's own tips over. |
 | Mouse and gyro | Uses OpenRAC's mouse and gyro settings where the build has them. On Linux, the gyro works with the DualSense, DualShock 4, Switch Pro Controller, Joy-Cons and Steam Deck. |

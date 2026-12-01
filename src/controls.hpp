@@ -150,11 +150,11 @@ struct Config {
     // L3 (the left stick pressed in), free in the game: an action of its own, Nothing by default.
     Action l3 = Action::Throw;
     // The game's buttons the actions press, for a body other than Ratchet's (the Hypnomatic's
-    // robot): Fire and Wrench may swap, Crouch may be the strafe toggle, and Aim may let the strafe
-    // go (the robot looks only standing still and not strafing).
+    // robot): Fire and Wrench may swap, Crouch may press the wrench's button (the robot's Hypnomatic
+    // beam), and Aim may let the strafe go.
     std::uint8_t fire_button = kCircle;
     std::uint8_t wrench_button = kSquare;
-    bool crouch_toggles = false;
+    bool crouch_is_wrench = false;
     bool aim_releases_strafe = false;
     // Aim presses the game's L1 (its look). The Hypnomatic's robot's does not: the game's look stands
     // it still and takes the camera, so its Aim is the mod's own (camera.ipp zooms in).
@@ -253,8 +253,9 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
             case Action::Jump: out.jump = true; jump = std::max(jump, pressure); break;
             case Action::Fire: out.fire = true; fire = std::max(fire, pressure); break;
             case Action::Crouch:
-                if (config.crouch_toggles) {
-                    toggle = true;
+                if (config.crouch_is_wrench) {
+                    out.wrench = true;
+                    wrench = std::max(wrench, pressure);
                 } else {
                     out.crouch = true;
                     crouch = std::max(crouch, pressure);
@@ -347,6 +348,71 @@ inline void fire_only(std::uint8_t* report, int size, const Config& config, std:
     if (!fire) return;
     report[kButtonsHigh] = static_cast<std::uint8_t>(report[kButtonsHigh] & ~kCircle);
     if (full) report[kCirclePressure] = std::max(report[kCirclePressure], pressure);
+}
+
+// Steering a thrown Spiderbot or Tankbot (docs/notes/rac2-robot-and-turret-controls.md): the game's
+// Circle blows the bot up (the remote's own button); the Tankbot's handler fires its gun on Square
+// and a charged shot on Cross. The player's buttons, for the Tankbot: Fire (and Circle, Fire's own)
+// shoots; Crouch charges the shot (each body's own move on Crouch: the robot's beam, the Tankbot's
+// charge); Jump (and Cross), Square, Wrench, Wrench Throw and Triangle (the weapon swap) blow it up. The Spiderbot has nothing
+// else: Fire, Crouch and those blow it up. Aim presses nothing (it is the mod camera's zoom), nor
+// do the strafe buttons (the mod turns the bot itself): returned, held or not.
+// Shoulders another mod takes are left alone; the rest of the report as it is.
+struct RemoteHeld {
+    bool aim = false;           // Aim (the mod camera's zoom)
+    bool hold_strafe = false;   // Hold to strafe held
+    bool toggle_strafe = false; // Toggle strafe held (the caller takes its presses)
+};
+inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& config, bool tank, std::uint32_t mouse_held = 0) {
+    RemoteHeld out;
+    if (report == nullptr || size < 2) return out;
+    const bool full = size >= kFullReport;
+    std::uint8_t high = report[kButtonsHigh];
+    bool shoot = held(high, kCircle), aim = false, crouch = false;
+    bool boom = held(high, kSquare) || held(high, kCross) || held(high, kTriangle);  // (Triangle: the weapon swap)
+    const auto act = [&](Action a) {
+        switch (a) {
+            case Action::Fire: shoot = true; break;
+            case Action::Aim:
+            case Action::ToggleAim: aim = true; break;
+            case Action::Crouch: crouch = true; break;
+            case Action::HoldStrafe: out.hold_strafe = true; break;
+            case Action::ToggleStrafe: out.toggle_strafe = true; break;
+            case Action::Jump:
+            case Action::Wrench:
+            case Action::Throw: boom = true; break;
+            default: break;
+        }
+    };
+    for (int i = 0; i < kShoulderCount; ++i) {
+        if ((config.passed & (1u << i)) == 0 && held(high, kShoulderInfo[i].bit)) act(config.actions[i]);
+    }
+    for (int i = 0; i < kMouseButtonCount; ++i) {  // (older OpenRAC)
+        if ((mouse_held & kMouseButtonInfo[i].bit) != 0) act(config.mouse[i]);
+    }
+    if (config.l3 != Action::None && held(report[kButtonsLow], kL3)) {
+        act(config.l3);
+        report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kL3);  // the mod's: the game sees it up
+    }
+    const bool charge = tank && crouch;  // (Aim: the mod camera's zoom, not a button of the bot's)
+    if (!tank) {  // no gun: what would shoot blows it up
+        boom = boom || shoot || crouch;
+        shoot = false;
+    }
+    // Circle, Square, Cross and Triangle are the mod's now: up (Triangle's weapon wheel shut), then
+    // pressed as asked.
+    high = static_cast<std::uint8_t>(high | kCircle | kSquare | kCross | kTriangle);
+    if (shoot) high = static_cast<std::uint8_t>(high & ~kSquare);
+    if (charge) high = static_cast<std::uint8_t>(high & ~kCross);
+    if (boom) high = static_cast<std::uint8_t>(high & ~kCircle);
+    report[kButtonsHigh] = high;
+    if (full) {
+        report[pressure_of(kSquare)] = shoot ? 0xFF : 0;
+        report[pressure_of(kCross)] = charge ? 0xFF : 0;
+        report[pressure_of(kCircle)] = boom ? 0xFF : 0;
+    }
+    out.aim = aim;
+    return out;
 }
 
 // About to open a menu: Start (pause) or Triangle (the Quick Select). Such a report is left raw.

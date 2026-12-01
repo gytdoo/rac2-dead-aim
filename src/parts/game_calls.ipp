@@ -161,6 +161,40 @@ bool game_line(const openrac::Mod& mod, const openrac::Memory& memory, const flo
 // The camera in use: g_follow_camera_object's slot in level 0's program (see kFollowCamera).
 gaddr camera_slot(const openrac::Mod& mod) { return level0_global(mod, kFollowCamera); }
 
+// The steered Spiderbot or Tankbot: the one followed, while it is still there, else the first in the
+// level's list.
+gaddr bot_now(const openrac::Mod& mod, const openrac::Memory& memory) {
+    const auto is_bot = [&](gaddr m) {
+        if (!in_ram(m)) return false;
+        const std::int16_t c = memory.read<std::int16_t>(m + kMobyClass);
+        return c == kSpiderBotClass || c == kTurretSpiderBotClass;
+    };
+    if (g_bot.bot != 0 && is_bot(g_bot.bot)) return g_bot.bot;
+    for (const gaddr m : moby_table(mod, memory)) {
+        if (is_bot(m)) return m;
+    }
+    return 0;
+}
+
+// A bot turned to face along the world direction (fx, fy), about its own up (its rows: +0xC0 forward,
+// +0xD0 left, +0xE0 up; the game turns those, not its angles at +0xF0).
+void bot_face(const openrac::Memory& memory, gaddr bot, float fx, float fy) {
+    if (!in_ram(bot)) return;
+    const V3 up = read_v3(memory, bot + 0xE0);
+    V3 f{fx, fy, 0.0f};
+    f = vec::sub(f, vec::mul(up, vec::dot(f, up)));
+    const float l = length(f);
+    if (l < 1e-3f) return;
+    f = vec::mul(f, 1.0f / l);
+    write_v3(memory, bot + 0xC0, f);
+    write_v3(memory, bot + 0xD0, vec::cross(up, f));
+}
+
+// Where the boom hangs from: Ratchet's place, or the steered bot's.
+V3 body_position(const openrac::Memory& memory) {
+    return g_bot.bot != 0 ? read_v3(memory, g_bot.bot + 0x10) : read_v3(memory, kHeroPosition);
+}
+
 float row_dot(const openrac::Memory& memory, gaddr a, gaddr b) {
     float d = 0;
     for (int k = 0; k < 3; ++k) d += memory.read<float>(a + 4 * k) * memory.read<float>(b + 4 * k);

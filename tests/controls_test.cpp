@@ -116,6 +116,41 @@ void toss_tests() {
     check(toss::catch_reach(10.0f) == 0.0f && toss::catch_reach(1.5f) == 1.0f, "toss: the reach from distance");
 }
 
+// Steering a thrown bot. Tankbot: Fire and Circle shoot (the game's Square), Crouch charges (Cross),
+// Aim presses nothing (the camera's zoom), Jump, Cross, Square and Wrench Throw blow it up (Circle). Spiderbot: Fire, Crouch and Jump
+// blow it up, Aim does nothing.
+void remote_bot_tests() {
+    const Config c;  // the defaults: L1 Jump, L2 Aim, R1 Crouch, R2 Fire, L3 Wrench Throw
+    const auto run = [&](std::uint8_t high_bits, bool tank, bool l3 = false) {
+        Report r = report(high_bits);
+        if (l3) r[kButtonsLow] = static_cast<std::uint8_t>(r[kButtonsLow] & ~kL3);
+        remote_bot(r.data(), kFullReport, c, tank);
+        return r;
+    };
+    const auto only = [&](const Report& r, std::uint8_t b) {
+        return down(r, b) && down(r, kSquare) == (b == kSquare) && down(r, kCross) == (b == kCross) && down(r, kCircle) == (b == kCircle);
+    };
+    check(only(run(kR2, true), kSquare), "tankbot: Fire (R2) shoots (Square)");
+    check(only(run(kCircle, true), kSquare), "tankbot: Circle shoots too");
+    const Report z = run(kL2, true);
+    check(!down(z, kCircle) && !down(z, kSquare) && !down(z, kCross), "tankbot: Aim (L2) presses nothing (the camera's zoom)");
+    check(only(run(kR1, true), kCross), "tankbot: Crouch (R1) charges (Cross)");
+    check(only(run(kL1, true), kCircle), "tankbot: Jump (L1) blows it up (Circle)");
+    check(only(run(kCross, true), kCircle), "tankbot: Cross blows it up");
+    check(only(run(kSquare, true), kCircle), "tankbot: Square blows it up");
+    const Report w = run(kTriangle, true);
+    check(only(w, kCircle) && !down(w, kTriangle), "tankbot: Triangle (the weapon swap) blows it up, no wheel");
+    const Report t = run(0, true, true);
+    check(only(t, kCircle) && (t[kButtonsLow] & kL3) != 0, "tankbot: Wrench Throw (L3) blows it up, the game sees L3 up");
+    const Report n = run(0, true);
+    check(!down(n, kCircle) && !down(n, kSquare) && !down(n, kCross), "tankbot: nothing held, nothing pressed");
+    check(only(run(kR2, false), kCircle), "spiderbot: Fire blows it up");
+    check(only(run(kR1, false), kCircle), "spiderbot: Crouch blows it up");
+    check(only(run(kL1, false), kCircle), "spiderbot: Jump blows it up");
+    const Report a = run(kL2, false);
+    check(!down(a, kCircle) && !down(a, kSquare) && !down(a, kCross), "spiderbot: Aim does nothing");
+}
+
 // Shoulders another mod takes (Contextual Wrench and Fire's L2 and R2): left as the player presses
 // them, pressure and all, and no action of Dead Aim's from them; the rest remapped as ever.
 void passed_shoulder_tests() {
@@ -157,7 +192,7 @@ void throw_and_robot_strafe_tests() {
         Config robot;
         robot.fire_button = kSquare;
         robot.wrench_button = kCircle;
-        robot.crouch_toggles = true;
+        robot.crouch_is_wrench = true;
         robot.aim_releases_strafe = true;
         robot.actions = {Action::Jump, Action::HoldStrafe, Action::ToggleStrafe, Action::Fire};
         Report r = run(0, robot);
@@ -178,7 +213,7 @@ void throw_and_robot_strafe_tests() {
         check(down(d, kL2), "robot strafe buttons: the next press switches it back on");
         robot.actions = {Action::Jump, Action::Aim, Action::Crouch, Action::Fire};  // no strafe button
         r = run(kR1, robot);
-        check(!down(r, kL2) && !down(r, kR1), "robot, no strafe button: Crouch lets the strafe go");
+        check(down(r, kCircle) && down(r, kL2) && !down(r, kR1), "robot, no strafe button: Crouch beams (Circle), strafing on");
     }
 }
 
@@ -215,6 +250,7 @@ void menu_stick_tests() {
 
 int main() {
     menu_stick_tests();
+    remote_bot_tests();
     passed_shoulder_tests();
     throw_and_robot_strafe_tests();
     run_crouch_tests();
@@ -299,19 +335,19 @@ int main() {
         fire_only(q.data(), kFullReport, defaults);
         check(!down(q, kCircle), "turret: nothing held, nothing pressed");
     }
-    {   // The Hypnomatic's attack robot: Fire is Square, Wrench Circle (its beam), Crouch the toggle,
+    {   // The Hypnomatic's attack robot: Fire is Square, Wrench and Crouch Circle (its beam),
         // Aim the mod's own (no L1: the game's look would stand it still), strafing on.
         Config robot = defaults;
         robot.fire_button = kSquare;
         robot.wrench_button = kCircle;
-        robot.crouch_toggles = true;
+        robot.crouch_is_wrench = true;
         robot.aim_to_game = false;
         Report r = run(0, robot);
         check(down(r, kL2), "robot: strafing with nothing held");
         r = run(kR2, robot);
         check(down(r, kSquare) && r[kSquarePressure] != 0 && !down(r, kCircle), "robot: Fire is Square");
         r = run(kR1, robot);
-        check(!down(r, kR1) && !down(r, kL2), "robot: Crouch toggles the strafe off, presses no R1");
+        check(down(r, kCircle) && r[kCirclePressure] != 0 && !down(r, kR1) && down(r, kL2), "robot: Crouch beams (Circle), no R1, strafing on");
         r = run(kL2, robot);
         check(!down(r, kL1) && down(r, kL2), "robot: Aim presses no L1 and keeps strafing");
         r = run(kL1, robot);

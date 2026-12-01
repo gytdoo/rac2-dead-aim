@@ -211,7 +211,7 @@ bool crosshair_point(const openrac::Mod& mod, const openrac::Memory& memory, gad
     const V3 eye = read_v3(memory, camera + kCamEye);
     V3 f;
     if (!view_of(memory, camera, f)) return false;
-    const float out = depth_along(eye, f, read_v3(memory, kHeroPosition));
+    const float out = depth_along(eye, f, body_position(memory));  // (from the body the view follows: Ratchet, or a steered bot)
     const float from[3] = {eye.x + f.x * out, eye.y + f.y * out, eye.z + f.z * out};
     const float to[3] = {from[0] + f.x * kAimReach, from[1] + f.y * kAimReach, from[2] + f.z * kAimReach};
     LineHit hit;
@@ -550,13 +550,18 @@ V3 curved_aim(V3 muzzle, V3 at, V3 centre, bool strip) {
 // the bot; its look +0xF4 pitch, +0xF8 yaw, rows +0xC0 to +0xE0). So each shot fresh from the bot is
 // turned at the crosshair's point, its speed kept, its look turned with it (as the Multi-Star's
 // blades are, aim_blades). Its crosshair: the Lancer's ring, in the middle of the picture as the
-// game draws a gun's (no position given: it does not lag the camera).
-constexpr std::int16_t kRobotShotClass = 0x1263;
+// game draws a gun's (no position given: it does not lag the camera). A steered Tankbot (the Turret
+// Spider Bot, under the boom as the robot is) the same while it strafes: its shots (class 3754, two
+// barrels by turns, vars +0x00 the velocity a tick, +0x20 the bot) turned at the crosshair's point;
+// not strafing, they go the game's way, straight ahead, as the wrench's throw does. The Spiderbot has
+// no gun.
+constexpr std::int16_t kRobotShotClass = 0x1263, kTankbotShotClass = 3754;
 constexpr int kRobotRingAfter = 6;
 constexpr float kRobotPictureTurn = 2.0f * kDeg;  // and turned this near it
 constexpr float kRobotPictureNear = 0.6f;  // the picture's eye this near the boom's (a tick's run is under 0.3): the boom's
 void robot_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
-    if (memory.read<std::uint8_t>(kHeroForm) != kRobotForm) {
+    const bool tank = g_bot.bot != 0 && memory.read<std::int16_t>(g_bot.bot + kMobyClass) == kTurretSpiderBotClass;
+    if (memory.read<std::uint8_t>(kHeroForm) != kRobotForm && !tank) {
         s.robot_shots.clear();
         s.robot_owned = 0;
         return;
@@ -570,16 +575,19 @@ void robot_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
     // over); once shown, kept.
     s.robot_owned = s.robot_owned >= kRobotRingAfter || (s.picture_off < kRobotPictureNear && s.picture_turn < kRobotPictureTurn)
         ? s.robot_owned + 1 : 0;
-    const gaddr robot = memory.read<gaddr>(kHeroMoby);
+    const gaddr robot = tank ? g_bot.bot : memory.read<gaddr>(kHeroMoby);
     V3 point;
     if (!moby_live(memory, robot) || !crosshair_point(mod, memory, camera, point)) return;
     std::vector<gaddr> now;
     for (const gaddr m : moby_table(mod, memory)) {
-        if (memory.read<std::uint8_t>(m + 0x20) >= 0x80 || memory.read<std::int16_t>(m + kMobyClass) != kRobotShotClass) continue;
+        if (memory.read<std::uint8_t>(m + 0x20) >= 0x80) continue;
+        const std::int16_t c = memory.read<std::int16_t>(m + kMobyClass);
+        if (c != (tank ? kTankbotShotClass : kRobotShotClass)) continue;
         const gaddr vars = memory.read<gaddr>(m + kMobyVars);
-        if (!in_ram(vars) || memory.read<gaddr>(vars + 0x10) != robot) continue;
+        if (!in_ram(vars) || memory.read<gaddr>(vars + (tank ? 0x20 : 0x10)) != robot) continue;
         now.push_back(m);
         if (std::find(s.robot_shots.begin(), s.robot_shots.end(), m) != s.robot_shots.end()) continue;
+        if (tank && !g_bot.strafe) continue;  // (not strafing: the game's straight shot)
         const V3 v = read_v3(memory, vars);
         const float speed = length(v);
         const V3 to = vec::sub(point, read_v3(memory, m + 0x10));
@@ -587,8 +595,12 @@ void robot_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
         if (speed < 1e-4f || far < 1.0f) continue;
         const V3 was = vec::mul(v, 1.0f / speed), way = vec::mul(to, 1.0f / far);
         write_v3(memory, vars, vec::mul(way, speed));
-        write_v3(memory, m + 0xC0, vec::mul(way, speed));
-        for (const gaddr row : {gaddr{0xD0}, gaddr{0xE0}}) write_v3(memory, m + row, carry_turn(read_v3(memory, m + row), was, way));
+        if (tank) {  // (its rows a turn of its look, not its velocity as the robot's shot's first)
+            for (const gaddr row : {gaddr{0xC0}, gaddr{0xD0}, gaddr{0xE0}}) write_v3(memory, m + row, carry_turn(read_v3(memory, m + row), was, way));
+        } else {
+            write_v3(memory, m + 0xC0, vec::mul(way, speed));
+            for (const gaddr row : {gaddr{0xD0}, gaddr{0xE0}}) write_v3(memory, m + row, carry_turn(read_v3(memory, m + row), was, way));
+        }
         memory.write<float>(m + 0xF8, std::atan2(way.y, way.x));
         memory.write<float>(m + 0xF4, -std::atan2(way.z, std::sqrt(way.x * way.x + way.y * way.y)));
     }

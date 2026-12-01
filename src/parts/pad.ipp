@@ -26,8 +26,9 @@ void on_pad(int port, std::uint8_t* report, int size) {
         || (s.lock == Lock::Weapon && gate != strafe::Gate::Off && is_weapon(lent != 0 ? lent : item));
     // The Hypnomatic's robot: the player's layout on its buttons. Fire is its gun (Square; the
     // Receiver Bot's too, as played); Wrench is the beam (Circle); the face buttons swapped so
-    // Circle shoots and Square beams, as Ratchet's fire and wrench sit. Crouch (it has none) toggles
-    // the strafe, held for it as for Ratchet with a weapon. Aim is kept from the game (its look stands
+    // Circle shoots and Square beams, as Ratchet's fire and wrench sit. Crouch (it has none) is the
+    // beam too: every layout has Crouch on a shoulder, so the beam always is; the strafe follows the
+    // lock and the player's own strafe buttons, as Ratchet's. Aim is kept from the game (its look stands
     // the robot still and takes the camera): the mod's camera zooms in over its shoulder instead,
     // walking and strafing on.
     const std::uint8_t form = memory.read<std::uint8_t>(kHeroForm);
@@ -36,7 +37,7 @@ void on_pad(int port, std::uint8_t* report, int size) {
         config.fire_button = strafe::kSquare;
         config.wrench_button = strafe::kCircle;
         config.swap_circle_square = true;
-        config.crouch_toggles = true;
+        config.crouch_is_wrench = true;
         config.aim_to_game = false;
     }
     // The drawn page: L1 / R1 change the tab, Square asks to restore the defaults (taken in its frame).
@@ -51,13 +52,44 @@ void on_pad(int port, std::uint8_t* report, int size) {
     const std::uint32_t mouse = own_mouse_buttons(mod);  // (older OpenRAC)
     static strafe::Latches latches;  // Strafe on/off and Aim on/off, between reports
     const strafe::Outcome done = strafe::rewrite(report, size, config, gate, mouse, &latches);
-    // In a turret, or steering a thrown Spiderbot or Visibomb (state 0x1C), the pad otherwise the
-    // game's: the player's Fire is its Circle (the trigger; the remote's detonation). Only in play:
-    // paused, or with the pad masked, the report is the menu's.
+    // In a turret, or steering a thrown Visibomb (state 0x1C), the pad otherwise the game's: the
+    // player's Fire is its Circle (the trigger; the remote's detonation). Steering a Spiderbot or a
+    // Tankbot (the glove in his hand says which): the Tankbot's Fire shoots and Aim and Crouch charge,
+    // Jump and the wrench's buttons blow the bot up (remote_bot). Only in play: paused, or with the pad
+    // masked, the report is the menu's.
     const bool remote = memory.read<std::int32_t>(kHeroState) == kRemoteState;
     const bool in_play = mod.play_status().phase == OPENRAC_PLAY_PLAYING && memory.read<std::int32_t>(kPadMode) == 0;
-    if ((s.in_turret || remote) && in_play && gate == strafe::Gate::Off && !menu) {
-        strafe::fire_only(report, size, config, mouse);
+    if ((s.in_turret || remote) && in_play && gate == strafe::Gate::Off) {
+        const gaddr glove = memory.read<gaddr>(kHeroHand);
+        const std::int16_t glove_class = in_ram(glove) ? memory.read<std::int16_t>(glove + kMobyClass) : 0;
+        const bool bot = remote && (glove_class == kSpiderbotGloveClass || glove_class == kTankbotGloveClass);
+        // Steering a bot, Triangle opens no Quick Select: it is the mod's (it blows the bot up), and
+        // only Start leaves the report raw.
+        const bool pausing = size >= 2 && strafe::held(report[strafe::kButtonsLow], strafe::kStart);
+        if (bot && !pausing) {
+            const strafe::RemoteHeld held = strafe::remote_bot(report, size, config, glove_class == kTankbotGloveClass, mouse);
+            g_bot.aim = held.aim;
+            // Strafing as Ratchet does: by Lock Strafe (the glove a weapon: With weapon or Always),
+            // the other way while Hold to strafe is held or Toggle strafe has switched it.
+            if (held.toggle_strafe && !g_bot.toggle_was) g_bot.toggled = !g_bot.toggled;
+            g_bot.toggle_was = held.toggle_strafe;
+            g_bot.strafe = s.modern && g_bot.bot != 0 && ((s.lock != Lock::Off) != (held.hold_strafe || g_bot.toggled));
+            // Strafing, the bot is faced before the game's tick where the stick says against the view
+            // (it then walks straight that way, no turn), and after it along the view (frame.ipp).
+            if (g_bot.strafe && size > strafe::kLeftStickY) {
+                const float x = (static_cast<int>(report[strafe::kLeftStickX]) - 0x80) / 127.0f;
+                const float f = -(static_cast<int>(report[strafe::kLeftStickY]) - 0x80) / 127.0f;
+                const V3 fwd = vec::mul(s.boom_heading, -1.0f);  // the view's way, across
+                const V3 right{fwd.y, -fwd.x, 0.0f};
+                if (std::fabs(x) > 0.15f || std::fabs(f) > 0.15f) {
+                    bot_face(memory, g_bot.bot, fwd.x * f + right.x * x, fwd.y * f + right.y * x);
+                } else {
+                    bot_face(memory, g_bot.bot, fwd.x, fwd.y);
+                }
+            }
+        } else if (!bot && !menu) {
+            strafe::fire_only(report, size, config, mouse);
+        }
     }
     if (form == 0) auto_pad(report, size, gate);
     // Crouch: Deadlocked's on the run, and the wrench toss (crouch_pad). In play only.

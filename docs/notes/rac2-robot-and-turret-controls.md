@@ -69,7 +69,7 @@ Robot decider cases are the same in all three levels:
 | **Strafe** | **L2 or R2 held** (flag +0x1454) | In 0x8E the robot uses `hero_update_turn_from_anim` (`L20_002CD928.c:3144-3146`). It **faces the camera yaw and moves along the stick**, as Ratchet does (`levels/shared/L00_002B35A0.c:9-40`; push direction +0x1440, `L20_002CD928.c:3186-3190`) | H |
 | Circle (Fire) | **Hypnomatic beam** from the robot, when the Hypnomatic is the equipped item | The item's button is slot0 mask = **0x20 (Circle)**; the wrench uses 0x80 (`levels/shared/L00_002AFBC0.c:238-244`). target_lock_on_update has form-4 branches: beam origin at robot joint 5 (:124-127), the equip delay is waived (:205), and Circle held grows the beam (`L00_003B84F0-g8.c:176, 207-215`). The beam can hypnotise the next robot (see 1a) | H (code), M (that it runs in form 4) |
 | R1 (Crouch) | **nothing**; R1 is read only for form 0 (state 1/29 animation) | — | H |
-| Triangle | **nothing** | The weapon wheel opens only for forms 0/3 (Clank's radial for 1) (`decider.c:177-196`). The HUD Triangle path needs form < 2 (`levels/shared/L00_0036F488-g8.c:108-111`) | H |
+| Triangle | **blows the robot up** (seen in play, 2026-12-01; the decompiled paths below are the weapon wheel's, which the robot never opens) | The weapon wheel opens only for forms 0/3 (Clank's radial for 1) (`decider.c:177-196`). The HUD Triangle path needs form < 2 (`levels/shared/L00_0036F488-g8.c:108-111`) |
 | left stick | movement (stick copy +0x1FB0/+0x1FB4) | — | H |
 | right stick | the follow camera's own orbit | — | M |
 | **exit** | **no button** | See 1d | H for the code paths found |
@@ -304,3 +304,19 @@ The mod's `follow_live` fix (special-situations §5.1) therefore stands the boom
 - The v1 addresses of the L11 camera constants. v2 is 0x1B0C70/0x1B0C74; v1 is probably +0x20 (L).
 - In game: the Snivelak pitch direction, the Joba invert default, and whether `*(hero+0x33C)` stays the Joba turret
   while mounted.
+
+## Spiderbot and Tankbot (seen 2026-12-01)
+
+- The Spiderbot Glove (item 32, class 2311) throws a Spider Bot (class 0xB58); while it is steered
+  the hero's state is 0x1C. Its handler (`spider_bot_update`, `L00_003DD6A8-g8.c:160`) reads only
+  Circle (held 0x20): it blows the bot up. On the bench, no other button does anything.
+- The glove becomes the **Tankbot Glove** (class 3706) when its experience (g_weaponXp, v1 0x139868,
+  s32 per item) passes the upgrade's mark (between 5,000 and 50,000): the game swaps the model when
+  the glove is taken out again. Its throw (`placement_object_update`, L00 0x4029E8) makes a
+  **Turret Spider Bot** (class 0xE79, `spider_bot_create` L00 0x4005B0), whose undecompiled handler
+  (L00 0x400704..0x400F38; level 4 copy from 0x43DAAC) tests pad word +0x1A0 for **Square (0x80):
+  its gun** and **Cross (0x40): a charged shot** (seen in play: "charge fire"). Circle still blows it
+  up (the remote's own button).
+- The game refuses a glove throw whose predicted landing is not a floor; with the Modern camera the
+  throw goes at the crosshair, so aim at open floor.
+

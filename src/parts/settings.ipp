@@ -307,6 +307,18 @@ struct Look {
     float yaw = 0, pitch = 0;
 };
 
+// A thrown Spiderbot or Tankbot while it is steered (the hero's state 0x1C), Modern: the follow
+// camera is kept the game's camera (frame.ipp) and hangs from the bot (body_position), so the boom,
+// its stick and its walls are Ratchet's; the bot goes along the view as he does.
+struct BotCam {
+    gaddr bot = 0;       // the bot steered (0: none)
+    bool aim = false;    // Aim held (pad.ipp, remote_bot): the view zooms in
+    bool strafe = false; // strafing: it faces the view, walks where the stick says, shoots at the crosshair
+    bool toggled = false, toggle_was = false;  // Toggle strafe's latch
+};
+BotCam g_bot;
+constexpr std::int16_t kSpiderBotClass = 0xB58, kTurretSpiderBotClass = 0xE79;
+
 // The game's first person showing (further down, with its view).
 bool first_person_on(const openrac::Mod& mod, const openrac::Memory& memory);
 void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory);
