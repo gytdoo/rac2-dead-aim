@@ -223,6 +223,17 @@ int device_label(std::uint32_t bit, std::string& label) {
     for (const char* c = buf; *c; ++c) {
         if (*c != '[' && *c != ']') label += *c;
     }
+#ifdef DEAD_AIM_ICON_TEST
+    // A test build only (never shipped): an Xbox pad's names, to see the letter icons without one.
+    {
+        const char* x = bit == OPENRAC_PAD_CROSS ? "A" : bit == OPENRAC_PAD_CIRCLE ? "B" : bit == OPENRAC_PAD_SQUARE ? "X"
+                      : bit == OPENRAC_PAD_TRIANGLE ? "Y" : bit == OPENRAC_PAD_L1 ? "LB" : bit == OPENRAC_PAD_R1 ? "RB"
+                      : bit == OPENRAC_PAD_L2 ? "LT" : bit == OPENRAC_PAD_R2 ? "RT" : bit == OPENRAC_PAD_L3 ? "LS"
+                      : bit == OPENRAC_PAD_R3 ? "RS" : bit == OPENRAC_PAD_START ? "MENU" : "VIEW";
+        label = x;
+        return OPENRAC_BUTTONS_LETTERS;
+    }
+#endif
     // OpenRAC's prompts name only some buttons by their keys: L2 and R2 come back as the pad's while
     // the others are keys. Their keys then from OpenRAC's own binds (Strafe, R2); a build with no
     // built-in has none (older OpenRAC).
@@ -272,12 +283,23 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
     if (kind == OPENRAC_BUTTONS_KEYS || kind == OPENRAC_BUTTONS_LETTERS) {
         if (label.empty()) label = "?";
         const float th = h * 0.62f, tw = p.width(th, label);
-        if (kind == OPENRAC_BUTTONS_LETTERS && label.size() <= 2) {
-            const float r = h / 2;
-            p.ellipse(x + r * p.ax, y + r, r, r, edge);
-            p.ellipse(x + r * p.ax, y + r, r - 0.9f, r - 0.9f, kIconFill);
+        // A letter pad (Xbox, Switch, the Steam Deck): its face buttons a ring round their letter
+        // (grown to fit one wider than the ring); its shoulders, triggers, sticks and the rest a plate
+        // as wide as their name ("LB", "RT", "L1" spilled out of a ring the height of the line).
+        const bool face = bit == OPENRAC_PAD_TRIANGLE || bit == OPENRAC_PAD_CIRCLE || bit == OPENRAC_PAD_CROSS || bit == OPENRAC_PAD_SQUARE;
+        if (kind == OPENRAC_BUTTONS_LETTERS && face) {
+            const float r = std::fmax(h / 2, (tw / p.ax) / 2 + 2.2f);
+            p.ellipse(x + r * p.ax, y + h / 2, r, r, edge);
+            p.ellipse(x + r * p.ax, y + h / 2, r - 0.9f, r - 0.9f, kIconFill);
             p.text_centred(x + r * p.ax, y + (h - th) / 2, th, kWhite, label);
             return 2 * r * p.ax;
+        }
+        if (kind == OPENRAC_BUTTONS_LETTERS) {
+            const float w = std::fmax(h * 1.4f * p.ax, tw + 7 * p.ax);
+            p.plate(x, y, w, h, 2.5f, edge);
+            p.plate(x + 0.9f * p.ax, y + 0.9f, w - 1.8f * p.ax, h - 1.8f, 2.0f, kIconFill);
+            p.text_centred(x + w / 2, y + (h - th) / 2, th, kWhite, label);
+            return w;
         }
         // A keycap: light, its key in dark.
         const float w = tw + 6 * p.ax;
