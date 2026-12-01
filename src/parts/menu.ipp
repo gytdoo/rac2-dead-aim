@@ -453,6 +453,8 @@ void on_fancy(const openrac::UiEvent& event) {
         g_tab_step = 0;
         g_square = false;
         g_asking = false;
+        g_confirm = false;
+        g_confirm_answer = -1;
         show_main();
     } else if (event.is(OPENRAC_UI_HIDE)) {
         if (g_shown == -1) g_shown = -2;
@@ -466,8 +468,23 @@ void on_fancy(const openrac::UiEvent& event) {
             g_main.sound(OPENRAC_UI_SOUND_PAGE);
         }
         g_tab_step = 0;
-        if (g_square && !g_asking) g_asking = g_main.confirm("Restore the default controls?", kAskRestore);
+        // Square: Restore Defaults, asked in the page's own panel (menu_page.ipp), not the game's.
+        if (g_square && !g_confirm) {
+            g_confirm = true;
+            g_confirm_answer = -1;
+            g_main.sound(OPENRAC_UI_SOUND_OPEN);
+        }
         g_square = false;
+        if (g_confirm_guard > 0) --g_confirm_guard;
+        if (g_confirm && g_confirm_answer >= 0) {
+            const bool yes = g_confirm_answer == 1;
+            g_confirm = false;
+            g_confirm_answer = -1;
+            g_confirm_guard = kConfirmGuardFrames;
+            if (yes) restore_defaults();
+            g_main.sound(yes ? OPENRAC_UI_SOUND_SELECT : OPENRAC_UI_SOUND_CURSOR);
+            show_page();
+        }
     } else if (event.is(OPENRAC_UI_ANSWER) && event.tag() == kAskRestore) {
         g_asking = false;
         if (event.value() == 1) {
@@ -476,6 +493,13 @@ void on_fancy(const openrac::UiEvent& event) {
         }
         show_page();
     } else if (event.is(OPENRAC_UI_CHOOSE) || event.is(OPENRAC_UI_CHANGE)) {
+        // The port reads Cross itself (not through the pad the mod rewrites): the confirm's Cross also
+        // came to it as a change of the row under the cursor. Not taken while the confirm is up or
+        // just after; the page shown again as the settings are.
+        if (g_confirm || g_confirm_guard > 0) {
+            show_main();
+            return;
+        }
         const std::vector<Row> rows = g_tabs[g_tab].rows();
         const int r = event.item();
         if (r < 0 || r >= static_cast<int>(rows.size())) return;
@@ -486,7 +510,15 @@ void on_fancy(const openrac::UiEvent& event) {
 
 bool page_drawn();  // (with the game's art, below)
 
-void on_main(const openrac::UiPage&, const openrac::UiEvent& event) {
+void on_main(const openrac::UiPage& page, const openrac::UiEvent& event) {
+    if (event.is(OPENRAC_UI_BACK)) {  // (the page made with OPENRAC_UI_OWN_BACK: Triangle)
+        if (g_drawn && g_confirm) {
+            g_confirm_answer = 0;  // the confirm's Cancel (taken in the next frame)
+        } else {
+            page.back();
+        }
+        return;
+    }
     if (event.is(OPENRAC_UI_SHOW)) g_drawn = page_drawn();
     if (!g_drawn) {
         text_on_hub(event);

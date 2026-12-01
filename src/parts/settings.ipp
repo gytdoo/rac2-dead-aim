@@ -254,6 +254,12 @@ int g_cursor = 0;       // the row under the game's cursor
 bool g_asking = false;  // the game's question is up (drawn by the game: the page stands aside)
 int g_tab_step = 0;     // L1 / R1 pressed on the page
 bool g_square = false;  // Square pressed on the page
+// Restore Defaults asked on the drawn page: its own confirm, drawn over the page (menu_page.ipp),
+// answered by Cross (yes, pad.ipp) or Circle (no, pad.ipp) or Triangle (no: the page's Back, on_main).
+bool g_confirm = false;
+int g_confirm_answer = -1;  // 1 yes, 0 no, -1 none yet
+int g_confirm_guard = 0;     // frames after it closes in which the page takes no change (menu.ipp)
+constexpr int kConfirmGuardFrames = 12;
 
 // OpenRAC's own mouse and gyro settings (its built-in keyboard-mouse mod): see kbm_refresh.
 struct Kbm {

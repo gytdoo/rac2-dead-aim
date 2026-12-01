@@ -43,7 +43,7 @@ constexpr std::uint8_t kUp = 0x10;
 constexpr std::uint8_t kRight = 0x20;
 constexpr std::uint8_t kDown = 0x40;
 constexpr std::uint8_t kLeft = 0x80;
-constexpr int kUpPressure = 8, kDownPressure = 9;
+constexpr int kRightPressure = 6, kLeftPressure = 7, kUpPressure = 8, kDownPressure = 9;
 
 // Bits of kButtonsHigh.
 constexpr std::uint8_t kL2 = 0x01;
@@ -57,6 +57,7 @@ constexpr std::uint8_t kSquare = 0x80;
 constexpr std::uint8_t kShoulders = kL1 | kL2 | kR1 | kR2;
 
 // Pressure bytes.
+constexpr int kTrianglePressure = 10;
 constexpr int kCirclePressure = 11;
 constexpr int kCrossPressure = 12;
 constexpr int kSquarePressure = 13;
@@ -443,13 +444,14 @@ inline Intent read_intent(const std::uint8_t* report, int size) {
     return Intent::Unknown;
 }
 
-// The left stick's up and down as the d-pad's on the mod's pages, which the port moves through by
-// the d-pad only (its Left and Right come from the stick past a third, as above): a press as the
-// stick goes past half way, then again after kMenuStickFirst reports and every kMenuStickNext while
-// it is held, as the game's own menus repeat. The d-pad held, left to itself.
+// The left stick as the d-pad on the mod's pages, which the port moves through and changes by the
+// d-pad only (in play its stick past a third turns into Left and Right; on these pages it does
+// not): up and down move the cursor, left and right step the choice. A press as the stick goes past
+// half way (along its stronger axis), then again after kMenuStickFirst reports and every
+// kMenuStickNext while it is held, as the game's own menus repeat. The d-pad held, left to itself.
 struct MenuStick {
-    int dir = 0;   // -1 up, 1 down, 0 neither
-    int held = 0;  // reports it has been
+    std::uint8_t dir = 0;  // the d-pad button it presses (kUp, kDown, kLeft, kRight), 0 none
+    int held = 0;          // reports it has been
 };
 constexpr int kMenuStickFirst = 24, kMenuStickNext = 6;
 inline void menu_stick(std::uint8_t* report, int size, MenuStick& m) {
@@ -458,17 +460,22 @@ inline void menu_stick(std::uint8_t* report, int size, MenuStick& m) {
         return;
     }
     const int x = static_cast<int>(report[kLeftStickX]) - 0x80, y = static_cast<int>(report[kLeftStickY]) - 0x80;
-    const int dir = std::abs(y) > 0x40 && std::abs(y) > std::abs(x) ? (y < 0 ? -1 : 1) : 0;
+    std::uint8_t dir = 0;
+    if (std::abs(y) > 0x40 && std::abs(y) > std::abs(x)) dir = y < 0 ? kUp : kDown;
+    else if (std::abs(x) > 0x40 && std::abs(x) >= std::abs(y)) dir = x < 0 ? kLeft : kRight;
     if (dir != m.dir) {
         m.dir = dir;
         m.held = 0;
     } else if (dir != 0) {
         ++m.held;
     }
-    if (dir == 0 || held(report[kButtonsLow], kUp) || held(report[kButtonsLow], kDown)) return;
+    const std::uint8_t pad = kUp | kDown | kLeft | kRight;
+    if (dir == 0 || (static_cast<std::uint8_t>(~report[kButtonsLow]) & pad) != 0) return;
     if (m.held != 0 && (m.held < kMenuStickFirst || (m.held - kMenuStickFirst) % kMenuStickNext != 0)) return;
-    report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] & ~(dir < 0 ? kUp : kDown));
-    if (size >= kFullReport) report[dir < 0 ? kUpPressure : kDownPressure] = 0xFF;
+    report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] & ~dir);
+    if (size >= kFullReport) {
+        report[dir == kUp ? kUpPressure : dir == kDown ? kDownPressure : dir == kLeft ? kLeftPressure : kRightPressure] = 0xFF;
+    }
 }
 
 // A choice's new index for a change the port reports (`said`), the choice now at `current` of

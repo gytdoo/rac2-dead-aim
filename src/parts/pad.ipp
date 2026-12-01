@@ -48,6 +48,24 @@ void on_pad(int port, std::uint8_t* report, int size) {
         if (fresh & strafe::kR1) g_tab_step = 1;
         if (fresh & strafe::kSquare) g_square = true;
         s.page_buttons = pressed;
+        if (g_confirm) {
+            // The page's own Restore Defaults confirm: Cross yes, Circle no (Triangle comes to the page
+            // as its Back, on_main: no too); the port sees none of the page's buttons, the d-pad or the
+            // stick meanwhile (no row changed behind it).
+            if (fresh & strafe::kCross) g_confirm_answer = 1;
+            else if (fresh & strafe::kCircle) g_confirm_answer = 0;
+            report[strafe::kButtonsHigh] = static_cast<std::uint8_t>(report[strafe::kButtonsHigh] | strafe::kCross | strafe::kCircle
+                                                                    | strafe::kSquare | strafe::kL1 | strafe::kR1);
+            report[strafe::kButtonsLow] = static_cast<std::uint8_t>(report[strafe::kButtonsLow] | strafe::kUp | strafe::kDown | strafe::kLeft | strafe::kRight);
+            if (size > strafe::kLeftStickY) report[strafe::kLeftStickX] = report[strafe::kLeftStickY] = 0x80;
+            if (size >= strafe::kFullReport) {  // (their pressures too: the game's menus read those)
+                for (int i = strafe::kRightPressure; i <= strafe::kR1Pressure; ++i) {
+                    if (i != strafe::kTrianglePressure) report[i] = 0;
+                }
+            }
+            g_tab_step = 0;
+            g_square = false;
+        }
     }
     const std::uint32_t mouse = own_mouse_buttons(mod);  // (older OpenRAC)
     static strafe::Latches latches;  // Strafe on/off and Aim on/off, between reports

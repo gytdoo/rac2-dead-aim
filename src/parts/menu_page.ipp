@@ -161,9 +161,10 @@ void art_page(const Pen& p) {
     }
     // The buttons.
     art_panel(p, 12, bottom + gutter, 488, 442 - bottom - gutter, kArtDeep, 50);
-    const std::vector<std::pair<std::vector<std::uint32_t>, const char*>> items = {
-        {{OPENRAC_PAD_CROSS}, "Change"}, {{OPENRAC_PAD_L1, OPENRAC_PAD_R1}, "Tabs"},
-        {{OPENRAC_PAD_SQUARE}, "Defaults"}, {{OPENRAC_PAD_TRIANGLE}, "Back"}};
+    using Prompts = std::vector<std::pair<std::vector<std::uint32_t>, const char*>>;
+    const Prompts items = g_confirm ? Prompts{{{OPENRAC_PAD_CROSS}, "Restore"}, {{OPENRAC_PAD_CIRCLE}, "Cancel"}}
+                                    : Prompts{{{OPENRAC_PAD_CROSS}, "Change"}, {{OPENRAC_PAD_L1, OPENRAC_PAD_R1}, "Tabs"},
+                                              {{OPENRAC_PAD_SQUARE}, "Defaults"}, {{OPENRAC_PAD_TRIANGLE}, "Back"}};
     float total = 0;
     for (const auto& it : items) {
         for (std::uint32_t b : it.first) total += button_icon(measure, 0, 0, 12, b) + 2 * ax;
@@ -174,6 +175,19 @@ void art_page(const Pen& p) {
         for (std::uint32_t b : it.first) fx += button_icon(p, fx, bottom + gutter + 10, 12, b) + 2 * ax;
         art_text(p, 0, fx + 3 * ax, bottom + gutter + 11, 10, kArtText, it.second);
         fx += art_width(p, 0, 10, it.second) + 26 * ax;
+    }
+    // Restore Defaults asked: its panel over the page, the page dimmed under it.
+    if (g_confirm) {
+        p.rect(0, 0, 512, bottom, 0x020A14B4u);
+        const float w = 300 * ax, h = 84, x = 256 - w / 2, y = 168;
+        art_panel(p, x, y, w, h);
+        const std::string title = "Restore Defaults", body = "Every Dead Aim setting goes back to its default.";
+        art_text(p, 0, 256 - art_width(p, 0, 13, title) / 2, y + 14, 13, kArtOrange, title);
+        float yy = y + 38;
+        for (const std::string& line : art_wrap(p, 0, 10.5f, body, w - 32 * ax)) {
+            art_text(p, 0, 256 - art_width(p, 0, 10.5f, line) / 2, yy, 10.5f, kArtText, line);
+            yy += 15;
+        }
     }
 }
 
@@ -198,7 +212,9 @@ void add_page(openrac::Mod& mod) {
     }
     try {
         build_tabs();
-        g_main = mod.ui_page([](const openrac::UiPage& page, const openrac::UiEvent& event) { on_main(page, event); });
+        // Triangle comes to the page (OPENRAC_UI_BACK) rather than closing it: the page's own Restore
+        // Defaults confirm takes it as Cancel; otherwise the page goes back as the game's do (on_main).
+        g_main = mod.ui_page([](const openrac::UiPage& page, const openrac::UiEvent& event) { on_main(page, event); }, OPENRAC_UI_OWN_BACK);
         text_add_pages(mod);
         mod.ui_pause_item(kPageName, g_main);
         s.has_page = true;
