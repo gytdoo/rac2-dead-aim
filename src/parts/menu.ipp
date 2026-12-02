@@ -414,12 +414,18 @@ std::vector<Row> camera_rows() {
     rows.push_back(invert);
     Row assist;
     assist.label = "Aim Assist";
+    assist.slider = true;
     assist.help = s.assist_style == 0 ? "The stick is never slowed or pulled." : "When aiming near an enemy, the stick slows and follows.";
-    assist.choices = [] { return menu_names(kAssistNames); };
-    assist.current = [] { return s.assist_style; };
+    assist.marks = {{0, "Off"}, {kAssistUya, "UYA"}, {kAssistDeadlocked, "Deadlocked"}};
+    assist.choices = [] {
+        std::vector<std::string> v;
+        for (const AssistStep& a : kAssistSteps) v.push_back(a.strength <= 0.0f ? "Off" : std::to_string(std::lround(a.strength * 100.0f)) + " Percent");
+        return v;
+    };
+    assist.current = [] { return std::clamp(s.assist_style, 0, kAssistSteps_count - 1); };
     assist.set = [](int i) {
-        s.assist_style = i;
-        save_setting("aim_assist", std::string(kAssistValues[i]));
+        s.assist_style = std::clamp(i, 0, kAssistSteps_count - 1);
+        save_setting("aim_assist", std::string(kAssistSteps[s.assist_style].value));
     };
     rows.push_back(assist);
     // Standard: the game's own camera, aim and crosshairs: the rest kept, dim, but for the game's own

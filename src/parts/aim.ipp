@@ -770,9 +770,23 @@ bool enemy_alive(const openrac::Memory& memory, gaddr m) {
     return in_ram(info) && memory.read<float>(info) > 0.0f;
 }
 
+// Aim Assist's strength (1 Deadlocked's) as its cone (degrees) and reach (units): straight lines
+// through Up Your Arsenal's (0.75: 15, 30) and Deadlocked's (1: 20, 45), from nothing at 0, on to 1.5
+// (30, 75); the stick's friction and the view's follow are the same for both, and kept.
+void assist_cone(float strength, float& cone_deg, float& reach) {
+    if (strength <= 0.75f) {
+        cone_deg = 20.0f * strength;
+        reach = 40.0f * strength;
+    } else {
+        cone_deg = 15.0f + 20.0f * (strength - 0.75f);
+        reach = 30.0f + 60.0f * (strength - 0.75f);
+    }
+}
+
 AssistTarget assist_target(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera) {
-    const bool uya = s.assist_style == 2;
-    const float cone = std::cos((uya ? 15.0f : 20.0f) * kDeg), range = uya ? 30.0f : 45.0f;
+    float cone_deg = 0, range = 0;
+    assist_cone(kAssistSteps[std::clamp(s.assist_style, 0, kAssistSteps_count - 1)].strength, cone_deg, range);
+    const float cone = std::cos(cone_deg * kDeg);
     const V3 eye = read_v3(memory, camera + kCamEye), view = unit(read_v3(memory, camera), {1, 0, 0});
     const V3 hero = read_v3(memory, kHeroPosition), up = camera_up(mod, memory);
     AssistTarget best[3];
@@ -810,7 +824,7 @@ void assist_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr c
         s.assist_loads = loads;  // a new level's mobys: the enemy before is none of them
         s.assist_target = 0;
     }
-    const AssistTarget t = here && s.assist_style != 0 && is_weapon(memory.read<std::int32_t>(kHeroItem))
+    const AssistTarget t = here && kAssistSteps[std::clamp(s.assist_style, 0, kAssistSteps_count - 1)].strength > 0.0f && is_weapon(memory.read<std::int32_t>(kHeroItem))
         ? assist_target(mod, memory, camera) : AssistTarget{};
     s.assist += (t.w - s.assist) * 0.3f;
     const V3 rel = t.moby != 0 ? vec::sub(t.at, read_v3(memory, kHeroPosition)) : V3{0, 0, 0};

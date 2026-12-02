@@ -64,8 +64,21 @@ float turn_scale(int step) { return kTurnSteps[std::clamp(step, 0, static_cast<i
 constexpr int kTurnSteps_count = static_cast<int>(sizeof kTurnSteps / sizeof kTurnSteps[0]);
 constexpr int kTurnNormal = 17;
 
-constexpr const char* kAssistValues[] = {"off", "deadlocked", "uya"};
-constexpr const char* kAssistNames[] = {"Off", "Deadlocked", "Up Your Arsenal"};
+// Aim Assist: its strength, 0 (off) to 150 percent of Deadlocked's, in fives; Up Your Arsenal's
+// (75) and Deadlocked's (100) keep their old saved values, as Off does (older settings stay).
+struct AssistStep {
+    const char* value;  // the manifest's value
+    float strength;     // 1 Deadlocked's: its cone and reach (aim.ipp, assist_cone)
+};
+constexpr AssistStep kAssistSteps[] = {
+    {"off", 0.00f}, {"5", 0.05f}, {"10", 0.10f}, {"15", 0.15f}, {"20", 0.20f}, {"25", 0.25f},
+    {"30", 0.30f}, {"35", 0.35f}, {"40", 0.40f}, {"45", 0.45f}, {"50", 0.50f}, {"55", 0.55f},
+    {"60", 0.60f}, {"65", 0.65f}, {"70", 0.70f}, {"uya", 0.75f}, {"80", 0.80f}, {"85", 0.85f},
+    {"90", 0.90f}, {"95", 0.95f}, {"deadlocked", 1.00f}, {"105", 1.05f}, {"110", 1.10f}, {"115", 1.15f},
+    {"120", 1.20f}, {"125", 1.25f}, {"130", 1.30f}, {"135", 1.35f}, {"140", 1.40f}, {"145", 1.45f},
+    {"150", 1.50f}};
+constexpr int kAssistSteps_count = static_cast<int>(sizeof kAssistSteps / sizeof kAssistSteps[0]);
+constexpr int kAssistUya = 15, kAssistDeadlocked = 20;
 
 // Auto Gadgets (see its part, further down).
 enum class AutoTier { Off, Swingshot, All };
@@ -173,7 +186,7 @@ struct State {
     int vertical = 0;             // Vertical Sensitivity: 0 Deadlocked's, 1 Up Your Arsenal's, 2 Custom
     float vertical_custom = 0.7f; // Custom Sensitivity: the vertical speed as a share of the horizontal
     int quick_ticks = 0;            // ticks the stick has been held right over (Deadlocked's quick turn)
-    int assist_style = 1;           // Aim Assist: 0 off, 1 Deadlocked's, 2 Up Your Arsenal's
+    int assist_style = kAssistDeadlocked;  // Aim Assist: a step of kAssistSteps (0 off), Deadlocked's by default
     int camera_invert = 3;          // Invert Camera for a new game (kInvertValues): Both (up looks up, left looks left)
     bool invert_pending = true;     // at the title (or the start): the next game's first tick of play is looked at
     int distance_style = 0;         // Camera Distance: 0 Deadlocked's, 1 the game's own
@@ -434,7 +447,13 @@ void read_config(const openrac::Mod& mod) {
     }
     s.vertical = index_of(kVerticalValues, mod.setting<std::string>("vertical_sensitivity"), 0);
     s.vertical_custom = std::clamp(static_cast<float>(mod.setting<double>("vertical_sensitivity_custom")), 0.3f, 2.0f);
-    s.assist_style = index_of(kAssistValues, mod.setting<std::string>("aim_assist"), 1);
+    s.assist_style = kAssistDeadlocked;
+    {
+        const std::string v = mod.setting<std::string>("aim_assist");
+        for (int i = 0; i < kAssistSteps_count; ++i) {
+            if (v == kAssistSteps[i].value) s.assist_style = i;
+        }
+    }
     s.camera_invert = index_of(kInvertValues, mod.setting<std::string>("camera_invert"), 3);
     s.distance_style = index_of(kDistanceValues, mod.setting<std::string>("camera_distance"), 0);
     own_read_config(mod);  // (older OpenRAC)
