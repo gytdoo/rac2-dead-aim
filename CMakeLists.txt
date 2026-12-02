@@ -45,7 +45,7 @@ if(NOT ANDROID)
     message(FATAL_ERROR "No SDL ${sdl_version}: run python3 tools/fetch_sdl.py first")
   endif()
   foreach(off SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_AUDIO SDL_VIDEO SDL_GPU SDL_RENDER
-              SDL_CAMERA SDL_DIALOG SDL_TRAY SDL_HAPTIC SDL_POWER SDL_DBUS SDL_IBUS SDL_LIBURING SDL_XINPUT
+              SDL_CAMERA SDL_DIALOG SDL_TRAY SDL_HAPTIC SDL_POWER SDL_DBUS SDL_IBUS SDL_LIBURING
               SDL_VIRTUAL_JOYSTICK
               SDL_HIDAPI_LIBUSB)  # (libusb takes a controller for itself, from OpenRAC)
     set(${off} OFF CACHE BOOL "" FORCE)
