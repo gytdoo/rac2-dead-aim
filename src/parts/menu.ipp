@@ -358,12 +358,17 @@ std::vector<Row> camera_rows() {
     Row vertical;
     vertical.label = "Vertical Sensitivity";
     vertical.slider = true;
+    // Its value the percent always; Deadlocked's and Up Your Arsenal's shares marked under it.
+    {
+        const std::vector<float> steps = vertical_steps();
+        for (int i = 0; i < static_cast<int>(steps.size()); ++i) {
+            if (steps[i] == kVerticalShare[0]) vertical.marks.emplace_back(i, "Deadlocked");
+            if (steps[i] == kVerticalShare[1]) vertical.marks.emplace_back(i, "UYA");
+        }
+    }
     vertical.choices = [] {
         std::vector<std::string> v;
-        for (const float share : vertical_steps()) {
-            v.push_back(share == kVerticalShare[0] ? "Deadlocked" : share == kVerticalShare[1] ? "Up Your Arsenal"
-                                                                   : std::to_string(static_cast<int>(std::lround(share * 100))) + " Percent");
-        }
+        for (const float share : vertical_steps()) v.push_back(std::to_string(static_cast<int>(std::lround(share * 100))) + " Percent");
         return v;
     };
     vertical.current = [] {
@@ -387,11 +392,7 @@ std::vector<Row> camera_rows() {
             save_setting("vertical_sensitivity_custom", static_cast<double>(share));
         }
     };
-    {
-        const float share = s.vertical == 2 ? s.vertical_custom : kVerticalShare[s.vertical == 1 ? 1 : 0];
-        (void)share;
-        vertical.help = "The ratio the stick turns on its axes.";
-    }
+    vertical.help = "The ratio the stick turns on its axes.";
     rows.push_back(vertical);
     // Invert Camera: the game's own camera rows, read and set as they are now.
     Row invert;
