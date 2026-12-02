@@ -165,6 +165,25 @@ struct Scene {
             p.o->image_quad(p.o->context, g_art.white, xy, uv, c);
         }
     }
+    // A circle round `c` facing the camera, `r` out: drawn as lines, so cut at the box's edges.
+    void circle_facing(V3 c, float r, float thick, std::uint32_t col, int seg = 72) const {
+        for (int i = 0; i < seg; ++i) {
+            const float a0 = 2 * kPi * i / seg, a1 = 2 * kPi * (i + 1) / seg;
+            line(vec::add(c, vec::add(vec::mul(right, std::cos(a0) * r), vec::mul(up, std::sin(a0) * r))),
+                 vec::add(c, vec::add(vec::mul(right, std::cos(a1) * r), vec::mul(up, std::sin(a1) * r))), thick, col);
+        }
+    }
+    // The held weapon in first person (the game's view model, as a hologram): a barrel low on the
+    // right; `kick` back from a shot.
+    void view_gun(float kick = 0, std::uint32_t c = 0x5CF0FFB0u) const {
+        const auto at = [&](float f_, float r_, float u_) { return vec::add(eye, vec::add(vec::mul(fwd, f_ - kick), vec::add(vec::mul(right, r_), vec::mul(up, u_)))); };
+        // Solid, as the figures' bodies are: its body, a sight along its top, its muzzle.
+        const std::uint32_t body = 0x3AA8C4E8u, light = 0x9EF4FFE8u;
+        limb(at(0.78f, 0.16f, -0.19f), at(1.18f, 0.11f, -0.135f), 0.1f, (c & 0xFFFFFF00u) | 0x26u);  // its glow
+        limb(at(0.78f, 0.16f, -0.19f), at(1.18f, 0.11f, -0.135f), 0.055f, body);
+        limb(at(0.82f, 0.155f, -0.158f), at(1.1f, 0.12f, -0.12f), 0.012f, light);
+        limb(at(1.15f, 0.113f, -0.14f), at(1.19f, 0.109f, -0.134f), 0.065f, light);
+    }
     // A level ring, `width` world units wide, round in perspective: on the floor, or `z` up.
     void ring3d(float cx, float cy, float r, float width, std::uint32_t c, int seg = 40, float z = 0.01f) const {
         for (int i = 0; i < seg; ++i) {
@@ -532,11 +551,9 @@ float scene_aim_assist(const Pen& p, float x, float y, float w, float h, float t
     const float w_now = weight(yaw);
     const Scene sc(p, x, y, w, h, boom_eye(head, yaw, pitch, 6.0f), yaw, pitch);
     sc.sky_and_floor();
-    float dx, dy;
-    if (set != 0 && sc.to_box(vec::add(dummy, {0, 0, 0.8f}), dx, dy)) {
-        const float r = sc.f * std::tan(cone);
-        if (dx - r * p.ax > x && dx + r * p.ax < x + w && dy - r > y && dy + r < y + h)
-            p.sprite(g_art.hoop, dx, dy, 2 * r, 2 * r, 0, w_now > 0 ? 0xFFB040B0u : 0x8DDEFF60u);
+    if (kAssistSteps[std::clamp(set, 0, kAssistSteps_count - 1)].strength > 0.0f) {  // its cone where the dummy stands
+        const V3 chest = vec::add(dummy, {0, 0, 0.8f});
+        sc.circle_facing(chest, length(vec::sub(chest, sc.eye)) * std::tan(cone), 1.2f, w_now > 0 ? 0xFFB040B0u : 0x8DDEFF60u);
     }
     sc.mannequin(dummy, kPi, 0, false, w_now > 0 ? 0xFF5040F0u : 0xE04030D0u);
     sc.ratchet({0, 0, 0}, yaw, 0, true);
@@ -628,60 +645,77 @@ float scene_camera_distance(const Pen& p, float x, float y, float w, float h, fl
 
 // The weapons the Crosshair preview shows in turn, each with its own reticle as the game draws it
 // (docs/notes/rac2-weapon-reticles.md): its effect texture and scale, its fire rate (red for 1/rate
-// after a shot), and what more it shows: the Pulse Rifle's red overlay while it rests on a target
-// (10 ticks of every 21), a lock's marker on its target (the centre reticle gone while it holds
-// one), the Hoverbomb's red while its bomb is out.
+// after a shot), whether the mod sizes it in first person (else the game's own there), and what more
+// it shows: the Pulse Rifle's red overlay while it rests on a target (10 ticks of every 21), a lock's
+// marker on its target (third person: the centre reticle gone while it holds one), the Hoverbomb's
+// red while its bomb is out.
 struct PreviewGun {
-    const char* name;
     int type;
     float scale, rate;
+    bool sized_first;
     enum Extra { None, Blink, Lock, Bomb } extra;
 };
 constexpr PreviewGun kPreviewGuns[] = {
-    {"Lancer", 38, 1.0f, 7.0f, PreviewGun::None},     {"Blitz Gun", 33, 1.3f, 2.0f, PreviewGun::None},
-    {"Seeker Gun", 39, 2.0f, 2.0f, PreviewGun::None}, {"Pulse Rifle", 39, 2.0f, 1.0f, PreviewGun::Blink},
-    {"Hoverbomb Gun", 31, 1.0f, 3.0f, PreviewGun::Bomb}, {"Chopper", 38, 1.0f, 1.8f, PreviewGun::Lock},
-    {"Minirocket Tube", 39, 1.25f, 1.7f, PreviewGun::Lock}};
+    {38, 1.0f, 7.0f, true, PreviewGun::None},   // the Lancer
+    {33, 1.3f, 2.0f, true, PreviewGun::None},   // the Blitz Gun
+    {39, 2.0f, 1.0f, true, PreviewGun::Blink},  // the Pulse Rifle
+    {31, 1.0f, 3.0f, true, PreviewGun::Bomb},   // the Hoverbomb Gun
+    {39, 1.25f, 1.7f, false, PreviewGun::Lock}};  // the Minirocket Tube
+
+V3 aim_glide(V3 feet, float yaw, float pitch, float in, float out, bool& him);
+std::uint32_t aim_button();
 
 float scene_crosshair(const Pen& p, float x, float y, float w, float h, float t) {
-    // Ratchet aiming at a trooper, the camera behind him; each weapon in turn, a few seconds each:
-    // its reticle, its shots and what they do to it.
-    const auto smooth = [](float u) { u = std::clamp(u, 0.0f, 1.0f); return u * u * (3 - 2 * u); };
-    const float each = 2.6f;
+    // Ratchet aiming at a trooper, each weapon in turn: shots in third person, Aim held (the camera
+    // gliding in into first person, as the mod's does), shots in first person, let go. Third person
+    // shows the mod's reticle at the Crosshair's size (none when it is off); first person the same
+    // sized, or the game's own (100 percent, Off in Third Person, a weapon the mod leaves), or none (Off).
+    const float each = 4.4f, aim_on = 1.5f, aim_off = 3.3f;
     const int count = static_cast<int>(std::size(kPreviewGuns));
     const PreviewGun& gun = kPreviewGuns[static_cast<int>(t / each) % count];
     const float u = std::fmod(t, each);
-    // Its shots: the Lancer's a burst, the others' one or two.
     std::vector<float> shots;
-    if (gun.rate > 5) {
-        for (float at = 0.7f; at < 1.7f; at += 1 / gun.rate) shots.push_back(at);
-    } else if (gun.extra == PreviewGun::None) {
-        shots = {0.7f, 1.5f};
-    } else {
-        shots = {1.5f};
+    for (const float from : {0.5f, 2.2f}) {
+        if (gun.rate > 5) {
+            for (float at = from; at < from + 0.6f; at += 1 / gun.rate) shots.push_back(at);
+        } else {
+            shots.push_back(from);
+            if (gun.extra == PreviewGun::None) shots.push_back(from + 0.55f);
+        }
     }
     float since = 99;
     for (const float at : shots) {
         if (u >= at) since = u - at;
     }
-    const bool red = gun.extra == PreviewGun::Bomb ? since < 1.4f : since < 1 / gun.rate;
-    // The view: the Pulse Rifle's comes onto the trooper first; the trooper on the crosshair's line.
-    const float aim_yaw = 0.6f, pitch = -0.1f;
-    const float yaw = aim_yaw + (gun.extra == PreviewGun::Blink ? 0.16f * (1 - smooth((u - 0.3f) / 0.6f)) : 0.0f);
-    const V3 eye = boom_eye({0, 0, 2.0f}, yaw, pitch, 6.0f);
-    const V3 aim_eye = boom_eye({0, 0, 2.0f}, aim_yaw, pitch, 6.0f);
-    const float out = (aim_eye.z - 1.0f) / std::tan(-pitch);
-    const V3 target = {aim_eye.x + std::cos(aim_yaw) * out, aim_eye.y + std::sin(aim_yaw) * out, 0};
-    const Scene sc(p, x, y, w, h, eye, yaw, pitch);
+    const bool red = gun.extra == PreviewGun::Bomb ? since < 0.75f : since < 1 / gun.rate;
+    // The trooper on the crosshair's line from behind him; first person, the view tilted onto it too.
+    const float yaw = 0.6f, tp_pitch = -0.1f;
+    const V3 behind = boom_eye({0, 0, 2.0f}, yaw, tp_pitch, 6.0f);
+    const float out = (behind.z - 1.0f) / std::tan(-tp_pitch);
+    const V3 target = {behind.x + std::cos(yaw) * out, behind.y + std::sin(yaw) * out, 0};
+    const float fp_pitch = -std::atan2(kAimEaseEye - 1.0f, std::hypot(target.x, target.y));
+    const bool aiming = u >= aim_on && u < aim_off;
+    bool him = true;
+    const V3 eye = aim_glide({0, 0, 0}, yaw, tp_pitch, aiming ? u - aim_on : -1, u >= aim_off ? u - aim_off : -1, him);
+    const bool fp = aiming && !him;
+    // The view's tilt onto the trooper, eased with the glide in and back with the boom going out.
+    const float in_k = aiming ? std::clamp((u - aim_on) * 60.0f / kAimEaseTicks, 0.0f, 1.0f)
+                              : u >= aim_off ? 1.0f - std::clamp((u - aim_off) / 1.0f, 0.0f, 1.0f) : 0.0f;
+    const Scene sc(p, x, y, w, h, eye, yaw, tp_pitch + (fp_pitch - tp_pitch) * in_k * in_k * (3 - 2 * in_k));
     sc.sky_and_floor();
     sc.ratchet({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
     sc.ratchet({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin(target, aim_yaw + kPi, 0, false, 0xE04030D0u);
-    if (since < 0.05f) {  // a shot's flash at the muzzle, past his shoulder
-        const V3 muzzle = {std::cos(yaw) * 0.52f + std::sin(yaw) * 0.11f, std::sin(yaw) * 0.52f - std::cos(yaw) * 0.11f, 0.81f};
-        sc.ball(muzzle, 0.14f, 0xFFD070D0u);
+    sc.mannequin(target, yaw + kPi, 0, false, 0xE04030D0u);
+    const float kick = since < 0.08f ? 0.05f * (1 - since / 0.08f) : 0.0f;
+    if (him) {
+        if (since < 0.05f) {  // a shot's flash at the muzzle, past his shoulder
+            const V3 muzzle = {std::cos(yaw) * 0.52f + std::sin(yaw) * 0.11f, std::sin(yaw) * 0.52f - std::cos(yaw) * 0.11f, 0.81f};
+            sc.ball(muzzle, 0.14f, 0xFFD070D0u);
+        }
+        sc.ratchet({0, 0, 0}, yaw, 0, true);
+    } else {
+        sc.view_gun(kick);
     }
-    sc.ratchet({0, 0, 0}, yaw, 0, true);
     const float cx = x + w / 2, cy = y + h / 2, size = s.crosshair_size;
     // A lock: the game's marker on the trooper, at its own size (by the camera's distance to it).
     const bool locked = gun.extra == PreviewGun::Lock && u > 0.6f;
@@ -689,25 +723,20 @@ float scene_crosshair(const Pen& p, float x, float y, float w, float h, float t)
     const V3 chest = vec::add(target, {0, 0, 1.0f});
     if (locked && sc.to_box(chest, lx, ly))
         reticle_picture(p, lx, ly, 38, std::fabs(0.9f - length(vec::sub(chest, eye)) * 0.006666667f * 0.65f), kPreviewGreen);
-    const bool blink = gun.extra == PreviewGun::Blink && u > 0.9f && !red && static_cast<int>((u - 0.9f) * 60) % 21 >= 11;
-    if (crosshair_shown() && !locked) {
-        if (blink) reticle_picture(p, cx, cy, 32, 1.5f * size, kPreviewRed);
-        if (!reticle_picture(p, cx, cy, gun.type, reticle_base(gun.type, gun.scale) * size, red ? kPreviewRed : kPreviewGreen))
-            reticle_preview(p, cx, cy, 1.0f);
+    // The centre reticle's scale: <= 0 none.
+    float scale = 0, overlay = 0;
+    if (!fp) {
+        if (crosshair_shown() && !locked) scale = reticle_base(gun.type, gun.scale) * size, overlay = 1.5f * size;
+    } else if (crosshair_shown() && std::fabs(size - 1.0f) > 1e-3f && gun.sized_first) {
+        scale = reticle_base(gun.type, gun.scale) * size, overlay = 1.5f * size;
+    } else if (crosshair_shown() || s.crosshair_first_person) {
+        scale = gun.scale, overlay = 1.5f;
     }
-    // Up close, in the corner: the weapon's reticle as it is now (or its lock's marker), large enough
-    // to see whatever the Crosshair's size; nothing there with the crosshair off.
-    const float ix = x + w - 36 * p.ax, iy = y + 36;
-    p.sprite(g_art.dot, ix, iy, 60, 60, 0, 0x040A14D8u);
-    p.sprite(g_art.ring, ix, iy, 60, 60, 0, 0x8DDEFF70u);
-    if (locked) {
-        reticle_picture(p, ix, iy, 38, 1.0f, kPreviewGreen);
-    } else if (crosshair_shown()) {
-        const float k = 1.15f / reticle_base(38, 1.0f);  // the Lancer's ring 50 across; the others alike (reticle_base)
-        if (blink) reticle_picture(p, ix, iy, 32, 1.5f * k, kPreviewRed);
-        reticle_picture(p, ix, iy, gun.type, reticle_base(gun.type, gun.scale) * k, red ? kPreviewRed : kPreviewGreen);
+    if (scale > 0) {
+        if (gun.extra == PreviewGun::Blink && !red && static_cast<int>(u * 60) % 21 >= 11) reticle_picture(p, cx, cy, 32, overlay, kPreviewRed);
+        if (!reticle_picture(p, cx, cy, gun.type, scale, red ? kPreviewRed : kPreviewGreen)) reticle_preview(p, cx, cy, 1.0f);
     }
-    art_chip(p, false, x + 10 * p.ax, y + 16, 0, gun.name, false);
+    art_chip(p, false, x + 10 * p.ax, y + 16, aim_button(), "Aim", aiming);
     return -1;
 }
 
@@ -737,6 +766,28 @@ float scene_invert(const Pen& p, float x, float y, float w, float h, float t, in
     return -1;
 }
 
+// Dead Aim's own ways into and out of first person (frame.ipp, camera.ipp), for the previews: in,
+// the boom along the view into his eyes over kAimEaseTicks (its hang point down to kAimEaseEye),
+// then first person; out, the boom from 1.3 behind him, held kBoomClearTicks, then eased out
+// (kEaseAccel a tick, slowing by as much: about a second to Deadlocked's 6). `boom` from `head`
+// (2 over his feet); `in` the seconds since Aim was pressed, `out` since it was let go (or < 0).
+V3 aim_glide(V3 feet, float yaw, float pitch, float in, float out, bool& him) {
+    const V3 head = vec::add(feet, {0, 0, 2.0f});
+    him = true;
+    if (in >= 0) {
+        const float e = std::clamp(in * 60.0f / kAimEaseTicks, 0.0f, 1.0f), k = e * e * (3 - 2 * e);
+        const float length = 6.0f + (kBoomMin - 6.0f) * k;
+        him = length > 1.0f;
+        if (e >= 1.0f) return vec::add(feet, {0, 0, kAimEaseEye});
+        return boom_eye(vec::add(head, {0, 0, (kAimEaseEye - 2.0f) * k}), yaw, pitch, length);
+    }
+    if (out >= 0) {
+        const float u = std::clamp((out - kBoomClearTicks / 60.0f) / 0.97f, 0.0f, 1.0f);
+        return boom_eye(head, yaw, pitch, 1.3f + 4.7f * (u < 0.5f ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u)));
+    }
+    return boom_eye(head, yaw, pitch, 6.0f);
+}
+
 // The first shoulder (or L3) the player holds to aim, for the Aim chip; 0 for none.
 std::uint32_t aim_button() {
     static constexpr std::uint32_t kBits[] = {OPENRAC_PAD_L1, OPENRAC_PAD_L2, OPENRAC_PAD_R1, OPENRAC_PAD_R2};
@@ -747,61 +798,65 @@ std::uint32_t aim_button() {
 }
 
 float scene_aim_control(const Pen& p, float x, float y, float w, float h, float t, bool move) {
-    // Ratchet walks on in third person, Aim is held a while, let go, and he walks on. On (Free
-    // Movement): first person at once, and he keeps moving (on a step, then strafing right and
-    // back). Off (the game's own): its aim view blends in (13 frames), he stops where he is, and the
-    // stick turns the view instead (the game's aim reads the left stick; under its 90 degrees a
-    // second). Let go: the camera back out behind him (On: from close, easing out; Off: the game's
-    // blend). The world repeats every 16 units on (rows of troopers 8 apart): a loop.
+    // Ratchet walks on in third person (the left stick held forward all along), Aim is held a while
+    // with the right stick looking about (right, left, back), let go, and he walks on. On (Free
+    // Movement): the camera glides in into his eyes and he walks on in first person, along the
+    // view. Off (the game's own): its aim view blends in (13 frames) and he stops where he is, only
+    // the view turning. Let go: the camera back out behind him (On: the mod's ease; Off: the game's
+    // blend). The world repeats every 8 units on (rows of troopers): a loop, 24 units On, 16 Off.
     const auto smooth = [](float u) { u = std::clamp(u, 0.0f, 1.0f); return u * u * (3 - 2 * u); };
     const auto mix = [](V3 a, V3 b, float k) { return vec::add(a, vec::mul(vec::sub(b, a), k)); };
     const float period = 6.4f, at = std::fmod(t, period);
-    const float aim_on = 1.6f, side_from = 1.8f, side_mid = 2.8f, aim_off = 3.8f, stop = 5.4f;
+    const float aim_on = 1.6f, look_from = 1.95f, look_for = 1.6f, aim_off = 3.8f, stop = 5.4f;
     const bool aiming = at >= aim_on && at < aim_off;
-    // On: 16 units a loop at the one speed (On walks on a moment longer).
-    const float v = 16.0f / ((move ? side_from : aim_on) + (stop - aim_off));
-    float walked = v * std::fmin(at, move ? side_from : aim_on);
-    if (at > aim_off) walked += v * (std::fmin(at, stop) - aim_off);
-    float side = 0, view_yaw = 0;
-    if (at > side_from && at < aim_off) {
-        const float u = at - side_from;  // 0 to 2: right, then back
-        if (move) side = -1.6f * (1 - std::cos(kPi * u));       // strafing (right is -y)
-        else view_yaw = -0.87f * std::sin(kPi * u / 2);          // the view turned, he stands
+    const auto look = [&](float u) {  // the view's turn by the right stick (> 0 left)
+        return u > look_from && u < look_from + look_for ? -0.3f * std::sin(2 * kPi * (u - look_from) / look_for) : 0.0f;
+    };
+    const auto walks = [&](float u) { return u < stop && (move || u < aim_on || u >= aim_off); };
+    const float dt = 1.0f / 120;
+    float ahead = 0;
+    for (float u = 0; u < period; u += dt) {
+        if (walks(u)) ahead += std::cos(look(u)) * dt;
     }
-    float sx = 0, sy = 0;  // the stick: on, (aiming) right and left, on, let go
-    if (at < side_from || (at >= aim_off && at < stop)) sy = 0.9f;
-    else if (at < side_mid) sx = 0.9f;
-    else if (at < aim_off) sx = -0.9f;
-    const V3 pos = {walked, side, 0}, head = vec::add(pos, {0, 0, 2.0f}), fp_eye = vec::add(pos, {0, 0, 1.5f});
-    const float tp_pitch = -0.12f, fp_pitch = -0.05f;
-    const V3 behind = boom_eye(head, 0, tp_pitch, 6.0f);
-    V3 eye = behind;
-    float pitch = tp_pitch;
+    const float v = (move ? 24.0f : 16.0f) / ahead;
+    V3 pos{0, 0, 0};
+    float walked = 0;
+    for (float u = 0; u < at; u += dt) {
+        if (!walks(u)) continue;
+        pos.x += std::cos(look(u)) * v * dt, pos.y += std::sin(look(u)) * v * dt, walked += v * dt;
+    }
+    const float yaw = look(at), tp_pitch = -0.12f, fp_pitch = -0.05f;
     bool him = true;
-    if (aiming) {
-        const float k = move ? 1.0f : smooth((at - aim_on) / 0.22f);
-        eye = mix(behind, fp_eye, k), pitch = tp_pitch + (fp_pitch - tp_pitch) * k, him = k < 0.6f;
-    } else if (at >= aim_off && at < aim_off + 0.7f) {
-        if (move) {
-            const float u = (at - aim_off) / 0.7f;
-            eye = boom_eye(head, 0, tp_pitch, 1.2f + 4.8f * (1 - (1 - u) * (1 - u)));
-        } else {
+    float pitch = tp_pitch;
+    V3 eye;
+    if (move) {
+        eye = aim_glide(pos, yaw, tp_pitch, aiming ? at - aim_on : -1, at >= aim_off && at < stop + 1 ? at - aim_off : -1, him);
+    } else {
+        const V3 behind = boom_eye(vec::add(pos, {0, 0, 2.0f}), yaw, tp_pitch, 6.0f), fp_eye = vec::add(pos, {0, 0, 1.5f});
+        eye = behind;
+        if (aiming) {
+            const float k = smooth((at - aim_on) / 0.22f);
+            eye = mix(behind, fp_eye, k), pitch = tp_pitch + (fp_pitch - tp_pitch) * k, him = k < 0.6f;
+        } else if (at >= aim_off && at < aim_off + 0.3f) {
             const float k = smooth((at - aim_off) / 0.3f);
             eye = mix(fp_eye, behind, k), pitch = fp_pitch + (tp_pitch - fp_pitch) * k, him = k > 0.4f;
         }
     }
-    const Scene sc(p, x, y, w, h, eye, view_yaw, pitch);
+    const Scene sc(p, x, y, w, h, eye, yaw, pitch);
     sc.sky_and_floor();
-    for (int i = 1; i <= 12; ++i) {
+    for (int i = 1; i <= 14; ++i) {
         for (int lane = -1; lane <= 1; lane += 2) sc.mannequin({8.0f * i, lane * 4.5f, 0}, kPi, 0, false, 0xE04030C0u);
     }
-    // His stride: by the way he has walked; standing, his feet together.
-    const bool walking = sy != 0 && (!aiming || move);
-    const float stride = walking ? walked * 5.5f : std::round(walked * 5.5f / kPi) * kPi;
-    if (him) sc.ratchet(pos, 0, stride, true);
+    // His stride by the way he has walked; standing, his feet together.
+    const bool stepping = walks(at);
+    if (him) sc.ratchet(pos, yaw, stepping ? walked * 5.5f : std::round(walked * 5.5f / kPi) * kPi, true);
+    else sc.view_gun();
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
     art_chip(p, false, x + 10 * p.ax, y + 16, aim_button(), "Aim", aiming);
-    stick_inset(p, x + w - 30 * p.ax, y + h - 30, sx, -sy);
+    // Both sticks: the left (walking) at the left, the right (looking) at the right.
+    const float rx = at > look_from && at < look_from + look_for ? 0.7f * std::cos(2 * kPi * (at - look_from) / look_for) : 0.0f;
+    stick_inset(p, x + 30 * p.ax, y + h - 30, 0, at < stop ? -0.9f : 0.0f);
+    stick_inset(p, x + w - 30 * p.ax, y + h - 30, rx, 0);
     return -1;
 }
 
@@ -817,7 +872,9 @@ void visual_camera(const Pen& p, float x, float y, float w, float h, int cursor)
     static float started = 0;
     const std::string now_playing = row.key + "=" + std::to_string(set);
     if (now_playing != playing) playing = now_playing, started = art_clock();
-    const float t = art_clock() - started;
+    // A moment still before it plays (a value changed quickly, again and again, is not a jolt each time).
+    constexpr float kPreviewHold = 0.25f;
+    const float t = std::fmax(0.0f, art_clock() - started - kPreviewHold);
     static std::string lit_for;
     static float lit_at = 0, opened = -1;
     if (row.key != lit_for || opened != g_page_opened) lit_for = row.key, lit_at = art_clock(), opened = g_page_opened;

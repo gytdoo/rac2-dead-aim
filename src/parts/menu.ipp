@@ -223,7 +223,6 @@ std::vector<Row> buttons_rows() {
     // L3, the left stick pressed in: free in the game, so Nothing is one of its choices.
     std::string l3_help = s.config.l3 == strafe::Action::None ? "Pressing the left stick in does nothing, as the game shipped."
                                                                : does(s.config.l3);
-    if (on_keys()) l3_help += " (A controller's: OpenRAC's keyboard has no key for L3.)";
     rows.push_back(action_row("L3", l3_help, &s.config.l3, "l3", true));
     Row gadgets;
     gadgets.label = "Auto Gadgets";
@@ -343,7 +342,8 @@ std::vector<Row> camera_rows() {
     speed.choices = [] {
         if (!s.modern) return std::vector<std::string>(std::begin(kGameSpeedNames), std::end(kGameSpeedNames));
         std::vector<std::string> v;
-        for (const TurnStep& t : kTurnSteps) v.push_back(std::to_string(std::lround(t.scale * 100.0f)) + " Percent");
+        for (const TurnStep& t : kTurnSteps)  // Deadlocked's own speeds by their names
+            v.push_back(t.preset != nullptr ? std::string(t.preset) : std::to_string(std::lround(t.scale * 100.0f)) + " Percent");
         return v;
     };
     speed.current = [] {
@@ -365,7 +365,7 @@ std::vector<Row> camera_rows() {
     vertical.label = "Vertical Sensitivity";
     vertical.key = "vertical_sensitivity";
     vertical.slider = true;
-    // Its value the percent always; Deadlocked's and Up Your Arsenal's shares marked under it.
+    // Deadlocked's and Up Your Arsenal's shares marked under it.
     {
         const std::vector<float> steps = vertical_steps();
         for (int i = 0; i < static_cast<int>(steps.size()); ++i) {
@@ -375,7 +375,10 @@ std::vector<Row> camera_rows() {
     }
     vertical.choices = [] {
         std::vector<std::string> v;
-        for (const float share : vertical_steps()) v.push_back(std::to_string(static_cast<int>(std::lround(share * 100))) + " Percent");
+        for (const float share : vertical_steps()) {  // the two games' own shares by name
+            v.push_back(share == kVerticalShare[0] ? "Deadlocked" : share == kVerticalShare[1] ? "Up Your Arsenal"
+                                                   : std::to_string(static_cast<int>(std::lround(share * 100))) + " Percent");
+        }
         return v;
     };
     vertical.current = [] {
@@ -428,7 +431,10 @@ std::vector<Row> camera_rows() {
     assist.marks = {{0, "Off"}, {kAssistUya, "UYA"}, {kAssistDeadlocked, "Deadlocked"}};
     assist.choices = [] {
         std::vector<std::string> v;
-        for (const AssistStep& a : kAssistSteps) v.push_back(a.strength <= 0.0f ? "Off" : std::to_string(std::lround(a.strength * 100.0f)) + " Percent");
+        for (const AssistStep& a : kAssistSteps) {  // the two games' own by name
+            v.push_back(a.strength <= 0.0f ? "Off" : a.strength == 0.75f ? "Up Your Arsenal" : a.strength == 1.0f ? "Deadlocked"
+                                                    : std::to_string(std::lround(a.strength * 100.0f)) + " Percent");
+        }
         return v;
     };
     assist.current = [] { return std::clamp(s.assist_style, 0, kAssistSteps_count - 1); };
