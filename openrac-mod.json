@@ -862,7 +862,7 @@
       "type": "bool",
       "default": false,
       "section": "Gyro (older OpenRAC)",
-      "description": "Turn the camera by moving the controller, through OpenRAC's own gyro filter: a DualSense, DualShock 4, Switch Pro Controller, Joy-Con or Steam Deck, on Linux (third-party Switch pads send no motion on these builds). Older OpenRAC builds on Linux only; newer ones use OpenRAC's own settings (` or Start + Select)."
+      "description": "Turn the camera by moving the controller, through OpenRAC's own gyro filter, with the controllers OpenRAC supports. Older OpenRAC builds only, not on Android; newer ones use OpenRAC's own settings (` or Start + Select)."
     },
     {
       "key": "gyro_speed",
@@ -873,7 +873,7 @@
       "max": 4.0,
       "step": 0.25,
       "section": "Gyro (older OpenRAC)",
-      "description": "How far the camera turns for the controller's turn (1: as far; 2, OpenRAC's default: twice as far). Older OpenRAC builds on Linux only; newer ones use OpenRAC's own settings (` or Start + Select)."
+      "description": "How far the camera turns for the controller's turn (1: as far; 2, OpenRAC's default: twice as far). Older OpenRAC builds only, not on Android; newer ones use OpenRAC's own settings (` or Start + Select)."
     },
     {
       "key": "gyro_turn",
@@ -899,7 +899,7 @@
           "name": "Local"
         }
       ],
-      "description": "Which of the controller's turns turn the camera, as OpenRAC's own gyro has it: Player, its turn about the way up however it is held; Yaw, its twist held flat; Roll, leaning it like a wheel; Local, both twist and lean. Older OpenRAC builds on Linux only; newer ones use OpenRAC's own settings (` or Start + Select)."
+      "description": "Which of the controller's turns turn the camera, as OpenRAC's own gyro has it: Player, its turn about the way up however it is held; Yaw, its twist held flat; Roll, leaning it like a wheel; Local, both twist and lean. Older OpenRAC builds only, not on Android; newer ones use OpenRAC's own settings (` or Start + Select)."
     },
     {
       "key": "gyro_invert_x",
@@ -907,7 +907,7 @@
       "type": "bool",
       "default": false,
       "section": "Gyro (older OpenRAC)",
-      "description": "Reverse the horizontal axis. Older OpenRAC builds on Linux only; newer ones use OpenRAC's own settings (` or Start + Select)."
+      "description": "Reverse the horizontal axis. Older OpenRAC builds only, not on Android; newer ones use OpenRAC's own settings (` or Start + Select)."
     },
     {
       "key": "gyro_invert_y",
@@ -915,7 +915,7 @@
       "type": "bool",
       "default": false,
       "section": "Gyro (older OpenRAC)",
-      "description": "Reverse the vertical axis. Older OpenRAC builds on Linux only; newer ones use OpenRAC's own settings (` or Start + Select)."
+      "description": "Reverse the vertical axis. Older OpenRAC builds only, not on Android; newer ones use OpenRAC's own settings (` or Start + Select)."
     }
   ]
 }

@@ -12,6 +12,13 @@ Speed and Aim Assist, and a Quick Select button.
 - **PAL runs the game 50 times a second**, the USA discs 60. Dead Aim's camera, stick turning,
   eases and timings are scaled to match, so they feel the same in real time on every disc.
 
+### The gyro
+
+- **The gyro on Windows and macOS** turns the Modern camera, together with the right stick, as on
+  Linux (not yet tested on either).
+- **More controllers**: the mod reads them with the same SDL as OpenRAC now, instead of its own
+  reading of a few. Third-party PlayStation, Switch and 8BitDo pads with a gyro are new.
+
 ### The Spiderbot, the Tankbot and the robot
 
 - **The Modern camera follows a thrown bot**: the right stick, mouse and gyro turn it, Aim zooms in,

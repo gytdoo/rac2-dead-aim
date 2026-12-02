@@ -64,15 +64,13 @@ ran on v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00 a
 |---|:---:|:---:|:---:|
 | Linux x86_64, Steam Deck | Yes | Yes | Yes |
 | Linux arm64 | Yes | Yes | Not yet |
-| Windows x86_64 | Yes | No | Not yet |
-| macOS (Apple silicon and Intel) | Yes | No | Not yet |
+| Windows x86_64 | Yes | Yes | Not yet |
+| macOS (Apple silicon and Intel) | Yes | Yes | Not yet |
 | Android arm64 (OpenRAC's app) | Yes | No | Yes |
 
-- **Dead Aim's gyro** reads controllers through Linux's raw HID devices, so it is only in the
-  desktop Linux builds; the others have no Gyro tab. On Windows and macOS development builds,
-  OpenRAC's own gyro still turns the game's cameras (Standard, the Glider, vehicles), and Steam
-  Input's "gyro as mouse" turns the Modern camera. OpenRAC's Android app has no gyro yet, on any
-  build.
+- **Dead Aim's gyro** is in every desktop build. The Windows build's controller code has been tried
+  under Wine with a DualSense, the macOS build's not at all. Android's has none, and no Gyro tab:
+  OpenRAC's Android app has no gyro yet, on any build.
 - **On Android** OpenRAC gives screen touches as the mouse, so Dead Aim leaves the mouse to
   OpenRAC's touch buttons and camera: no Mouse tab, and a touch is never a click.
 - **OpenRAC's settings** changed mid-game reach Dead Aim at once on Linux. Elsewhere it uses them
@@ -80,37 +78,33 @@ ran on v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00 a
 
 ## Controllers and gyro
 
-OpenRAC does not pass the gyro to mods, so Dead Aim reads the controller itself, with the report
-layouts of the SDL that OpenRAC is built with and a port of OpenRAC's own gyro filter. It sends the
-controller no commands; the one thing it asks for is a PlayStation pad's calibration, which Linux's
-own driver reads too. Read access to the controller's device is needed; Steam's controller rules
-(`steam-devices`) give it.
+OpenRAC does not pass the gyro to mods, and rests its own while the right stick is pushed. So Dead
+Aim reads the controller itself, stick and gyro together, with the same
+[SDL](https://github.com/libsdl-org/SDL) OpenRAC is built with (3.4.18) and a port of OpenRAC's own
+gyro filter. Any controller whose gyro OpenRAC reads on a desktop should work, on Windows, macOS and
+Linux, development builds and the 1.1.0 release alike.
 
-| Controller | Development builds | 1.1.0 release |
-|---|:---:|:---:|
-| DualSense, DualSense Edge | Yes | Yes |
-| DualShock 4 over USB | Yes | Yes |
-| DualShock 4 over Bluetooth | Yes | Yes |
-| Switch Pro Controller | Yes | Yes |
-| Joy-Cons (alone, paired or in the grip) | Yes | Yes |
-| Steam Deck (with Steam closed) | Yes | Yes |
-| Wireless HORIPAD for Steam | Yes | Yes |
-| Third-party Switch pads (PDP Afterglow, HORI Wireless Switch Pad) | Yes | No |
+| Controller | Tested |
+|---|:---:|
+| DualSense | Yes, over USB |
+| DualSense Edge, DualShock 4 | Not yet |
+| Switch Pro Controller, Joy-Cons, third-party Switch pads | Not yet |
+| Steam Deck (with Steam closed), Wireless HORIPAD for Steam | Not yet |
+| Third-party PlayStation pads, 8BitDo pads | Not yet |
 
-- **Motion switched on:** Linux's own drivers turn on the motion of Sony's and Nintendo's
-  controllers when they connect (the DualShock 4's full reports, the Switch pads' motion sensor), so
-  those work on every build. Third-party Switch pads get theirs only from OpenRAC's own gyro, which
-  1.1.0 doesn't have.
+- **Beside OpenRAC:** the game and Dead Aim have the controller open at once. Dead Aim sends
+  PlayStation pads nothing, so their lights and rumble stay OpenRAC's. Other controllers get the
+  commands SDL opens them with, a second time; that is untested on Switch pads.
+- **DualSense and DualShock 4 over Bluetooth** send motion once something has turned their full
+  reports on: OpenRAC's own gyro setting does on development builds, Linux's drivers do on every one.
+- **On Linux**, read access to the controller's device is needed; Steam's controller rules
+  (`steam-devices`) give it.
 - **Steam Deck:** its gyro (and its rumble) reach the game directly only with Steam fully closed.
   Started through Steam (Game Mode), or with Steam running in the background, Steam Input holds the
   controller and passes on a desktop mapping instead: there the gyro works through Steam Input's
   "gyro as mouse", which Dead Aim turns the camera with too.
-- **On development builds**, OpenRAC's own gyro also turns the game's own cameras (Standard, the
-  Glider, vehicles) for any controller it supports. Dead Aim's reading covers the Modern camera.
-  OpenRAC's Android app has no gyro yet.
-- **Not read:** third-party PlayStation pads, 8BitDo pads in their own modes and the Steam
-  Controller, as SDL has to configure them first. Steam Input's "gyro as mouse" works with any of
-  them, through the mouse.
+- **On development builds**, OpenRAC's own gyro turns the game's own cameras (Standard, the Glider,
+  vehicles). Dead Aim's reading covers the Modern camera.
 
 ## Other mods
 

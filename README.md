@@ -52,7 +52,7 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 | Hypnomatic robot | The robot uses the same button layout and the Modern camera: Fire shoots, Wrench and Crouch fire the beam, the strafe buttons strafe, and Triangle blows it up, as the game shipped. Its shots fly at the crosshair, it shows the same crosshair, and Aim zooms in over its shoulder while it keeps walking. |
 | Arenas | The Modern camera stays on in Maktar's and Joba's arenas, up the walls of Joba's drum too. |
 | Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair round the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), and the camera turns with the gravity. First person stays level with the ground all the way round, where the game's own tips over. |
-| Mouse and gyro | Uses OpenRAC's mouse and gyro settings where the build has them. On Linux, the gyro works with the DualSense, DualShock 4, Switch Pro Controller, Joy-Cons and Steam Deck. On the Steam Deck, the gyro reaches the game directly only with Steam closed; started through Steam (or with Steam running), Steam Input holds the controller, so the gyro has to be mapped to the mouse there. |
+| Mouse and gyro | Uses OpenRAC's mouse and gyro settings where the build has them. The gyro works together with the right stick, on Windows, macOS and Linux, with the controllers OpenRAC supports (tested with a DualSense on Linux). On the Steam Deck, the gyro reaches the game directly only with Steam closed; started through Steam (or with Steam running), Steam Input holds the controller, so the gyro has to be mapped to the mouse there. |
 | The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game) under an animated logo, with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9, the left stick moves through it and changes values as in the game's own menus, its button icons follow the controller in use (PlayStation, or a letter pad's: Xbox, Switch, Steam Deck), and it speaks the game's language (English, French, German, Spanish or Italian on the PAL disc). Older builds, the 1.1.0 release included, show the same settings as text pages. |
 
 <p align="center">
@@ -118,15 +118,13 @@ the gadget already in hand, Fire does what the game's Circle does.
 - **OpenRAC builds with their own keyboard, mouse and gyro**: the mod uses OpenRAC's bindings and
   settings (change them with **`** or **Start + Select**), and applies them where the Modern camera
   turns itself.
-- **The gyro**: OpenRAC doesn't share its gyro with mods, so the mod reads the controller the way
-  OpenRAC does, with SDL's report layouts and a port of OpenRAC's own gyro filter. It sends the
-  controller no commands, follows the controller in use, and needs read access to it (Steam's
-  `steam-devices` rules give it).
+- **The gyro**: OpenRAC doesn't share its gyro with mods, so the mod reads the controller itself,
+  with the same SDL as OpenRAC and a port of OpenRAC's own gyro filter. It follows the controller in
+  use. On Linux it needs read access to it (Steam's `steam-devices` rules give it).
 - **Older builds** (the 1.1.0 release): the mod's own mouse buttons, mouse camera and gyro, in the
-  Mouse and Gyro tabs. There, third-party Switch pads send no motion.
-- **Outside Linux** the mod can't read the controller's gyro, so there is no Gyro tab. On Windows
-  and macOS development builds OpenRAC's own gyro still turns the game's cameras; OpenRAC's Android
-  app has no gyro yet.
+  Mouse and Gyro tabs.
+- **Which controllers** have been tested is in [docs/versions.md](docs/versions.md#controllers-and-gyro).
+  OpenRAC's Android app has no gyro yet.
 - **On Android** the mod leaves the mouse alone, as OpenRAC's touch controls use it: no Mouse tab.
 
 </details>
@@ -184,11 +182,13 @@ DualSense, the mod's own mouse, multiplayer parties, and Windows and macOS.
 <details>
 <summary><b>Building from source</b></summary>
 
-Needs Python 3, CMake 3.20+, Ninja and a C++17 compiler. `tools/fetch_sdk.py` downloads and
-verifies the OpenRAC mod SDK pinned in [sdk.lock](sdk.lock).
+Needs Python 3, CMake 3.20+, Ninja and a C++17 compiler, and on Linux libudev's header
+(`libudev-dev`). `tools/fetch_sdk.py` and `tools/fetch_sdl.py` download and verify the OpenRAC mod
+SDK pinned in [sdk.lock](sdk.lock) and the SDL source pinned in [sdl.lock](sdl.lock).
 
 ```sh
 python3 tools/fetch_sdk.py
+python3 tools/fetch_sdl.py
 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 ctest --test-dir build --output-on-failure
@@ -215,8 +215,7 @@ mod.
   [Going Commando](https://github.com/OpenRAC/rac2-decomp),
   [Up Your Arsenal](https://github.com/OpenRAC/rac3-decomp) and
   [Deadlocked](https://github.com/OpenRAC/rac4-decomp) decompilations the research relies on. The
-  gyro filter is a port of OpenRAC's own (GPL-3.0-or-later), and controller reports follow
-  [SDL](https://github.com/libsdl-org/SDL)'s layouts.
+  gyro filter is a port of OpenRAC's own (GPL-3.0-or-later).
 - **Joebannerlord**: Auto Gadgets is adapted from his
   [Auto Gadgets](https://github.com/Joebannerlord/openRAC-RC2-AutoGadget), and the wrench toss, the
   on-foot check and the weapon list come from his
@@ -228,9 +227,11 @@ mod.
   [wrench throw](https://github.com/chistianh/wrench-throw) for Ratchet & Clank.
 - **Insomniac Games**: Up Your Arsenal and Deadlocked inspired the controls, the camera and the menu,
   and Deadlocked's DreadZone emblem the logo (drawn for this mod).
+- **Sam Lantinga** and the SDL contributors: [SDL](https://github.com/libsdl-org/SDL) reads the
+  controllers' gyro (zlib, [notice](LICENSE-SDL)).
 - **Sean Barrett**: [stb_image](https://github.com/nothings/stb) decodes the menu's pictures (MIT,
   [notice](LICENSE-STB-IMAGE)).
 
 Licensed under [GPL-3.0-or-later](LICENSE). The SDK's build files and workflow carry the
-[OpenRAC Mod SDK MIT notice](LICENSE-OPENRAC-SDK), and stb_image its
-[MIT notice](LICENSE-STB-IMAGE).
+[OpenRAC Mod SDK MIT notice](LICENSE-OPENRAC-SDK), stb_image its
+[MIT notice](LICENSE-STB-IMAGE), and SDL its [zlib notice](LICENSE-SDL).
