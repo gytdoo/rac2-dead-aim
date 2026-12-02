@@ -314,13 +314,12 @@ void frame() {
     {   // PROTOTYPE: the port's own turn, beside the reader's
         static const bool use_new = [] { const char* e = std::getenv("DEAD_AIM_LOOK"); return e == nullptr || std::string(e) != "old"; }();
         static float n[2], o[2], most = 0, drift = 0; static int at = 0, ticks = 0, turns = 0;
-        const Look port{g_port_look.yaw, g_port_look.pitch};
-        const bool fresh = s.frame_no - g_port_look.seen <= 1;
-        g_port_look.yaw = g_port_look.pitch = 0;
+        Look port;
+        const bool fresh = port_look_take(memory, port.yaw, port.pitch);
         if (fresh) ++ticks;
         n[0] += port.yaw, n[1] += port.pitch, o[0] += look.yaw, o[1] += look.pitch;
         most = std::fmax(most, std::fabs(port.yaw - look.yaw)), drift = std::fmax(drift, std::fabs(port.pitch - look.pitch));
-        if (look.yaw != 0 || look.pitch != 0 || port.yaw != 0) ++turns;
+        if (look.yaw != 0 || look.pitch != 0 || port.yaw != 0 || port.pitch != 0) ++turns;
         if (++at >= 60) {
             if (turns > 0) {
                 char line[240];

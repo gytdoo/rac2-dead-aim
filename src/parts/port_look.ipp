@@ -2,61 +2,90 @@
 // Dead Aim, a part of mod.cpp (included there in order, inside its namespace): the turn OpenRAC's
 // mouse and gyro make, measured off the game's follow camera as OpenRAC turns it.
 
-// OpenRAC's built-in keyboard, mouse and gyro turns the follow camera inside its stick read
-// (rac2.camera.follow.read_stick, which the mod wraps): the eye's two offsets (its data +0x160 and
-// +0x170) turned about up and tilted alike, by the player's own OpenRAC settings (sensitivity,
-// inversion, the gyro's filter, button and when it aims). Modern's boom owns the camera's direction
-// and would throw that turn away; here it is read off the offsets instead and the boom turned by it.
-// So the mod needs no controller, mouse or setting of its own, on any system OpenRAC runs on.
+// OpenRAC's built-in keyboard, mouse and gyro turns the follow camera right after its stick read
+// (rac2.camera.follow.read_stick, which the mod wraps) and before the game moves the eye: the eye's
+// two offsets (its data: the one wanted +0x160, the eye's own +0x170) turned about up and tilted
+// alike, by the player's own OpenRAC settings (sensitivity, inversion, the gyro's filter, button and
+// when it aims). Modern's boom owns the camera's direction and would throw that turn away. Its eye
+// springs are stilled while it does (hold_springs), so from the stick read to the mod's next frame
+// only OpenRAC turns the eye's offset: what it turned by is read there, and the boom turned by it.
 //
-// OpenRAC keeps a tilt of its own and stops it at the game's limit (57 degrees), which the boom goes
-// past: each tick it is given level offsets and no locks, and made to let its tilt go after (the
-// stick read run again with the camera's tilt lock on, all it wrote put back), so that each tick's
-// tilt is measured from level.
+// OpenRAC keeps a tilt of its own, from the wanted offset's when it takes hold, and stops it at the
+// game's limit (57 degrees), which the boom goes past. So the wanted offset (nothing follows it while
+// the springs are still) is given to it level, and well before the limit the camera's tilt lock is on
+// for one tick: it lets its tilt go, and takes hold from level again.
+//
+// The game still moves the eye up or down by a hair a tick (a quarter of a degree a second, all told).
+// OpenRAC writes the tilt it holds as the camera's target (+0x1C8) each tick, its speed (+0x1CC) 0;
+// the game's own easing, from the 0 and 0 the mod leaves there, ends with the two alike. Only a tick
+// with OpenRAC's tilt there, changed, was tilted by the mouse or gyro.
 struct PortLook {
-    float yaw = 0, pitch = 0;  // this tick's turn (> 0 left) and tilt (> 0 up), radians, until taken
-    int seen = -10;            // the frame it was last measured
+    gaddr state = 0;       // the camera's data the reference is of, 0 none
+    V3 eye{0, 0, 0};       // the eye's offset as the stick read ended
+    V3 up{0, 0, 1};
+    int frame = -10;
+    std::int32_t locks = 0;
+    bool released = false;  // the tilt lock on this tick
+    float kept = 0;         // OpenRAC's own tilt, from level (radians)
+    float last_pitch = 0;
+    float target = 0;       // the tilt target OpenRAC last wrote
 };
 PortLook g_port_look;
 
-constexpr gaddr kFollowOffsets = 0x160, kFollowLocks = 0x1D0;
-constexpr gaddr kFollowSaved = 0x160, kFollowSavedEnd = 0x1E0;  // the camera's data the stick read writes
+constexpr gaddr kFollowWanted = 0x160, kFollowEye = 0x170, kFollowLocks = 0x1D0;
+constexpr float kPortTiltMost = 40.0f * kDeg, kPortTiltIdle = 10.0f * kDeg;
 
-template <typename Original>
-void port_look_read(Original original, std::uint32_t camera, std::uint32_t turn, std::uint32_t tilt) {
+void port_look_after(std::uint32_t camera) {
     const auto memory = s.mod->memory();
+    PortLook& l = g_port_look;
+    l.state = 0;
     const gaddr state = in_ram(camera) ? memory.read<gaddr>(camera + kCamState) : 0;
-    if (!openrac_input() || !s.modern || !s.boom_owned || !in_ram(state)) {  // (turn and tilt: the port's own stack, not the game's RAM)
-        original(camera, turn, tilt);
-        return;
+    if (!openrac_input() || !s.modern || !s.boom_owned || !in_ram(state)) return;
+    l.up = camera_up(*s.mod, memory);
+    l.eye = read_v3(memory, state + kFollowEye);
+    const V3 flat = vec::sub(l.eye, vec::mul(l.up, vec::dot(l.eye, l.up)));
+    if (length(flat) < 1e-3f) return;
+    write_v3(memory, state + kFollowWanted, vec::mul(unit(flat, {1, 0, 0}), length(l.eye)));
+    l.locks = memory.read<std::int32_t>(state + kFollowLocks);
+    l.released = std::fabs(l.kept) > kPortTiltMost || (std::fabs(l.kept) > kPortTiltIdle && l.last_pitch == 0.0f);
+    memory.write<std::int32_t>(state + kFollowLocks, l.released ? (l.locks & ~3) | 2 : l.locks & ~3);
+    memory.write<float>(state + kStateTilt, 0.0f);
+    memory.write<float>(state + kStateTiltSpeed, 0.0f);
+    l.state = state;
+    l.frame = s.frame_no;
+}
+
+// What OpenRAC turned the eye by since (> 0 left, > 0 up); false when there is no reading.
+bool port_look_take(const openrac::Memory& memory, float& yaw, float& pitch) {
+    PortLook& l = g_port_look;
+    yaw = pitch = 0.0f;
+    if (l.state == 0 || s.frame_no - l.frame > 1) return false;
+    const V3 now = read_v3(memory, l.state + kFollowEye);
+    memory.write<std::int32_t>(l.state + kFollowLocks, l.locks);
+    const gaddr state = l.state;
+    l.state = 0;
+    const auto rise = [&](V3 v) {
+        const float u = vec::dot(v, l.up);
+        return std::atan2(u, length(vec::sub(v, vec::mul(l.up, u))));
+    };
+    const V3 a = vec::sub(l.eye, vec::mul(l.up, vec::dot(l.eye, l.up))), b = vec::sub(now, vec::mul(l.up, vec::dot(now, l.up)));
+    const V3 side = {l.up.y * a.z - l.up.z * a.y, l.up.z * a.x - l.up.x * a.z, l.up.x * a.y - l.up.y * a.x};
+    if (length(b) < 1e-3f) return false;
+    yaw = std::atan2(vec::dot(b, side), vec::dot(b, a));
+    pitch = rise(l.eye) - rise(now);  // (the eye higher looks down)
+    if (std::fabs(yaw) < 1e-5f) yaw = 0.0f;
+    const float w = memory.read<float>(state + kStateTilt), speed = memory.read<float>(state + kStateTiltSpeed);
+    const bool held = !l.released && std::fabs(w) > 1e-7f && std::fabs(speed) < 0.5f * std::fabs(w);
+    const float target = held ? w : 0.0f;
+    if (!l.released && std::fabs(target - l.target) < 1e-6f) pitch = 0.0f;
+    if (!l.released && !held && l.target == 0.0f) pitch = 0.0f, l.kept = 0.0f;
+    l.target = target;
+    if (l.released) {
+        l.kept = 0.0f;
+        pitch = l.last_pitch;  // (the tick it let go read none: the one before's)
+    } else {
+        l.kept += pitch;
     }
-    const V3 up = camera_up(*s.mod, memory);
-    const V3 was[2] = {read_v3(memory, state + kFollowOffsets), read_v3(memory, state + kFollowOffsets + 0x10)};
-    const V3 across = vec::sub(was[0], vec::mul(up, vec::dot(was[0], up)));
-    if (length(across) < 1e-3f) {
-        original(camera, turn, tilt);
-        return;
-    }
-    const V3 level = unit(across, {1, 0, 0});
-    const std::int32_t locks = memory.read<std::int32_t>(state + kFollowLocks);
-    for (gaddr k = 0; k < 2; ++k) write_v3(memory, state + kFollowOffsets + 0x10 * k, vec::mul(level, 4.0f));
-    memory.write<std::int32_t>(state + kFollowLocks, locks & ~3);
-    original(camera, turn, tilt);
-    const V3 now = vec::mul(read_v3(memory, state + kFollowOffsets), 0.25f);
-    const V3 flat = vec::sub(now, vec::mul(up, vec::dot(now, up)));
-    const V3 side = {up.y * level.z - up.z * level.y, up.z * level.x - up.x * level.z, up.x * level.y - up.y * level.x};
-    g_port_look.yaw += std::atan2(vec::dot(flat, side), vec::dot(flat, level));
-    g_port_look.pitch -= std::atan2(vec::dot(now, up), length(flat));  // (the eye higher looks down)
-    g_port_look.seen = s.frame_no;
-    // The offsets as they were (the boom places the eye), and OpenRAC's own tilt let go.
-    for (gaddr k = 0; k < 2; ++k) write_v3(memory, state + kFollowOffsets + 0x10 * k, was[k]);
-    std::uint32_t saved[(kFollowSavedEnd - kFollowSaved) / 4];
-    for (gaddr o = kFollowSaved; o < kFollowSavedEnd; o += 4) saved[(o - kFollowSaved) / 4] = memory.read<std::uint32_t>(state + o);
-    const std::uint32_t turn_was = memory.read<std::uint32_t>(turn), tilt_was = memory.read<std::uint32_t>(tilt);
-    memory.write<std::int32_t>(state + kFollowLocks, locks | 2);
-    original(camera, turn, tilt);
-    for (gaddr o = kFollowSaved; o < kFollowSavedEnd; o += 4) memory.write<std::uint32_t>(state + o, saved[(o - kFollowSaved) / 4]);
-    memory.write<std::uint32_t>(turn, turn_was);
-    memory.write<std::uint32_t>(tilt, tilt_was);
-    memory.write<std::int32_t>(state + kFollowLocks, locks);
+    l.last_pitch = l.released ? 0.0f : pitch;
+    return true;
 }
