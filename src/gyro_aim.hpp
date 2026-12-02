@@ -42,7 +42,7 @@ enum class GyroButtonAction {
 
 // The buttons OpenRAC offers as the gyro button, by SDL's names for them (SDL_gamepad.h): what the
 // "gyro_button" setting may hold. Which of a controller's buttons each is follows SDL's mapping
-// for it (SDL_gamepad.c, SDL_CreateMappingForHIDAPIGamepad); gyro_hid.hpp reads them.
+// for it; gyro_sdl.cpp asks SDL for them.
 enum class Button : std::uint8_t {
     None = 0,
     LeftStick,      // "leftstick"

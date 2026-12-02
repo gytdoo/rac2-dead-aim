@@ -1,0 +1,243 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// The gyro reader: an SDL of the mod's own (sdl.lock: the version OpenRAC is built with, so what
+// OpenRAC knows this knows), on a thread of its own, its controllers' motion through OpenRAC's filter.
+//
+// OpenRAC gives mods no gyro, and drops its own while the right stick is pushed. Two SDLs can have
+// one controller open: every reader gets every report. src/sdl/beside.h keeps the two apart.
+#include "gyro_sdl.hpp"
+
+#include <SDL3/SDL.h>
+
+#include <atomic>
+#include <mutex>
+#include <thread>
+#include <utility>
+
+#define DEAD_AIM_TEXT_(x) #x
+#define DEAD_AIM_TEXT(x) DEAD_AIM_TEXT_(x)
+
+namespace gyro {
+
+namespace {
+
+SDL_GamepadButton sdl_button(Button b) {
+    switch (b) {
+        case Button::LeftStick: return SDL_GAMEPAD_BUTTON_LEFT_STICK;
+        case Button::RightStick: return SDL_GAMEPAD_BUTTON_RIGHT_STICK;
+        case Button::LeftShoulder: return SDL_GAMEPAD_BUTTON_LEFT_SHOULDER;
+        case Button::RightShoulder: return SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER;
+        case Button::Misc1: return SDL_GAMEPAD_BUTTON_MISC1;
+        case Button::Paddle1: return SDL_GAMEPAD_BUTTON_RIGHT_PADDLE1;
+        case Button::Paddle2: return SDL_GAMEPAD_BUTTON_LEFT_PADDLE1;
+        case Button::Paddle3: return SDL_GAMEPAD_BUTTON_RIGHT_PADDLE2;
+        case Button::Paddle4: return SDL_GAMEPAD_BUTTON_LEFT_PADDLE2;
+        case Button::Touchpad: return SDL_GAMEPAD_BUTTON_TOUCHPAD;
+        case Button::None: break;
+    }
+    return SDL_GAMEPAD_BUTTON_INVALID;
+}
+
+struct Pad {
+    SDL_Gamepad* pad = nullptr;
+    SDL_JoystickID id = 0;
+    SDL_SensorType gyro = SDL_SENSOR_INVALID, accel = SDL_SENSOR_INVALID;
+};
+
+}  // namespace
+
+struct SdlReader::Inside {
+    std::thread thread;
+    std::atomic<bool> quit{false};
+
+    mutable std::mutex lock;  // all below
+    GyroAim aim;
+    bool wanted = false, motion = false;
+    std::string name;
+    std::vector<std::string> news;
+
+    // The thread's own.
+    std::vector<Pad> pads;
+    SDL_JoystickID active = 0;
+    bool told_motion = false, told_settled = false;
+
+    void tell(std::string text) {
+        const std::lock_guard<std::mutex> hold(lock);
+        news.push_back(std::move(text));
+    }
+
+    Pad* find(SDL_JoystickID id) {
+        for (Pad& p : pads) {
+            if (p.id == id) return &p;
+        }
+        return nullptr;
+    }
+
+    // OpenRAC's choice (gamepad_sensors): the gyro in the controller's middle, else the right half's
+    // (a pair of Joy-Cons), else the left's. Only a controller with one is kept open.
+    void open(SDL_JoystickID id) {
+        if (find(id) != nullptr) return;
+        SDL_Gamepad* g = SDL_OpenGamepad(id);
+        if (g == nullptr) {
+            tell(std::string("gyro: a controller could not be opened (") + SDL_GetError() + ")");
+            return;
+        }
+        Pad p;
+        p.pad = g;
+        p.id = id;
+        constexpr SDL_SensorType kSensors[][2] = {{SDL_SENSOR_GYRO, SDL_SENSOR_ACCEL},
+                                                  {SDL_SENSOR_GYRO_R, SDL_SENSOR_ACCEL_R},
+                                                  {SDL_SENSOR_GYRO_L, SDL_SENSOR_ACCEL_L}};
+        for (const auto& s : kSensors) {
+            if (!SDL_GamepadHasSensor(g, s[0])) continue;
+            p.gyro = s[0];
+            SDL_SetGamepadSensorEnabled(g, s[0], true);
+            if (SDL_GamepadHasSensor(g, s[1])) {
+                p.accel = s[1];
+                SDL_SetGamepadSensorEnabled(g, s[1], true);
+            }
+            break;
+        }
+        const char* n = SDL_GetGamepadName(g);
+        if (p.gyro == SDL_SENSOR_INVALID) {
+            SDL_CloseGamepad(g);
+            return;
+        }
+        tell(std::string("gyro: ") + (n != nullptr ? n : "a controller") + " (SDL " DEAD_AIM_TEXT(SDL_MAJOR_VERSION) "."
+             DEAD_AIM_TEXT(SDL_MINOR_VERSION) "." DEAD_AIM_TEXT(SDL_MICRO_VERSION) ")");
+        pads.push_back(p);
+    }
+
+    // Another controller in use: the filter starts over, as OpenRAC's does for a new one.
+    void use(SDL_JoystickID id) {
+        if (id == active) return;
+        active = id;
+        told_motion = told_settled = false;
+        const Pad* p = id != 0 ? find(id) : nullptr;
+        const char* n = p != nullptr ? SDL_GetGamepadName(p->pad) : nullptr;
+        const std::lock_guard<std::mutex> hold(lock);
+        aim.reset();
+        name = p == nullptr ? "" : n != nullptr ? n : "a controller";
+    }
+
+    void drop(SDL_JoystickID id) {
+        for (std::size_t i = 0; i < pads.size(); ++i) {
+            if (pads[i].id != id) continue;
+            const char* n = SDL_GetGamepadName(pads[i].pad);
+            tell(std::string("gyro: the ") + (n != nullptr ? n : "controller") + " went");
+            SDL_CloseGamepad(pads[i].pad);
+            pads.erase(pads.begin() + static_cast<std::ptrdiff_t>(i));
+            break;
+        }
+        if (id == active) use(0);
+    }
+
+    void sensor(const SDL_GamepadSensorEvent& e) {
+        const Pad* p = find(e.which);
+        if (p == nullptr) return;
+        if (active == 0) use(p->id);
+        if (p->id != active) return;
+        const Vec3f v{e.data[0], e.data[1], e.data[2]};
+        bool first = false, settled = false;
+        {
+            const std::lock_guard<std::mutex> hold(lock);
+            if (!wanted) return;
+            if (e.sensor == p->gyro) {
+                const SDL_GamepadButton b = sdl_button(aim.options().button);
+                aim.button(b != SDL_GAMEPAD_BUTTON_INVALID && SDL_GetGamepadButton(p->pad, b));
+                aim.gyro(v, e.sensor_timestamp);
+                motion = true;
+                first = !told_motion;
+                settled = !told_settled && aim.calibrated();
+            } else if (e.sensor == p->accel) {
+                aim.accel(v);
+            }
+        }
+        if (first) {
+            told_motion = true;
+            tell("gyro: motion from the " + name);
+        }
+        if (settled) {
+            told_settled = true;
+            tell("gyro: calibrated (it keeps learning its rest whenever the controller is held steady)");
+        }
+    }
+
+    void run() {
+        SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
+        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");  // (it has no window)
+        SDL_SetHint(SDL_HINT_AUTO_UPDATE_SENSORS, "0");
+        // The ways to a controller that give no gyro, and the controllers with none, left to OpenRAC.
+        for (const char* off : {SDL_HINT_JOYSTICK_RAWINPUT, SDL_HINT_JOYSTICK_WGI, SDL_HINT_JOYSTICK_GAMEINPUT,
+                                SDL_HINT_JOYSTICK_DIRECTINPUT, SDL_HINT_XINPUT_ENABLED, SDL_HINT_JOYSTICK_MFI,
+                                SDL_HINT_JOYSTICK_IOKIT, SDL_HINT_JOYSTICK_HIDAPI_XBOX, SDL_HINT_JOYSTICK_HIDAPI_GIP,
+                                SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE, SDL_HINT_JOYSTICK_HIDAPI_LG4FF}) {
+            SDL_SetHint(off, "0");
+        }
+        if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
+            tell(std::string("gyro: SDL did not start (") + SDL_GetError() + ")");
+            return;
+        }
+        while (!quit) {
+            SDL_Event e;
+            while (SDL_PollEvent(&e)) {
+                switch (e.type) {
+                    case SDL_EVENT_GAMEPAD_ADDED: open(e.gdevice.which); break;
+                    case SDL_EVENT_GAMEPAD_REMOVED: drop(e.gdevice.which); break;
+                    // The controller in use: the one last pressed (OpenRAC aims with player 1's).
+                    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                        if (find(e.gbutton.which) != nullptr) use(e.gbutton.which);
+                        break;
+                    case SDL_EVENT_GAMEPAD_SENSOR_UPDATE: sensor(e.gsensor); break;
+                    default: break;
+                }
+            }
+            SDL_Delay(pads.empty() ? 50 : 2);
+        }
+        for (const Pad& p : pads) SDL_CloseGamepad(p.pad);
+        pads.clear();
+        use(0);
+        SDL_Quit();
+    }
+};
+
+SdlReader::SdlReader() : in_(new Inside) {}
+
+SdlReader::~SdlReader() {
+    // Not stopped by the mod's unload: at the process's end, the thread is left with it.
+    if (in_->thread.joinable()) {
+        in_->thread.detach();
+        in_.release();
+    }
+}
+
+bool SdlReader::poll(const GyroOptions& options, float& yaw, float& pitch) {
+    if (!in_->thread.joinable()) in_->thread = std::thread([in = in_.get()] { in->run(); });
+    const std::lock_guard<std::mutex> hold(in_->lock);
+    in_->wanted = true;
+    in_->aim.set_options(options);
+    in_->aim.take(yaw, pitch);
+    const bool motion = in_->motion;
+    in_->motion = false;
+    return motion;
+}
+
+void SdlReader::rest() {
+    const std::lock_guard<std::mutex> hold(in_->lock);
+    if (!in_->wanted) return;
+    in_->wanted = in_->motion = false;
+    float yaw, pitch;
+    in_->aim.take(yaw, pitch);
+}
+
+void SdlReader::stop() {
+    in_->quit = true;
+    if (in_->thread.joinable()) in_->thread.join();
+    in_->quit = false;  // (the library may be loaded again)
+}
+
+std::vector<std::string> SdlReader::news() {
+    const std::lock_guard<std::mutex> hold(in_->lock);
+    return std::exchange(in_->news, {});
+}
+
+}  // namespace gyro

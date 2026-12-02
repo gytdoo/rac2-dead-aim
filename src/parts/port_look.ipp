@@ -20,12 +20,14 @@
 // OpenRAC writes the tilt it holds as the camera's target (+0x1C8) each tick, its speed (+0x1CC) 0;
 // the game's own easing, from the 0 and 0 the mod leaves there, ends with the two alike. Only a tick
 // with OpenRAC's tilt there, changed, was tilted by the mouse or gyro.
-// The fallback for a controller the mod's own reader (gyro_reader.ipp) does not have, so for all of
-// them on Windows and macOS: OpenRAC drops the mouse and gyro while the right stick is past 30
+//
+// The fallback where the mod's own reader (gyro_reader.ipp) gives no motion, as on Android: OpenRAC drops the mouse and gyro while the right stick is past 30
 // percent (it reads the pad before any mod), where the reader has the gyro and the stick at once.
 // The mouse is always the mod's own reading; a tick it moved in has both in one turn, so the gyro
 // rests while the mouse moves.
 struct PortLook {
+    bool wanted = false;   // the reader has given no motion for a while
+    int unread = 0;        // ticks since it last did
     gaddr state = 0;       // the camera's data the reference is of, 0 none
     V3 eye{0, 0, 0};       // the eye's offset as the stick read ended
     V3 up{0, 0, 1};
@@ -51,7 +53,7 @@ void port_look_after(std::uint32_t camera) {
     PortLook& l = g_port_look;
     l.state = 0;
     const gaddr state = in_ram(camera) ? memory.read<gaddr>(camera + kCamState) : 0;
-    if (!openrac_input() || !s.modern || !s.boom_owned || !in_ram(state)) return;
+    if (!l.wanted || !openrac_input() || !s.modern || !s.boom_owned || !in_ram(state)) return;
     l.up = camera_up(*s.mod, memory);
     l.eye = read_v3(memory, state + kFollowEye);
     const V3 flat = vec::sub(l.eye, vec::mul(l.up, vec::dot(l.eye, l.up)));

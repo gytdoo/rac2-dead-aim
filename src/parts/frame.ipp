@@ -233,19 +233,19 @@ void frame() {
     kbm_refresh(mod);
     own_capture(mod, playing);  // (older OpenRAC)
     // The controller's gyro, by OpenRAC's gyro settings or the mod's own (older OpenRAC): read every
-    // tick while a gyro is wanted, so its reports do not pile up while it is not used, and let go
-    // while none is.
+    // tick while a gyro is wanted, used or not.
     const gyro::GyroOptions gyro_options = openrac_input() ? kbm_gyro_options() : own_gyro_options();  // (older OpenRAC)
-    if (!gyro_options.enabled) g_gyro.close();
     Look gyro_turn;
-    bool gyro_read = gyro_options.enabled && g_gyro.poll(mod, gyro_options, gyro_turn.yaw, gyro_turn.pitch);
-    // No controller of the reader's (Windows, macOS; one it does not know): the gyro's turn as OpenRAC
+    bool gyro_read = gyro_poll(mod, gyro_options, gyro_turn.yaw, gyro_turn.pitch);
+    // No motion from the reader for a while, not a tick's gap (Android): the gyro's turn as OpenRAC
     // turned the camera by it, read off the camera each tick there is one.
     Look port_turn;
     const bool port_read = port_look_take(memory, port_turn.yaw, port_turn.pitch);
     const bool mouse_moved = input.mouse_dx() != 0.0f || input.mouse_dy() != 0.0f;
     g_port_look.mouse_still = mouse_moved ? 0 : g_port_look.mouse_still + 1;
-    if (!gyro_read && gyro_options.enabled && port_read && g_port_look.mouse_still > 2) gyro_turn = port_turn, gyro_read = true;
+    g_port_look.unread = gyro_read ? 0 : g_port_look.unread + 1;
+    g_port_look.wanted = gyro_options.enabled && g_port_look.unread > 60;
+    if (g_port_look.wanted && port_read && g_port_look.mouse_still > 2) gyro_turn = port_turn, gyro_read = true;
     // Out of play, or with no follow camera to be seen, the mod's hold on the pad's right stick and
     // the turret's Fire let go.
     const auto let_go = [] {

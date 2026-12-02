@@ -9,7 +9,7 @@
 // For OpenRAC builds without the built-in keyboard-mouse mod (openrac_input() false): the mod's own
 // mouse buttons, mouse camera and gyro, with their settings (the manifest's sections
 // marked "(older OpenRAC)") and the Mouse and Gyro tabs. Deleting this section, those settings and
-// the touch points marked "(older OpenRAC)" elsewhere drops them. The controller reader (GyroDevice)
+// the touch points marked "(older OpenRAC)" elsewhere drops them. The controller reader (gyro_reader.ipp)
 // stays: OpenRAC's own gyro settings turn the boom through it.
 
 struct OwnInput {

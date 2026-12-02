@@ -27,7 +27,7 @@
 #define DEAD_AIM_VERSION "0.3.0-dev.2"
 
 #include "art_dualsense.hpp"
-#include "gyro.hpp"
+#include "gyro_aim.hpp"
 #include "wrench_toss.hpp"
 #include "header_art.hpp"
 #include "third_party/stb_image.h"
@@ -53,13 +53,12 @@
 #include <sstream>
 #include <vector>
 
-// The controller gyro reader (GyroDevice) works through Linux's raw HID devices: desktop Linux only
-// (Android keeps apps from them). Elsewhere a build has no gyro of its own: OpenRAC's turns the
-// game's cameras, and the Modern camera takes the stick and the mouse.
-#if defined(__linux__) && !defined(__ANDROID__)
-#define DEAD_AIM_GYRO_READER 1
-#else
+// The controller gyro reader (gyro_sdl.cpp) is on every desktop. Android's SDL needs the app's own Java
+// side, which a mod has not: there the gyro is OpenRAC's, read off its camera (parts/port_look.ipp).
+#if defined(__ANDROID__)
 #define DEAD_AIM_GYRO_READER 0
+#else
+#define DEAD_AIM_GYRO_READER 1
 #endif
 
 // The mod's own mouse (older OpenRAC builds) is for a desktop's mouse. On Android, OpenRAC gives
@@ -72,13 +71,7 @@
 #endif
 
 #if DEAD_AIM_GYRO_READER
-#include <cerrno>
-#include <cstring>
-#include <dirent.h>
-#include <fcntl.h>
-#include <linux/hidraw.h>
-#include <sys/ioctl.h>
-#include <unistd.h>
+#include "gyro_sdl.hpp"
 #endif
 
 namespace {
@@ -161,3 +154,10 @@ void load(openrac::Mod& mod) {
 }  // namespace
 
 OPENRAC_MOD_CPP("rac2-dead-aim", DEAD_AIM_VERSION, load)
+
+// The game ends: the gyro reader's thread with it, before the library goes.
+extern "C" OPENRAC_MOD_EXPORT void openrac_mod_unload(void) {
+#if DEAD_AIM_GYRO_READER
+    g_gyro.stop();
+#endif
+}
