@@ -533,9 +533,24 @@ void art_leader(const Pen& p, float x0, float y0, float px, float py) {
 // screen shows it smaller). Measured against the game's own in play (the Lancer's ring at 30 percent,
 // a 16:9 window): its ring 1.078 times the 40 units a scale, its side ticks reaching 34.8 where the
 // top and bottom ones reach 32.
+// One of the game's reticles (its effect texture `type`, 31 to 39) at the size the game draws it
+// (`scale`: its scale of 40 units, as the marker list has it), in the game's colour; false when the
+// game's picture of it was not read.
+constexpr std::uint32_t kPreviewGreen = 0x20FF20C0u, kPreviewRed = 0xFF2418C0u;
+bool reticle_picture(const Pen& p, float ccx, float ccy, int type, float scale, std::uint32_t colour) {
+    if (type < 31 || type > 39 || g_art.reticle[type - 31] == 0) return false;
+    const float size = 40.0f * 1.078f * scale;
+    // Added to the picture, as a glow: it reads over anything (a red one over a red enemy too).
+    const bool add = openrac::overlay_has_set_blend(p.o) && !p.dry;
+    if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ADD);
+    p.sprite(g_art.reticle[type - 31], ccx, ccy, size, size, 0, colour);
+    if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ALPHA);
+    return true;
+}
 void reticle_preview(const Pen& p, float ccx, float ccy, float scale = 1.0f) {
     const float k = 40.0f / 64.0f * 1.078f * reticle_base(38, 1.0f) * s.crosshair_size * scale, kx = k * p.ax;
     if (!crosshair_shown()) return;
+    if (reticle_picture(p, ccx, ccy, 38, reticle_base(38, 1.0f) * s.crosshair_size * scale, kPreviewGreen)) return;
     const struct { float r0, r1; std::uint32_t c; } bands[] = {{18.5f, 21.5f, 0x0FFF0FC0u}, {24.75f, 26.25f, 0x0FFF0F70u}};
     for (const auto& band : bands) {
         for (float yy = -band.r1; yy < band.r1; yy += 0.5f) {

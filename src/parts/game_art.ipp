@@ -76,6 +76,9 @@ struct GameArt {
     int sky = 0, sky_level = -2;          // the level's own sky (its 360-degree picture in the player's data), and which
     std::uint32_t horizon = 0x2A3E58FFu;  // its colour along the horizon (the floor fades into it)
     std::vector<GameShape> shapes;  // by the model's id
+    // The HUD markers' reticles: effect textures 31 to 39 (docs/notes/rac2-weapon-reticles.md), for
+    // the Crosshair preview; 0 where not read.
+    int reticle[9] = {};
 };
 GameArt g_art;
 
@@ -370,6 +373,14 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
     });
     const int shapes = read_shapes(mod, memory, art.shapes);
     art.grid = hud_picture(mod, memory, 0xEAA8, 0);
+    for (int type = 31; type <= 39; ++type) {  // the reticles, from the same bank as the fonts
+        const gaddr e = table + static_cast<gaddr>(16 * type);
+        const int wl = g_v200 ? memory.read<std::uint8_t>(e + 0xC) : memory.read<std::uint16_t>(e + 0xC);
+        const int hl = g_v200 ? memory.read<std::uint8_t>(e + 0xD) : memory.read<std::uint16_t>(e + 0xE);
+        if (wl != 6 || hl != 6) continue;  // each 64 x 64
+        art.reticle[type - 31] = picture_8bit(mod, memory, bank + memory.read<std::uint16_t>(e + 8) * 16u,
+                                              bank + memory.read<std::uint16_t>(e + 0xA) * 16u, 64, 64);
+    }
     // The models the page draws with, present and as expected.
     bool shapes_ok = art.white != 0 && shapes >= 100;
     for (int id : {74, 75, 156, 157, 189, 190, 228, 229})
