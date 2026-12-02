@@ -173,17 +173,6 @@ struct Scene {
                  vec::add(c, vec::add(vec::mul(right, std::cos(a1) * r), vec::mul(up, std::sin(a1) * r))), thick, col);
         }
     }
-    // The held weapon in first person (the game's view model, as a hologram): a barrel low on the
-    // right; `kick` back from a shot.
-    void view_gun(float kick = 0, std::uint32_t c = 0x5CF0FFB0u) const {
-        const auto at = [&](float f_, float r_, float u_) { return vec::add(eye, vec::add(vec::mul(fwd, f_ - kick), vec::add(vec::mul(right, r_), vec::mul(up, u_)))); };
-        // Solid, as the figures' bodies are: its body, a sight along its top, its muzzle.
-        const std::uint32_t body = 0x3AA8C4E8u, light = 0x9EF4FFE8u;
-        limb(at(0.78f, 0.16f, -0.19f), at(1.18f, 0.11f, -0.135f), 0.1f, (c & 0xFFFFFF00u) | 0x26u);  // its glow
-        limb(at(0.78f, 0.16f, -0.19f), at(1.18f, 0.11f, -0.135f), 0.055f, body);
-        limb(at(0.82f, 0.155f, -0.158f), at(1.1f, 0.12f, -0.12f), 0.012f, light);
-        limb(at(1.15f, 0.113f, -0.14f), at(1.19f, 0.109f, -0.134f), 0.065f, light);
-    }
     // A level ring, `width` world units wide, round in perspective: on the floor, or `z` up.
     void ring3d(float cx, float cy, float r, float width, std::uint32_t c, int seg = 40, float z = 0.01f) const {
         for (int i = 0; i < seg; ++i) {
@@ -451,6 +440,15 @@ void stick_inset(const Pen& p, float x, float y, float sx, float sy) {
     p.sprite(g_art.disc, cx - 3 * p.ax, cy - 3.5f, 10, 10, 0, 0xFFFFFF18u);  // a soft light on its dish
 }
 
+// The right stick as the player pushes it to turn the view (> 0 right) and tilt it (> 0 up), by
+// their Invert Settings (the game's own camera rows; as the game shipped, up on the stick looks down
+// and left looks right): for the stick insets, as screen offsets (y down).
+void stick_for_view(float turn, float tilt, float& sx, float& sy) {
+    const int invert = camera_invert_now();
+    sx = (invert & 2) ? turn : -turn;
+    sy = -((invert & 1) ? tilt : -tilt);
+}
+
 // The camera on its boom: `boom` back from `head` along the view, pulled in so it keeps above the
 // floor (as the Modern camera's sweep does); `shoulder` to the right of the head (aiming).
 V3 boom_eye(V3 head, float yaw, float pitch, float boom, float shoulder = 0) {
@@ -487,7 +485,9 @@ float scene_camera_speed(const Pen& p, float x, float y, float w, float h, float
     }
     sc.ratchet({0, 0, 0}, yaw, 0, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
-    stick_inset(p, x + w - 30 * p.ax, y + h - 30, sx, 0);
+    float px, py;
+    stick_for_view(sx, 0, px, py);
+    stick_inset(p, x + w - 30 * p.ax, y + h - 30, px, py);
     return -1;
 }
 
@@ -512,7 +512,9 @@ float scene_vertical(const Pen& p, float x, float y, float w, float h, float t, 
     sc.ratchet({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
     sc.ratchet({0, 0, 0}, view_yaw, 0, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
-    stick_inset(p, x + w - 30 * p.ax, y + h - 30, sx, -sy);
+    float px, py;
+    stick_for_view(sx, sy, px, py);
+    stick_inset(p, x + w - 30 * p.ax, y + h - 30, px, py);
     return -1;
 }
 
@@ -558,7 +560,9 @@ float scene_aim_assist(const Pen& p, float x, float y, float w, float h, float t
     sc.mannequin(dummy, kPi, 0, false, w_now > 0 ? 0xFF5040F0u : 0xE04030D0u);
     sc.ratchet({0, 0, 0}, yaw, 0, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
-    stick_inset(p, x + w - 30 * p.ax, y + h - 30, sx, 0);
+    float px, py;
+    stick_for_view(sx, 0, px, py);
+    stick_inset(p, x + w - 30 * p.ax, y + h - 30, px, py);
     return 1 - kAssistYaw * w_now;
 }
 
@@ -623,7 +627,9 @@ float scene_camera_style(const Pen& p, float x, float y, float w, float h, float
     const bool moving = std::fabs(now.step_dir) > 0 || now.stick == 0;
     sc.ratchet(now.at, now.yaw, now.travelled * 5.5f, true, 0x5CF0FFE8u, moving ? now.step_dir : 0);
     if (modern) reticle_preview(p, x + w / 2, y + h / 2, 1.0f);  // Standard's are the game's own
-    stick_inset(p, x + w - 30 * p.ax, y + h - 30, now.stick, 0);
+    float px, py;
+    stick_for_view(now.stick, 0, px, py);
+    stick_inset(p, x + w - 30 * p.ax, y + h - 30, px, py);
     return -1;
 }
 
@@ -700,21 +706,18 @@ float scene_crosshair(const Pen& p, float x, float y, float w, float h, float t)
     const bool fp = aiming && !him;
     // The view's tilt onto the trooper, eased with the glide in and back with the boom going out.
     const float in_k = aiming ? std::clamp((u - aim_on) * 60.0f / kAimEaseTicks, 0.0f, 1.0f)
-                              : u >= aim_off ? 1.0f - std::clamp((u - aim_off) / 1.0f, 0.0f, 1.0f) : 0.0f;
+                              : u >= aim_off ? 1.0f - std::clamp((u - aim_off) / 0.9f, 0.0f, 1.0f) : 0.0f;
     const Scene sc(p, x, y, w, h, eye, yaw, tp_pitch + (fp_pitch - tp_pitch) * in_k * in_k * (3 - 2 * in_k));
     sc.sky_and_floor();
     sc.ratchet({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
     sc.ratchet({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
     sc.mannequin(target, yaw + kPi, 0, false, 0xE04030D0u);
-    const float kick = since < 0.08f ? 0.05f * (1 - since / 0.08f) : 0.0f;
     if (him) {
         if (since < 0.05f) {  // a shot's flash at the muzzle, past his shoulder
             const V3 muzzle = {std::cos(yaw) * 0.52f + std::sin(yaw) * 0.11f, std::sin(yaw) * 0.52f - std::cos(yaw) * 0.11f, 0.81f};
             sc.ball(muzzle, 0.14f, 0xFFD070D0u);
         }
         sc.ratchet({0, 0, 0}, yaw, 0, true);
-    } else {
-        sc.view_gun(kick);
     }
     const float cx = x + w / 2, cy = y + h / 2, size = s.crosshair_size;
     // A lock: the game's marker on the trooper, at its own size (by the camera's distance to it).
@@ -768,9 +771,9 @@ float scene_invert(const Pen& p, float x, float y, float w, float h, float t, in
 
 // Dead Aim's own ways into and out of first person (frame.ipp, camera.ipp), for the previews: in,
 // the boom along the view into his eyes over kAimEaseTicks (its hang point down to kAimEaseEye),
-// then first person; out, the boom from 1.3 behind him, held kBoomClearTicks, then eased out
-// (kEaseAccel a tick, slowing by as much: about a second to Deadlocked's 6). `boom` from `head`
-// (2 over his feet); `in` the seconds since Aim was pressed, `out` since it was let go (or < 0).
+// then first person; out, the same way back, eased out to Deadlocked's 6 over about the second the
+// boom's own ease takes. From `head` (2 over his feet); `in` the seconds since Aim was pressed, `out`
+// since it was let go (or < 0).
 V3 aim_glide(V3 feet, float yaw, float pitch, float in, float out, bool& him) {
     const V3 head = vec::add(feet, {0, 0, 2.0f});
     him = true;
@@ -782,8 +785,10 @@ V3 aim_glide(V3 feet, float yaw, float pitch, float in, float out, bool& him) {
         return boom_eye(vec::add(head, {0, 0, (kAimEaseEye - 2.0f) * k}), yaw, pitch, length);
     }
     if (out >= 0) {
-        const float u = std::clamp((out - kBoomClearTicks / 60.0f) / 0.97f, 0.0f, 1.0f);
-        return boom_eye(head, yaw, pitch, 1.3f + 4.7f * (u < 0.5f ? 2 * u * u : 1 - 2 * (1 - u) * (1 - u)));
+        const float u = std::clamp(out / 0.9f, 0.0f, 1.0f), k = u * u * (3 - 2 * u);
+        const float length = kBoomMin + (6.0f - kBoomMin) * k;
+        him = length > 1.0f;
+        return boom_eye(vec::add(head, {0, 0, (kAimEaseEye - 2.0f) * (1 - std::fmin(1.0f, 2 * k))}), yaw, pitch, length);
     }
     return boom_eye(head, yaw, pitch, 6.0f);
 }
@@ -844,19 +849,24 @@ float scene_aim_control(const Pen& p, float x, float y, float w, float h, float 
     }
     const Scene sc(p, x, y, w, h, eye, yaw, pitch);
     sc.sky_and_floor();
-    for (int i = 1; i <= 14; ++i) {
-        for (int lane = -1; lane <= 1; lane += 2) sc.mannequin({8.0f * i, lane * 4.5f, 0}, kPi, 0, false, 0xE04030C0u);
+    for (int i = 1; i <= 9; ++i) {  // rows 8 apart as far as the floor's grid reaches, fading with it
+        for (int lane = -1; lane <= 1; lane += 2) {
+            const V3 at_ = {8.0f * i, lane * 4.5f, 0};
+            const float fade = std::clamp((34.0f - std::hypot(at_.x - eye.x, at_.y - eye.y)) / 14.0f, 0.0f, 1.0f);
+            if (fade > 0.02f) sc.mannequin(at_, kPi, 0, false, 0xE0403000u | static_cast<std::uint32_t>(0xC0 * fade));
+        }
     }
     // His stride by the way he has walked; standing, his feet together.
     const bool stepping = walks(at);
     if (him) sc.ratchet(pos, yaw, stepping ? walked * 5.5f : std::round(walked * 5.5f / kPi) * kPi, true);
-    else sc.view_gun();
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
     art_chip(p, false, x + 10 * p.ax, y + 16, aim_button(), "Aim", aiming);
     // Both sticks: the left (walking) at the left, the right (looking) at the right.
     const float rx = at > look_from && at < look_from + look_for ? 0.7f * std::cos(2 * kPi * (at - look_from) / look_for) : 0.0f;
     stick_inset(p, x + 30 * p.ax, y + h - 30, 0, at < stop ? -0.9f : 0.0f);
-    stick_inset(p, x + w - 30 * p.ax, y + h - 30, rx, 0);
+    float px, py;
+    stick_for_view(rx, 0, px, py);
+    stick_inset(p, x + w - 30 * p.ax, y + h - 30, px, py);
     return -1;
 }
 

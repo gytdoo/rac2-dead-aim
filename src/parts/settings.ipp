@@ -64,21 +64,19 @@ float turn_scale(int step) { return kTurnSteps[std::clamp(step, 0, static_cast<i
 constexpr int kTurnSteps_count = static_cast<int>(sizeof kTurnSteps / sizeof kTurnSteps[0]);
 constexpr int kTurnNormal = 17;
 
-// Aim Assist: its strength, 0 (off) to 150 percent of Deadlocked's, in fives; Up Your Arsenal's
-// (75) and Deadlocked's (100) keep their old saved values, as Off does (older settings stay).
+// Aim Assist: its strength, off, or 30 to 100 percent of Deadlocked's (its own, the most) in fives;
+// Up Your Arsenal's (75) and Deadlocked's keep their old saved values, as Off does (older settings
+// stay).
 struct AssistStep {
     const char* value;  // the manifest's value
     float strength;     // 1 Deadlocked's: its cone and reach (aim.ipp, assist_cone)
 };
 constexpr AssistStep kAssistSteps[] = {
-    {"off", 0.00f}, {"5", 0.05f}, {"10", 0.10f}, {"15", 0.15f}, {"20", 0.20f}, {"25", 0.25f},
-    {"30", 0.30f}, {"35", 0.35f}, {"40", 0.40f}, {"45", 0.45f}, {"50", 0.50f}, {"55", 0.55f},
-    {"60", 0.60f}, {"65", 0.65f}, {"70", 0.70f}, {"uya", 0.75f}, {"80", 0.80f}, {"85", 0.85f},
-    {"90", 0.90f}, {"95", 0.95f}, {"deadlocked", 1.00f}, {"105", 1.05f}, {"110", 1.10f}, {"115", 1.15f},
-    {"120", 1.20f}, {"125", 1.25f}, {"130", 1.30f}, {"135", 1.35f}, {"140", 1.40f}, {"145", 1.45f},
-    {"150", 1.50f}};
+    {"off", 0.00f}, {"30", 0.30f}, {"35", 0.35f}, {"40", 0.40f}, {"45", 0.45f}, {"50", 0.50f},
+    {"55", 0.55f}, {"60", 0.60f}, {"65", 0.65f}, {"70", 0.70f}, {"uya", 0.75f}, {"80", 0.80f},
+    {"85", 0.85f}, {"90", 0.90f}, {"95", 0.95f}, {"deadlocked", 1.00f}};
 constexpr int kAssistSteps_count = static_cast<int>(sizeof kAssistSteps / sizeof kAssistSteps[0]);
-constexpr int kAssistUya = 15, kAssistDeadlocked = 20;
+constexpr int kAssistUya = 10, kAssistDeadlocked = 15;
 
 // Auto Gadgets (see its part, further down).
 enum class AutoTier { Off, Swingshot, All };

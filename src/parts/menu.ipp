@@ -308,7 +308,7 @@ std::vector<Row> camera_rows() {
     crosshair.label = "Crosshair";
     crosshair.key = "crosshair_size";
     crosshair.slider = true;
-    crosshair.help = "Change the size of the crosshair, or turn it off in third person or altogether.";
+    crosshair.help = "Change the size of the crosshair, turn it off in only third person, or off globally.";
     crosshair.marks = {{0, "Off"}, {1, ""}};  // (a tick for Off in Third Person: the value over it names it)
     crosshair.choices = [] {
         std::vector<std::string> v{"Off", "Off in Third Person"};

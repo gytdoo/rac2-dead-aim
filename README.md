@@ -45,7 +45,7 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 | Turn speed | A slider for the stick's turning speed, 20–150%, with Deadlocked's five speeds marked on it. Holding the stick fully sideways turns faster, as in Deadlocked. With the Standard camera style it sets the game's own rotation speed. |
 | Vertical sensitivity | A slider for how fast the camera tilts against how fast it turns, shown in percent, with Deadlocked's and Up Your Arsenal's marked on it. |
 | Invert settings | Up/Down and Left/Right, set together with the game's own camera options. New games start with up looking up and left looking left. |
-| Aim assist | Near an enemy, the stick slows down and the camera follows the target. A slider for its strength, Off to 150% of Deadlocked's, with Up Your Arsenal's (75%) and Deadlocked's marked. The mouse and gyro are not affected. |
+| Aim assist | Near an enemy, the stick slows down and the camera follows the target. A slider for its strength: Off, or 30% up to Deadlocked's own, with Up Your Arsenal's (75%) marked. The mouse and gyro are not affected. |
 | Tight spaces | With little room behind Ratchet, the camera moves in close and Ratchet fades out. |
 | Turrets and remotes | Fire shoots turrets, and the right stick, mouse and gyro aim them. Fire detonates Visibombs. |
 | Spiderbot and Tankbot | A thrown bot gets the Modern camera: the stick turns it, Aim zooms in, and the bot walks where the view points; with Lock Strafe it strafes, facing the view. The Tankbot's Fire shoots (at the crosshair while strafing, straight ahead otherwise) and Crouch charges its shot; Jump, the wrench's buttons and Triangle blow a bot up, and so do the Spiderbot's Fire and Crouch. |
@@ -83,10 +83,10 @@ Set them in **Pause → Options → Dead Aim** (L1 and R1 switch tabs) or in the
 | Position | Deadlocked/UYA · Going Commando | Deadlocked/UYA |
 | Aim Movement | On · Off | On |
 | Crosshair | Off · Off in Third Person · 10–150% | 30% |
-| Turn Speed | 20–150%, Deadlocked's Slowest · Slower · Slow · Normal · Fast marked (Standard style: the game's Slow · Medium · Fast) | Normal, 103% (Standard style: Medium) |
-| Vertical Sensitivity | 30–200%, with Deadlocked's and Up Your Arsenal's marked | Deadlocked's, 67% |
+| Turn Speed | 20–150%, Deadlocked's Slowest · Slower · Slow · Normal · Fast marked (Standard style: the game's Slow · Medium · Fast) | Normal (Standard style: Medium) |
+| Vertical Sensitivity | 30–200%, with Deadlocked's and Up Your Arsenal's marked | Deadlocked |
 | Invert Settings | Off · Vertical · Horizontal · Both | Both (for a new game) |
-| Aim Assist | Off, 5–150% of Deadlocked's, with Up Your Arsenal's (75%) and Deadlocked's marked | Deadlocked's, 100% |
+| Aim Assist | Off, 30–100% of Deadlocked's, with Up Your Arsenal's (75%) and Deadlocked's marked | Deadlocked |
 
 **Invert Settings** is the game's own Options → Camera rows (Up/Down and Left/Right movement), so
 changing either place changes both. Off is the game as it shipped, where pushing the stick down looks

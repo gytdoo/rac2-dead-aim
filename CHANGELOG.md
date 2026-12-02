@@ -21,14 +21,21 @@ Assist, and a Quick Select button.
   Commando), Style, Position (Deadlocked/UYA, Going Commando), Aim Movement (On, Off), Turn Speed and
   Invert Settings. Crouch's description names the player's own buttons for its throws and jumps.
 - **Turn Speed** is a slider, 20 to 150 percent, with Deadlocked's five speeds marked on it.
-- **Aim Assist** is a slider, Off to 150 percent of Deadlocked's, with Up Your Arsenal's (75) and
-  Deadlocked's (100) marked.
+- **Aim Assist** is a slider: Off, or 30 percent up to Deadlocked's own, with Up Your Arsenal's (75)
+  marked.
 - **Crosshair** turns off in two steps: in third person only (first person keeps the game's own, as
   it shipped), or altogether.
-- **Vertical Sensitivity** shows its percent, Deadlocked's and Up Your Arsenal's marked under it.
+- **Vertical Sensitivity**, Turn Speed and Aim Assist name a game's own value (Deadlocked, Up Your
+  Arsenal, Normal) and show the percent between them.
 - **Quick Select** is a new button choice (the game's Triangle).
 - **The left stick** changes a setting with left and right, as the d-pad does.
 - **Restore Defaults** asks in the page's own panel instead of the game's question.
+- **The previews**: Ratchet is a hologram at his size in play, switching on as each preview comes
+  up. Crosshair shows the game's own reticles weapon by weapon, behind him and in first person, so
+  both Offs show what each view keeps. Aim Movement shows both sticks and the camera's glide into
+  first person. Turn Speed swings out and back instead of spinning. The sticks are a DualShock 2's,
+  pushed the way the player's Invert Settings have it, and each preview holds still a moment
+  before it plays.
 - **Button icons on letter pads** (Xbox, Switch, the Steam Deck) are drawn in the game's own icons'
   look, their names fitted inside.
 

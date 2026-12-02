@@ -771,8 +771,8 @@ bool enemy_alive(const openrac::Memory& memory, gaddr m) {
 }
 
 // Aim Assist's strength (1 Deadlocked's) as its cone (degrees) and reach (units): straight lines
-// through Up Your Arsenal's (0.75: 15, 30) and Deadlocked's (1: 20, 45), from nothing at 0, on to 1.5
-// (30, 75); the stick's friction and the view's follow are the same for both, and kept.
+// from nothing at 0 through Up Your Arsenal's (0.75: 15, 30) and on to Deadlocked's (1: 20, 45); the
+// stick's friction and the view's follow are the same for both, and kept.
 void assist_cone(float strength, float& cone_deg, float& reach) {
     if (strength <= 0.75f) {
         cone_deg = 20.0f * strength;
