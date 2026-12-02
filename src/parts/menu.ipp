@@ -52,6 +52,7 @@ std::vector<std::string> menu_actions() {
 // what choosing another does.
 struct Row {
     std::string label;
+    std::string key;  // its setting's manifest key (what picks its preview, whatever its label)
     std::string help;
     std::function<std::vector<std::string>()> choices;
     std::function<int()> current;
@@ -269,6 +270,7 @@ std::vector<Row> camera_rows() {
     std::vector<Row> rows;
     Row style;
     style.label = "Style";
+    style.key = "camera_style";
     style.help = s.modern ? "The Dead Aim camera and aim, based on Deadlocked and Up Your Arsenal."
                           : "The unmodified Going Commando camera and aim. Dimmed settings are Modern's.";
     style.choices = [] { return menu_names(kStyleNames); };
@@ -280,6 +282,7 @@ std::vector<Row> camera_rows() {
     rows.push_back(style);
     Row distance;
     distance.label = "Position";
+    distance.key = "camera_distance";
     distance.help = s.distance_style == 0 ? "Pulled back and level, like Deadlocked and Up Your Arsenal."
                                           : "Closer in and tilted down to see further ahead, like Going Commando.";
     distance.choices = [] { return menu_names(kDistanceNames); };
@@ -291,6 +294,7 @@ std::vector<Row> camera_rows() {
     rows.push_back(distance);
     Row aim;
     aim.label = "Aim Movement";
+    aim.key = "aim_control";
     aim.help = s.aim_move ? "Aim becomes first person mode." : "Going Commando's original behavior. Stand in place while aiming.";
     aim.choices = [] { return menu_names(kAimNames); };
     aim.current = [] { return s.aim_move ? 0 : 1; };
@@ -303,6 +307,7 @@ std::vector<Row> camera_rows() {
     // kept, as it shipped), then its size in tenths, 10 to 150 percent.
     Row crosshair;
     crosshair.label = "Crosshair";
+    crosshair.key = "crosshair_size";
     crosshair.slider = true;
     crosshair.help = "Change the size of the crosshair, or turn it off in third person or altogether.";
     crosshair.marks = {{0, "Off"}, {1, ""}};  // (a tick for Off in Third Person: the value over it names it)
@@ -325,6 +330,7 @@ std::vector<Row> camera_rows() {
     rows.push_back(crosshair);
     Row speed;
     speed.label = "Turn Speed";
+    speed.key = "camera_speed";
     // Standard: the game's own Camera page's rotation speed, read and set as it is there.
     speed.help = s.modern ? "Speed the camera turns at with the analog stick."
                           : "The camera rotation speed from the game's own Camera options.";
@@ -357,6 +363,7 @@ std::vector<Row> camera_rows() {
     // (two-thirds) and Up Your Arsenal's (four-thirds) on it by name; any other is the Custom setting.
     Row vertical;
     vertical.label = "Vertical Sensitivity";
+    vertical.key = "vertical_sensitivity";
     vertical.slider = true;
     // Its value the percent always; Deadlocked's and Up Your Arsenal's shares marked under it.
     {
@@ -397,6 +404,7 @@ std::vector<Row> camera_rows() {
     // Invert Camera: the game's own camera rows, read and set as they are now.
     Row invert;
     invert.label = "Invert Settings";
+    invert.key = "camera_invert";
     invert.choices = [] { return menu_names(kInvertNames); };
     invert.current = [] { return camera_invert_now(); };
     invert.set = [](int i) {
@@ -414,6 +422,7 @@ std::vector<Row> camera_rows() {
     rows.push_back(invert);
     Row assist;
     assist.label = "Aim Assist";
+    assist.key = "aim_assist";
     assist.slider = true;
     assist.help = s.assist_style == 0 ? "The stick is never slowed or pulled." : "When aiming near an enemy, the stick slows and follows.";
     assist.marks = {{0, "Off"}, {kAssistUya, "UYA"}, {kAssistDeadlocked, "Deadlocked"}};

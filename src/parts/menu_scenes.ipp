@@ -362,7 +362,9 @@ float scene_vertical(const Pen& p, float x, float y, float w, float h, float t, 
 float scene_aim_assist(const Pen& p, float x, float y, float w, float h, float t, int set) {
     // Over the shoulder, the stick sweeping the view from one side of a dummy to the other and back:
     // in its cone the assist cuts the stick's top speed (half at its middle); Off leaves it.
-    const float cone = (set == 2 ? 15.0f : 20.0f) * kDeg, range = set == 2 ? 30.0f : 45.0f;
+    float cone_deg = 0, range = 0;  // (the step's strength as the assist itself takes it: assist_cone)
+    assist_cone(kAssistSteps[std::clamp(set, 0, kAssistSteps_count - 1)].strength, cone_deg, range);
+    const float cone = cone_deg * kDeg;
     const V3 dummy = {14, 0, 0}, head = {0, 0, 2.0f};
     const float pitch = -0.08f, rate = kDlYaw * 1.03f * deadlocked_shape(0.6f) * 60;
     const float target_yaw = std::atan2(dummy.y - boom_eye(head, 0, pitch, 6.0f).y, dummy.x - boom_eye(head, 0, pitch, 6.0f).x);
@@ -553,21 +555,22 @@ void visual_camera(const Pen& p, float x, float y, float w, float h, int cursor)
     const int set = row.current ? std::clamp(row.current(), 0, std::max(0, choices - 1)) : 0;
     static std::string playing;
     static float started = 0;
-    const std::string now_playing = row.label + "=" + std::to_string(set);
+    const std::string now_playing = row.key + "=" + std::to_string(set);
     if (now_playing != playing) playing = now_playing, started = art_clock();
     const float t = art_clock() - started;
     // The scene fills the panel, inside its frame, which is drawn again over its edge.
     const float bx = x + 4 * p.ax, by = y + 9, bw = w - 8 * p.ax, bh = h - 18;  // inside the frame's inner lines
-    if (row.label == "Camera Style") scene_camera_style(p, bx, by, bw, bh, t, set == 0);
-    else if (row.label == "Camera Position") scene_camera_distance(p, bx, by, bw, bh, t, set == 0);
-    else if (row.label == "Camera Speed") scene_camera_speed(p, bx, by, bw, bh, t, set);
-    else if (row.label == "Vertical Sensitivity") {
+    // Picked by the row's setting (its key), not its label: a label can be renamed.
+    if (row.key == "camera_style") scene_camera_style(p, bx, by, bw, bh, t, set == 0);
+    else if (row.key == "camera_distance") scene_camera_distance(p, bx, by, bw, bh, t, set == 0);
+    else if (row.key == "camera_speed") scene_camera_speed(p, bx, by, bw, bh, t, set);
+    else if (row.key == "vertical_sensitivity") {
         const std::vector<float> steps = vertical_steps();
         scene_vertical(p, bx, by, bw, bh, t, steps[std::clamp(set, 0, static_cast<int>(steps.size()) - 1)]);
-    } else if (row.label == "Aim Assist") scene_aim_assist(p, bx, by, bw, bh, t, set);
-    else if (row.label == "Aim Control") scene_aim_control(p, bx, by, bw, bh, t, set == 0);
-    else if (row.label == "Invert Camera") scene_invert(p, bx, by, bw, bh, t, set);
-    else if (row.label == "Crosshair") scene_crosshair(p, bx, by, bw, bh);
+    } else if (row.key == "aim_assist") scene_aim_assist(p, bx, by, bw, bh, t, set);
+    else if (row.key == "aim_control") scene_aim_control(p, bx, by, bw, bh, t, set == 0);
+    else if (row.key == "camera_invert") scene_invert(p, bx, by, bw, bh, t, set);
+    else if (row.key == "crosshair_size") scene_crosshair(p, bx, by, bw, bh);
     else scene_camera_speed(p, bx, by, bw, bh, t, s.camera_speed);
     p.shape(228, x, y, w, h, kArtEdge, 0.3f, false, 90);
 }
