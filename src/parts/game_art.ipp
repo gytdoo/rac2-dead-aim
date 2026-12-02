@@ -23,9 +23,10 @@
 // the game's pictures, and draws its menu's text with them; anything unexpected and the port's own
 // font stays.
 // ---------------------------------------------------------------------------------------------
-constexpr ByDisc kFxTable = {0x001B9740, 0x001B96C0};
-constexpr ByDisc kFxBank = {0x001B1604, 0x001B1584};
-constexpr ByDisc kGlyphTables[3] = {{0x00263B50, 0x00263B10}, {0x00263EF0, 0x00263EB0}, {0x00264290, 0x00264250}};
+constexpr ByDisc kFxTable = {0x001B9740, 0x001B96C0, 0x001B9740};
+constexpr ByDisc kFxBank = {0x001B1604, 0x001B1584, 0x001B1604};
+constexpr ByDisc kGlyphTables[3] = {{0x00263B50, 0x00263B10, 0x002638D0}, {0x00263EF0, 0x00263EB0, 0x00263C70},
+                                    {0x00264290, 0x00264250, 0x00264010}};
 constexpr int kGlyphCount = 232;  // each table's characters (0x3A0 bytes)
 // The texels a capital letter covers in its 16-texel cell, top and height: the large font, the
 // small, the bold (A and H, in their tables).
@@ -53,9 +54,9 @@ GameFont g_font;
 //   the log2 of the width and height), 8 bits a texel and 256 colours as the fonts'.
 // Only models with no bones or textures are taken; anything unexpected and the text pages are shown
 // instead.
-constexpr ByDisc kResidentBase = {0x001A8CFC, 0x001A8D04};
+constexpr ByDisc kResidentBase = {0x001A8CFC, 0x001A8D04, 0x001A8DAC};
 constexpr gaddr kModelTable = 0x8710;
-constexpr ByDisc kHudTables = {0x001B188C, 0x001B180C};  // elements, pairs, images, palettes
+constexpr ByDisc kHudTables = {0x001B188C, 0x001B180C, 0x001B188C};  // elements, pairs, images, palettes
 
 struct GameShape {
     std::vector<std::array<float, 8>> quads;  // corners: top left, top right, bottom left, bottom right; 0 to 1, y down
@@ -84,6 +85,13 @@ GameArt g_art;
 
 
 // An 8-bit picture and its palette (the GS's CSM1 order, 0x80 full) as an overlay picture.
+// An effect texture entry's layout (game_font_tick): its log2 sizes as bytes (v2.00's) or s16s.
+bool g_fx_bytes = false;
+int fx_size_log2(const openrac::Memory& memory, gaddr entry, bool height) {
+    if (g_fx_bytes) return memory.read<std::uint8_t>(entry + (height ? 0xD : 0xC));
+    return memory.read<std::uint16_t>(entry + (height ? 0xE : 0xC));
+}
+
 int picture_8bit(const openrac::Mod& mod, const openrac::Memory& memory, gaddr texels, gaddr palette, int w, int h) {
     std::uint8_t colour[256][4];
     for (int i = 0; i < 256; ++i) {
@@ -186,7 +194,7 @@ void load_level_sky(const openrac::Mod& mod, int level) {
     g_art.sky = 0;
     g_art.sky_level = level;
     char tail[64];
-    std::snprintf(tail, sizeof tail, "port/%s/level_%02d/sky.png", g_v200 ? "ntsc2" : "ntsc", level);
+    std::snprintf(tail, sizeof tail, "port/%s/level_%02d/sky.png", std::string(mod.version()).c_str(), level);
     // The data folder: the one the mods' folder is in (<data>/plugins), else the folder the game
     // runs in (the port's own runs start there).
     std::string data = mod.plugins_folder();
@@ -237,11 +245,12 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
     const gaddr bank = memory.read<std::uint32_t>(boot_global(mod, kFxBank));
     if (bank < 0x100000u || bank > 0x1F00000u) return;  // no level's yet
     std::uint16_t palette_at = 0;
+    // An entry's log2 sizes: two s16s on v1.01 (+0xC, +0xE), two bytes on v2.00 (+0xC, +0xD; +0xE its
+    // format): whichever reads the large font's 256 x 128 (8, 7) in entry 1.
+    g_fx_bytes = memory.read<std::uint16_t>(table + 16 + 0xC) != 8 && memory.read<std::uint8_t>(table + 16 + 0xC) == 8;
     for (int f = 0; f < 3; ++f) {
         const gaddr e = table + static_cast<gaddr>(16 * (f + 1));
-        // The log2 sizes: two s16s on v1.01 (+0xC, +0xE), two bytes on v2.00 (+0xC, +0xD; +0xE its format).
-        const int wl = g_v200 ? memory.read<std::uint8_t>(e + 0xC) : memory.read<std::uint16_t>(e + 0xC);
-        const int hl = g_v200 ? memory.read<std::uint8_t>(e + 0xD) : memory.read<std::uint16_t>(e + 0xE);
+        const int wl = fx_size_log2(memory, e, false), hl = fx_size_log2(memory, e, true);
         if (wl != 8 || hl != 7) return;
         const std::uint16_t pal = memory.read<std::uint16_t>(e + 0xA);
         if (f > 0 && pal != palette_at) return;
@@ -375,8 +384,7 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
     art.grid = hud_picture(mod, memory, 0xEAA8, 0);
     for (int type = 31; type <= 39; ++type) {  // the reticles, from the same bank as the fonts
         const gaddr e = table + static_cast<gaddr>(16 * type);
-        const int wl = g_v200 ? memory.read<std::uint8_t>(e + 0xC) : memory.read<std::uint16_t>(e + 0xC);
-        const int hl = g_v200 ? memory.read<std::uint8_t>(e + 0xD) : memory.read<std::uint16_t>(e + 0xE);
+        const int wl = fx_size_log2(memory, e, false), hl = fx_size_log2(memory, e, true);
         if (wl != 6 || hl != 6) continue;  // each 64 x 64
         art.reticle[type - 31] = picture_8bit(mod, memory, bank + memory.read<std::uint16_t>(e + 8) * 16u,
                                               bank + memory.read<std::uint16_t>(e + 0xA) * 16u, 64, 64);

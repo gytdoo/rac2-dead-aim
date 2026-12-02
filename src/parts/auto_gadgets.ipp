@@ -19,31 +19,31 @@
 
 constexpr int kWrenchItem = 10;
 constexpr std::int16_t kWrenchClass = 71;  // the wrench's moby in his hand
-constexpr gaddr kHeroHand = kHero + 0x1220;            // u32: the moby in his hand
-constexpr gaddr kHeroHandButton = kHero + 0x1230;      // u32: the button the item in hand answers (0x20 Circle)
-constexpr gaddr kHeroMelee = kHero + 0x1239;           // u8: a melee swing; +1 the wrench thrown
-constexpr gaddr kHeroHandMode = kHero + 0x1244;        // s32: 2 the item in hand live, 3 being put away
-constexpr gaddr kHeroTractorLatch = kHero + 0x5C0;     // u32: what the Tractor Beam holds
-constexpr gaddr kHeroGravityMode = kHero + 0x22C3;     // u8: his gravity: 0 down, 1 a strip's axis, 2 a centre (a planetoid)
-constexpr gaddr kHeroWrenchForced = kHero + 0x22B7;    // u8: the wrench forced on him (ledges, hurt)
-constexpr gaddr kHeroItemBusy = kHero + 0x22B8;        // u8: the item's animation running
-constexpr gaddr kHeroBlocked = kHero + 0x22BC;         // u8: equip requests ignored (mid-swing)
-constexpr gaddr kHeroTucked = kHero + 0x22BF;          // u8: the item tucked away
-constexpr gaddr kHeroRequest = kHero + 0x22C8;         // s32: the item asked for (ApplyHeroEquipmentRequest)
-constexpr gaddr kHeroChosen = kHero + 0x22E4;          // s32: the item chosen for the hand
+constexpr BootData kHeroHand = kHero + 0x1220;            // u32: the moby in his hand
+constexpr BootData kHeroHandButton = kHero + 0x1230;      // u32: the button the item in hand answers (0x20 Circle)
+constexpr BootData kHeroMelee = kHero + 0x1239;           // u8: a melee swing; +1 the wrench thrown
+constexpr BootData kHeroHandMode = kHero + 0x1244;        // s32: 2 the item in hand live, 3 being put away
+constexpr BootData kHeroTractorLatch = kHero + 0x5C0;     // u32: what the Tractor Beam holds
+constexpr BootData kHeroGravityMode = kHero + 0x22C3;     // u8: his gravity: 0 down, 1 a strip's axis, 2 a centre (a planetoid)
+constexpr BootData kHeroWrenchForced = kHero + 0x22B7;    // u8: the wrench forced on him (ledges, hurt)
+constexpr BootData kHeroItemBusy = kHero + 0x22B8;        // u8: the item's animation running
+constexpr BootData kHeroBlocked = kHero + 0x22BC;         // u8: equip requests ignored (mid-swing)
+constexpr BootData kHeroTucked = kHero + 0x22BF;          // u8: the item tucked away
+constexpr BootData kHeroRequest = kHero + 0x22C8;         // s32: the item asked for (ApplyHeroEquipmentRequest)
+constexpr BootData kHeroChosen = kHero + 0x22E4;          // s32: the item chosen for the hand
 // g_menu_choice_table[0] (s32, the same on both discs): the item Circle draws from the wrench.
-constexpr gaddr kMenuChoice = 0x001A7398;
-constexpr ByDisc kOwned{0x001A7AF8, 0x001A7B00};       // u8 an item: owned
+constexpr BootData kMenuChoice{0x001A7398};
+constexpr ByDisc kOwned{0x001A7AF8, 0x001A7B00, 0x001A7B80};       // u8 an item: owned
 constexpr int kAutoTimeout = 100;  // ticks for the game to answer an equip (Joe's and glawks')
 constexpr int kSwingRest = 15;     // ticks on foot with Fire up before the Swingshot goes away (glawks')
 constexpr int kMeterTicks = 180;   // the Thermanator stays out after a freeze, its meter read (Joe's 3 s)
 constexpr int kCaptureTicks = 300; // the Hypnomatic's capture: the robot's control expected within
-constexpr gaddr kHeroHandAge = kHero + 0x1240;         // s32: ticks the item in hand has been live
-constexpr gaddr kHeroAttachment = kHero + 0xC80;       // f32[4]: his hand's attachment point
-constexpr gaddr kHeroLockTarget = kHero + 0x1450;      // u32: the lock-on target (the Hypnomatic's search returns it first)
-constexpr gaddr kHeroCaptureTimer = kHero + 0x1E0;     // s16: set as the Hypnomatic's beam takes a robot
+constexpr BootData kHeroHandAge = kHero + 0x1240;         // s32: ticks the item in hand has been live
+constexpr BootData kHeroAttachment = kHero + 0xC80;       // f32[4]: his hand's attachment point
+constexpr BootData kHeroLockTarget = kHero + 0x1450;      // u32: the lock-on target (the Hypnomatic's search returns it first)
+constexpr BootData kHeroCaptureTimer = kHero + 0x1E0;     // s16: set as the Hypnomatic's beam takes a robot
 // The camera block's eye (+0x140) and follow matrix (+0x370), level 0's program (the Hypnomatic aims by them).
-constexpr ByDisc kCameraBlock{0x001B8C80, 0x001B8C00};
+constexpr ByDisc kCameraBlock{0x001B8C80, 0x001B8C00, 0x001B8CC0};
 
 // The Swingshot's and the Hypnomatic's mobys, in his hand.
 constexpr std::int16_t kSwingshotClass = 0xD0, kHypnomaticClass = 0x950;
@@ -66,9 +66,9 @@ const GadgetInfo& gadget_info(Gadget g) { return kGadgets[static_cast<int>(g)]; 
 
 // The Swingshot's targets, as the game's three finders leave them (> 0 one in reach): a swing node
 // (class 0x2F6), a node that pulls him to it (0x323), a blue target (0x99D).
-constexpr gaddr kSwingNodeReady = kHero + 0xAA8;   // s32
-constexpr gaddr kPullNodeReady = kHero + 0xADE;    // s16
-constexpr gaddr kBlueTargetReady = kHero + 0xB14;  // s32
+constexpr BootData kSwingNodeReady = kHero + 0xAA8;   // s32
+constexpr BootData kPullNodeReady = kHero + 0xADE;    // s16
+constexpr BootData kBlueTargetReady = kHero + 0xB14;  // s32
 // The game's searches, each level's copy (config/levels/functions.tsv; v2.00's matched by
 // fingerprint): the Swingshot's three finders, the Dynamo's (FindNearestEligibleTarget), the
 // Tractor Beam's (SelectBestEligibleTarget) and their scorer (hero_score_target_by_heading).
@@ -80,7 +80,11 @@ constexpr PerLevel kSwingFinder{
     {0x2C4098, 0, 0x2C7598, 0x2C6DC0, 0x2E7A60, 0x2DC918, 0x303918, 0x2BE4C0,
      0x2D2D30, 0x2C3350, 0x2DEE18, 0x2D8D40, 0x2C8910, 0x2CED30, 0x2CBA18, 0x2DCF18,
      0x2C0988, 0x2C52B0, 0x2E0030, 0x2C4240, 0x2D74E8, 0, 0x2C9658, 0x2CDD38,
-     0x2C3198, 0x2D7298, 0x2C4898, 0, 0, 0, 0x2CAD98}};
+     0x2C3198, 0x2D7298, 0x2C4898, 0, 0, 0, 0x2CAD98},
+    {0x2C3FB8, 0, 0x2C7438, 0x2C6BA0, 0x2E78E0, 0x2DC7B8, 0x3037B8, 0x2BE400, 0x2D2BB0, 0x2C3240,
+     0x2DECB8, 0x2D8B70, 0x2C8790, 0x2CEBD8, 0x2CB8B8, 0x2DCE38, 0x2C07E8, 0x2C5158, 0x2DFF28, 0x2C4108,
+     0x2D7458, 0, 0x2C9500, 0x2CDBE0, 0x2C3038, 0x2D7138, 0x2C47B8, 0, 0, 0,
+     0x2CADB8}};
 constexpr PerLevel kPullFinder{
     {0x2C3BB0, 0, 0x2C7030, 0x2C67D8, 0x2E74D8, 0x2DC430, 0x303330, 0x2BE040,
      0x2D27A8, 0x2C2E50, 0x2DE930, 0x2D87C8, 0x2C84A0, 0x2CE7D0, 0x2CB4B0, 0x2DCA30,
@@ -89,7 +93,11 @@ constexpr PerLevel kPullFinder{
     {0x2C3E30, 0, 0x2C7330, 0x2C6B58, 0x2E77F8, 0x2DC6B0, 0x3036B0, 0x2BE258,
      0x2D2AC8, 0x2C30E8, 0x2DEBB0, 0x2D8AD8, 0x2C86A8, 0x2CEAC8, 0x2CB7B0, 0x2DCCB0,
      0x2C0720, 0x2C5048, 0x2DFDC8, 0x2C3FD8, 0x2D7280, 0, 0x2C93F0, 0x2CDAD0,
-     0x2C2F30, 0x2D7030, 0x2C4630, 0, 0, 0, 0x2CAB30}};
+     0x2C2F30, 0x2D7030, 0x2C4630, 0, 0, 0, 0x2CAB30},
+    {0x2C3D50, 0, 0x2C71D0, 0x2C6938, 0x2E7678, 0x2DC550, 0x303550, 0x2BE198, 0x2D2948, 0x2C2FD8,
+     0x2DEA50, 0x2D8908, 0x2C8528, 0x2CE970, 0x2CB650, 0x2DCBD0, 0x2C0580, 0x2C4EF0, 0x2DFCC0, 0x2C3EA0,
+     0x2D71F0, 0, 0x2C9298, 0x2CD978, 0x2C2DD0, 0x2D6ED0, 0x2C4550, 0, 0, 0,
+     0x2CAB50}};
 constexpr PerLevel kBlueFinder{
     {0x2C40C0, 0, 0x2C7540, 0x2C6CE8, 0x2E79E8, 0x2DC940, 0x303840, 0x2BE550,
      0x2D2CB8, 0x2C3360, 0x2DEE40, 0x2D8CD8, 0x2C89B0, 0x2CECE0, 0x2CB9C0, 0x2DCF40,
@@ -98,7 +106,11 @@ constexpr PerLevel kBlueFinder{
     {0x2C4340, 0, 0x2C7840, 0x2C7068, 0x2E7D08, 0x2DCBC0, 0x303BC0, 0x2BE768,
      0x2D2FD8, 0x2C35F8, 0x2DF0C0, 0x2D8FE8, 0x2C8BB8, 0x2CEFD8, 0x2CBCC0, 0x2DD1C0,
      0x2C0C30, 0x2C5558, 0, 0x2C44E8, 0x2D7790, 0, 0x2C9900, 0x2CDFE0,
-     0x2C3440, 0x2D7540, 0x2C4B40, 0, 0, 0, 0x2CB040}};
+     0x2C3440, 0x2D7540, 0x2C4B40, 0, 0, 0, 0x2CB040},
+    {0x2C4260, 0, 0x2C76E0, 0x2C6E48, 0x2E7B88, 0x2DCA60, 0x303A60, 0x2BE6A8, 0x2D2E58, 0x2C34E8,
+     0x2DEF60, 0x2D8E18, 0x2C8A38, 0x2CEE80, 0x2CBB60, 0x2DD0E0, 0x2C0A90, 0x2C5400, 0, 0x2C43B0,
+     0x2D7700, 0, 0x2C97A8, 0x2CDE88, 0x2C32E0, 0x2D73E0, 0x2C4A60, 0, 0, 0,
+     0x2CB060}};
 constexpr PerLevel kDynamoSearch{
     {0x3B1A38, 0x3ABBF8, 0x3BC6D0, 0x3B88E0, 0x3D9420, 0x3C6DC0, 0x3F9638, 0x3A8F48,
      0x3C3F28, 0x3B4B38, 0x3C94E0, 0x3C92E8, 0x3BA750, 0x3BECE8, 0x3BE5D8, 0x3CD920,
@@ -107,7 +119,11 @@ constexpr PerLevel kDynamoSearch{
     {0x3B2E78, 0x3ACFF8, 0x3BDB60, 0x3B9E20, 0x3DA810, 0x3C82A0, 0x3FAB80, 0x3AA228,
      0x3C5378, 0x3B5EA8, 0x3CA9C0, 0x3CA7E8, 0x3BBA28, 0x3C01A0, 0x3BFAA0, 0x3CEE08,
      0x3B12C8, 0x3B9E10, 0x3D45D0, 0x3B4A88, 0x3D38E0, 0, 0x3C0540, 0x3C8240,
-     0x3A7D30, 0x3C0F40, 0x3B2268, 0, 0, 0, 0x3B3480}};
+     0x3A7D30, 0x3C0F40, 0x3B2268, 0, 0, 0, 0x3B3480},
+    {0x3B5328, 0x3AF3A8, 0x3C00C0, 0x3BC378, 0x3DCDB8, 0x3CA7A8, 0x3FD028, 0x3AC6C8, 0x3C78E0, 0x3B8470,
+     0x3CCEE8, 0x3CCC58, 0x3BDF90, 0x3C2640, 0x3C1F50, 0x3D13C0, 0x3B3768, 0x3BC328, 0x3D6AA0, 0x3B6F60,
+     0x3D5FA8, 0, 0x3C2A68, 0x3CA828, 0x3AA0F0, 0x3C3398, 0x3B4750, 0, 0, 0,
+     0x3B5A60}};
 constexpr PerLevel kTractorSearch{
     {0x2AE888, 0x2AF340, 0x2B1B88, 0x2B4148, 0x2D4D70, 0x2C7108, 0x2EDE88, 0x2AD6A8,
      0x2BFF38, 0x2B12D8, 0x2C9608, 0x2C6C10, 0x2B40C0, 0x2B9690, 0x2B6008, 0x2C7708,
@@ -116,7 +132,11 @@ constexpr PerLevel kTractorSearch{
     {0x2AE900, 0x2AF4B8, 0x2B1C80, 0x2B42C0, 0x2D4EE8, 0x2C7180, 0x2EE000, 0x2AD720,
      0x2C00B0, 0x2B13D0, 0x2C9680, 0x2C6D88, 0x2B4138, 0x2B9788, 0x2B6100, 0x2C7780,
      0x2AEDE0, 0x2AFD08, 0x2CBC28, 0x2B1708, 0x2C1690, 0, 0x2B2FB8, 0x2B76B8,
-     0x2ADA00, 0x2C1B00, 0x2AEF80, 0, 0, 0, 0x2B5600}};
+     0x2ADA00, 0x2C1B00, 0x2AEF80, 0, 0, 0, 0x2B5600},
+    {0x2AE770, 0x2AF228, 0x2B1A70, 0x2B4030, 0x2D4CD8, 0x2C6F70, 0x2EDDF0, 0x2AD610, 0x2BFEA0, 0x2B1240,
+     0x2C9470, 0x2C6B78, 0x2B3F28, 0x2B9578, 0x2B5EF0, 0x2C75F0, 0x2AEBD0, 0x2AFAF8, 0x2CBA68, 0x2B1548,
+     0x2C1550, 0, 0x2B2DA8, 0x2B74A8, 0x2AD7F0, 0x2C18F0, 0x2AEDF0, 0, 0, 0,
+     0x2B5570}};
 constexpr PerLevel kTargetScore{
     {0x2AE388, 0x2AEE40, 0x2B1688, 0x2B3C48, 0x2D4870, 0x2C6C08, 0x2ED988, 0x2AD1A8,
      0x2BFA38, 0x2B0DD8, 0x2C9108, 0x2C6710, 0x2B3BC0, 0x2B9190, 0x2B5B08, 0x2C7208,
@@ -125,7 +145,11 @@ constexpr PerLevel kTargetScore{
     {0x2AE400, 0x2AEFB8, 0x2B1780, 0x2B3DC0, 0x2D49E8, 0x2C6C80, 0x2EDB00, 0x2AD220,
      0x2BFBB0, 0x2B0ED0, 0x2C9180, 0x2C6888, 0x2B3C38, 0x2B9288, 0x2B5C00, 0x2C7280,
      0x2AE8E0, 0x2AF808, 0x2CB728, 0x2B1208, 0x2C1190, 0, 0x2B2AB8, 0x2B71B8,
-     0x2AD500, 0x2C1600, 0x2AEA80, 0, 0, 0, 0x2B5100}};
+     0x2AD500, 0x2C1600, 0x2AEA80, 0, 0, 0, 0x2B5100},
+    {0x2AE270, 0x2AED28, 0x2B1570, 0x2B3B30, 0x2D47D8, 0x2C6A70, 0x2ED8F0, 0x2AD110, 0x2BF9A0, 0x2B0D40,
+     0x2C8F70, 0x2C6678, 0x2B3A28, 0x2B9078, 0x2B59F0, 0x2C70F0, 0x2AE6D0, 0x2AF5F8, 0x2CB568, 0x2B1048,
+     0x2C1050, 0, 0x2B28A8, 0x2B6FA8, 0x2AD2F0, 0x2C13F0, 0x2AE8F0, 0, 0, 0,
+     0x2B5070}};
 // The Thermanator's arc (moby_transform_joint_to_world, game_get_override_value,
 // CalculateAimedLaunchVelocity, coll_trace_projectile_to_impact) and the Hypnomatic's search
 // (its receiver in the aim cone, or the lock-on target).
@@ -137,7 +161,11 @@ constexpr PerLevel kJoint{
     {0x3127C8, 0x308580, 0x3168E0, 0x313BE0, 0x333B18, 0x32ABB8, 0x352810, 0x308A28,
      0x31F7C8, 0x30EA40, 0x32D2C0, 0x324B40, 0x316220, 0x31CB18, 0x31A198, 0x32B3E0,
      0x30BF90, 0x3132C8, 0x32D808, 0x310188, 0x327768, 0, 0x317D78, 0x31C490,
-     0x310AD0, 0x324F10, 0x3129D0, 0, 0, 0, 0x318F80}};
+     0x310AD0, 0x324F10, 0x3129D0, 0, 0, 0, 0x318F80},
+    {0x313480, 0x309088, 0x3175F8, 0x3147F0, 0x334810, 0x32B7E0, 0x353408, 0x309668, 0x320498, 0x30F718,
+     0x32DEE8, 0x3257B8, 0x316EE0, 0x31D728, 0x31ADD0, 0x32C088, 0x30CB30, 0x313F30, 0x32E460, 0x310DB8,
+     0x328538, 0, 0x318968, 0x31D080, 0x3116D8, 0x325B38, 0x3136A8, 0, 0, 0,
+     0x319D60}};
 constexpr PerLevel kOverrideValue{
     {0x37FEB8, 0x376178, 0x387668, 0x381428, 0x3A5BD8, 0x3950A8, 0x3C3598, 0x375F90,
      0x3907F0, 0x37D3E0, 0x396D88, 0x394720, 0x385730, 0x389818, 0x38A668, 0x39BA10,
@@ -146,7 +174,11 @@ constexpr PerLevel kOverrideValue{
     {0x381320, 0x377590, 0x388B50, 0x382990, 0x3A6FF0, 0x396518, 0x3C4B08, 0x377298,
      0x391C68, 0x37E778, 0x3981F8, 0x395B30, 0x386A30, 0x38ACF8, 0x38BB58, 0x39CE88,
      0x378FE8, 0x3849C8, 0x39F730, 0x37F258, 0x399448, 0, 0x384AA0, 0x3891B8,
-     0x3785A0, 0x3903C0, 0x380B48, 0, 0, 0, 0x381890}};
+     0x3785A0, 0x3903C0, 0x380B48, 0, 0, 0, 0x381890},
+    {0x382CF0, 0x378DB0, 0x38A5A0, 0x3842D8, 0x3A8A20, 0x397EA0, 0x3C6458, 0x378BF0, 0x393690, 0x3801A8,
+     0x399B80, 0x397500, 0x388428, 0x38C620, 0x38D4A8, 0x39E8D8, 0x37A8A0, 0x386368, 0x3A10A0, 0x380BA0,
+     0x39AF50, 0, 0x3863E8, 0x38AB00, 0x379E78, 0x391D10, 0x382538, 0, 0, 0,
+     0x383340}};
 constexpr PerLevel kArc{
     {0x37CEE8, 0x3731A8, 0x384698, 0x37E458, 0x3A2C08, 0x3920D8, 0x3C05C8, 0x372FC0,
      0x38D820, 0x37A410, 0x393DB8, 0x391750, 0x382760, 0x386848, 0x387698, 0x398A40,
@@ -155,7 +187,11 @@ constexpr PerLevel kArc{
     {0x37E328, 0x374598, 0x385B58, 0x37F998, 0x3A3FF8, 0x393520, 0x3C1B10, 0x3742A0,
      0x38EC70, 0x37B780, 0x395200, 0x392B38, 0x383A38, 0x387D00, 0x388B60, 0x399E90,
      0x375FF0, 0x3819D0, 0x39C738, 0x37C260, 0x396450, 0, 0x381AA8, 0x3861C0,
-     0x3755A8, 0x38D3C8, 0x37DB50, 0, 0, 0, 0x37E898}};
+     0x3755A8, 0x38D3C8, 0x37DB50, 0, 0, 0, 0x37E898},
+    {0x37FC20, 0x375CE0, 0x3874D0, 0x381208, 0x3A5950, 0x394DD0, 0x3C3388, 0x375B20, 0x3905C0, 0x37D0D8,
+     0x396AB0, 0x394430, 0x385358, 0x389550, 0x38A3D8, 0x39B808, 0x3777D0, 0x383298, 0x39DFD0, 0x37DAD0,
+     0x397E80, 0, 0x383318, 0x387A30, 0x376DA8, 0x38EC40, 0x37F468, 0, 0, 0,
+     0x380270}};
 constexpr PerLevel kArcHit{
     {0x37D548, 0x373808, 0x384CF8, 0x37EAB8, 0x3A3268, 0x392738, 0x3C0C28, 0x373620,
      0x38DE80, 0x37AA70, 0x394418, 0x391DB0, 0x382DC0, 0x386EA8, 0x387CF8, 0x3990A0,
@@ -164,7 +200,11 @@ constexpr PerLevel kArcHit{
     {0x37E988, 0x374BF8, 0x3861B8, 0x37FFF8, 0x3A4658, 0x393B80, 0x3C2170, 0x374900,
      0x38F2D0, 0x37BDE0, 0x395860, 0x393198, 0x384098, 0x388360, 0x3891C0, 0x39A4F0,
      0x376650, 0x382030, 0x39CD98, 0x37C8C0, 0x396AB0, 0, 0x382108, 0x386820,
-     0x375C08, 0x38DA28, 0x37E1B0, 0, 0, 0, 0x37EEF8}};
+     0x375C08, 0x38DA28, 0x37E1B0, 0, 0, 0, 0x37EEF8},
+    {0x380280, 0x376340, 0x387B30, 0x381868, 0x3A5FB0, 0x395430, 0x3C39E8, 0x376180, 0x390C20, 0x37D738,
+     0x397110, 0x394A90, 0x3859B8, 0x389BB0, 0x38AA38, 0x39BE68, 0x377E30, 0x3838F8, 0x39E630, 0x37E130,
+     0x3984E0, 0, 0x383978, 0x388090, 0x377408, 0x38F2A0, 0x37FAC8, 0, 0, 0,
+     0x3808D0}};
 constexpr PerLevel kHypnoSearch{
     {0x3B8E58, 0x3B3380, 0x3C6348, 0x3C9138, 0x3E6FE8, 0x3CE120, 0x404AC8, 0x3AFC98,
      0x3D20D0, 0x3C1B38, 0x3D0840, 0x3D1438, 0x3C5310, 0x3C7A58, 0x3CA160, 0x3D4C80,
@@ -173,7 +213,11 @@ constexpr PerLevel kHypnoSearch{
     {0x3BA2A0, 0x3B4788, 0x3C78A0, 0x3CA740, 0x3E84A0, 0x3CF608, 0x406018, 0x3B0F80,
      0x3D3528, 0x3C2F70, 0x3D1D28, 0x3D2940, 0x3C66B0, 0x3C8F18, 0x3CB630, 0x3D6170,
      0x3B94E0, 0x3CA200, 0x3DC878, 0x3C0718, 0x3DD9D0, 0, 0x3C7298, 0x3CEF98,
-     0x3AEA88, 0x3C82A8, 0x3B8FC0, 0, 0, 0, 0x3BFA88}};
+     0x3AEA88, 0x3C82A8, 0x3B8FC0, 0, 0, 0, 0x3BFA88},
+    {0x3BCA00, 0x3B6E38, 0x3CA138, 0x3CD178, 0x3EAE98, 0x3D1DD0, 0x408890, 0x3B36D0, 0x3D6080, 0x3C5A38,
+     0x3D4510, 0x3D5060, 0x3C8FA0, 0x3CB6A0, 0x3CDF38, 0x3D89E8, 0x3BBC30, 0x3CCEB0, 0x3DEFF8, 0x3C3170,
+     0x3E03D0, 0, 0x3C9A70, 0x3D1830, 0x3B10F8, 0x3CA9C0, 0x3BB758, 0, 0, 0,
+     0x3C32B8}};
 
 bool item_owned(const openrac::Mod& mod, const openrac::Memory& memory, int item) {
     return item == kWrenchItem || (item > 0 && item < 56 && memory.read<std::uint8_t>(boot_global(mod, kOwned) + item) != 0);
@@ -188,9 +232,9 @@ bool item_owned(const openrac::Mod& mod, const openrac::Memory& memory, int item
 // between swing and pull nodes takes, is offered (docs/notes/rac3-camera-review.md, 6).
 // Aiming or looking (states 1, 0x1D) the game measures from the camera itself: left to it.
 constexpr std::int16_t kSwingNode = 0x2F6, kPullNode = 0x323, kBlueTarget = 0x99D;
-constexpr gaddr kSwingNodePick = kHero + 0xAA4, kPullNodePick = kHero + 0xAD0, kBlueTargetPick = kHero + 0xB10;
-constexpr gaddr kSwingNodeScore = kHero + 0xAC4, kPullNodeScore = kHero + 0xAD8;
-constexpr gaddr kHeroTurnGoal = kHero + 0x1A0, kHeroTurnCarry = kHero + 0x1A4;  // f32: his turn's goal; its carried turn
+constexpr BootData kSwingNodePick = kHero + 0xAA4, kPullNodePick = kHero + 0xAD0, kBlueTargetPick = kHero + 0xB10;
+constexpr BootData kSwingNodeScore = kHero + 0xAC4, kPullNodeScore = kHero + 0xAD8;
+constexpr BootData kHeroTurnGoal = kHero + 0x1A0, kHeroTurnCarry = kHero + 0x1A4;  // f32: his turn's goal; its carried turn
 constexpr float kSwingReach = 30.0f, kSwingCone = 35.0f * kDeg;
 
 struct SwingPick {
@@ -881,7 +925,7 @@ void auto_frame() {
             if (g == Gadget::Swingshot) {
                 const std::int32_t group = memory.read<std::int32_t>(kHeroGroup);
                 a.rest = (group == 0 || group == 1) && !a.fire_was && memory.read<std::uint8_t>(kHeroBlocked) == 0 ? a.rest + 1 : 0;
-                if (a.rest >= kSwingRest && can_equip(mod, memory)) {
+                if (a.rest >= ticks_for(kSwingRest) && can_equip(mod, memory)) {
                     if (swing_pick(mod, memory).node == 0) auto_restore(mod, memory, "no target near");
                     else a.rest = 0;
                 }
@@ -911,7 +955,7 @@ void auto_frame() {
             bool at_rest = true;
             if (g == Gadget::Dynamo) at_rest = hand_state(memory) <= 1;
             if (g == Gadget::Tractor) at_rest = (hand_state(memory) <= 1 && memory.read<gaddr>(kHeroTractorLatch) == 0) || a.ticks >= 8;
-            if (g == Gadget::Thermanator) at_rest = hand_state(memory) <= 2 && (!a.used || a.ticks >= kMeterTicks);
+            if (g == Gadget::Thermanator) at_rest = hand_state(memory) <= 2 && (!a.used || a.ticks >= ticks_for(kMeterTicks));
             if (g == Gadget::Hypnomatic) at_rest = memory.read<std::uint8_t>(kHeroItemBusy) == 0 && a.ticks >= 3;
             if (at_rest) auto_restore(mod, memory, "done");
             break;

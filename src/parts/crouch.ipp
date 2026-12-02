@@ -24,9 +24,13 @@ constexpr PerLevel kWrenchLaunch{
     {0x2BA610, 0x2BA0F8, 0x2BDB10, 0x2BF828, 0x2E03E0, 0x2D2E90, 0x2F9E90, 0x2B8450,
      0x2CB620, 0x2BC348, 0x2D5390, 0x2D2200, 0x2BFE40, 0x2C5618, 0x2C1F90, 0x2D3490,
      0x2B9E28, 0x2BBB98, 0x2D7488, 0x2BC888, 0x2CD760, 0, 0x2BEFE8, 0x2C36E8,
-     0x2B9710, 0x2CD810, 0x2BAE10, 0, 0, 0, 0x2C1310}};
-constexpr gaddr kHeroCatch = kHero + 0x1200;      // vec: his hand's catch point (attachment 0's place)
-constexpr gaddr kHeroWallWalk = kHero + 0x348;    // u8: walking a magnetic wall (Gravity Boots)
+     0x2B9710, 0x2CD810, 0x2BAE10, 0, 0, 0, 0x2C1310},
+    {0x2BA480, 0x2B9E60, 0x2BD900, 0x2BF590, 0x2E01D0, 0x2D2C80, 0x2F9C80, 0x2B8338, 0x2CB410, 0x2BC1B0,
+     0x2D5180, 0x2D1FE8, 0x2BFC30, 0x2C5408, 0x2C1D80, 0x2D3300, 0x2B9C10, 0x2BB988, 0x2D72C8, 0x2BC6C0,
+     0x2CD620, 0, 0x2BEDD8, 0x2C34D8, 0x2B9500, 0x2CD600, 0x2BAC80, 0, 0, 0,
+     0x2C1280}};
+constexpr BootData kHeroCatch = kHero + 0x1200;      // vec: his hand's catch point (attachment 0's place)
+constexpr BootData kHeroWallWalk = kHero + 0x348;    // u8: walking a magnetic wall (Gravity Boots)
 constexpr gaddr kMobyPosition = 0x10;             // vec of a moby
 constexpr gaddr kMobyState = 0x20;                // u8 of a moby: the thrown wrench's 0 in hand, 11 coming back
 
@@ -270,6 +274,7 @@ void toss_tick(const openrac::Mod& mod) {
         const V3 off = vec::sub(read_v3(memory, hand + kMobyPosition), read_v3(memory, kHeroCatch));
         reach = toss::catch_reach(std::sqrt(vec::dot(off, off)));
     }
+    g_toss.motion.set_tick(g_tick);
     const toss::Step step = g_toss.motion.step(g_toss.aim, ready, reach, caught);
     if (step.launch) toss_launch(mod, memory);
     toss_pose(mod, step.pose);

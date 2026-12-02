@@ -43,9 +43,16 @@ public:
     static constexpr int kBuffer = kWait + kRelease + 1;
     static constexpr int kFinal = 21;    // the swing's last tick
 
+    // The game's tick in 60ths of a second (PAL's game runs 50 a second: 1.2): the swing and its
+    // waits counted in this many ticks (21 its last, as PAL's game has 18), its arm as quick.
+    void set_tick(float tick) { tick_ = tick; }
+    int release() const { return std::max(1, static_cast<int>(std::lround(kRelease / tick_))); }
+    int final_tick() const { return std::max(1, static_cast<int>(std::lround(kFinal / tick_))); }
+    int buffer() const { return static_cast<int>(std::lround(kWait / tick_)) + release() + 1; }
+
     // A press: a throw is wanted (kept kBuffer ticks while the wrench is out).
     void request() {
-        if (pending_ == 0) pending_ = kBuffer;
+        if (pending_ == 0) pending_ = buffer();
     }
 
     bool pending() const { return pending_ > 0; }
@@ -54,35 +61,41 @@ public:
     // is (0 to 1), `caught` it came back this tick.
     Step step(bool aim, bool ready, float returning, bool caught) {
         if (pending_ > 0) --pending_;
-        if (swing_ >= 0 && ++swing_ == kFinal) swing_ = -1;
-        if (swing_ >= 0 && swing_ <= kRelease && (!ready || pending_ == 0)) swing_ = -1;
+        if (swing_ >= 0 && ++swing_ == final_tick()) swing_ = -1;
+        if (swing_ >= 0 && swing_ <= release() && (!ready || pending_ == 0)) swing_ = -1;
         if (swing_ < 0 && pending_ > 0 && ready) swing_ = 0;
-        const bool launch = swing_ == kRelease;
+        const bool launch = swing_ == release();
         if (launch) pending_ = 0;
 
-        aim_ = std::clamp(aim_ + (aim && ready && swing_ < 0 ? 0.125f : -0.125f), 0.0f, 1.0f);
-        reach_ += std::clamp(returning - reach_, -0.18f, 0.25f);
-        close_ = caught ? 1.0f : std::max(0.0f, close_ - 0.125f);
+        aim_ = std::clamp(aim_ + (aim && ready && swing_ < 0 ? 0.125f : -0.125f) * tick_, 0.0f, 1.0f);
+        reach_ += std::clamp(returning - reach_, -0.18f * tick_, 0.25f * tick_);
+        close_ = caught ? 1.0f : std::max(0.0f, close_ - 0.125f * tick_);
 
-        float wind = 0.0f, release = 0.0f;
+        float wind = 0.0f, let_go = 0.0f;
         if (swing_ >= 0) {
-            const float load = std::min(1.0f, static_cast<float>(swing_) / 4.0f);
-            const float snap = std::clamp(static_cast<float>(swing_ - 4) / 3.0f, 0.0f, 1.0f);
-            const float follow = std::max(0.0f, static_cast<float>(swing_ - kRelease) / 12.0f);
+            const float at = static_cast<float>(swing_) * tick_;  // the swing so far, in 60ths of a second
+            const float load = std::min(1.0f, at / 4.0f);
+            const float snap = std::clamp((at - 4.0f) / 3.0f, 0.0f, 1.0f);
+            const float follow = std::max(0.0f, (static_cast<float>(swing_ - release()) * tick_) / 12.0f);
             wind = ease(load) * (1.0f - ease(snap));
-            release = ease(snap) * (1.0f - ease(follow));
+            let_go = ease(snap) * (1.0f - ease(follow));
         }
-        return {{std::max(ease(aim_), wind), release, ease(reach_), ease(close_)}, launch};
+        return {{std::max(ease(aim_), wind), let_go, ease(reach_), ease(close_)}, launch};
     }
 
     bool swinging() const { return swing_ >= 0; }
-    void cancel() { *this = Motion{}; }
+    void cancel() {
+        const float tick = tick_;
+        *this = Motion{};
+        tick_ = tick;
+    }
 
 private:
     static float ease(float t) { return t * t * (3.0f - 2.0f * t); }
 
     int pending_ = 0;
     int swing_ = -1;
+    float tick_ = 1.0f;
     float aim_ = 0.0f, reach_ = 0.0f, close_ = 0.0f;
 };
 

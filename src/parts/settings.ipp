@@ -35,11 +35,11 @@ constexpr int kVerticalCustomLowest = 3, kVerticalCustomHighest = 20;  // tenths
 // looks up, as games do now).
 constexpr const char* kInvertValues[] = {"off", "vertical", "horizontal", "both"};
 constexpr const char* kInvertNames[] = {"Off", "Vertical", "Horizontal", "Both"};
-constexpr ByDisc kCameraUpDown{0x001A7BA4, 0x001A7BAC};     // u8: Up/Down movement (g_invert_aim_option)
-constexpr ByDisc kCameraLeftRight{0x001A7BA8, 0x001A7BB0};  // u8: Left/Right movement
+constexpr ByDisc kCameraUpDown{0x001A7BA4, 0x001A7BAC, 0x001A7C2C};     // u8: Up/Down movement (g_invert_aim_option)
+constexpr ByDisc kCameraLeftRight{0x001A7BA8, 0x001A7BB0, 0x001A7C30};  // u8: Left/Right movement
 // s32: Change camera rotation speed, 0 Slow, 1 Medium (the game's start), 2 Fast: the follow camera's
 // turn rate from a table by it (rac2-decomp g_control_mode_option, hero_refresh_linked_object).
-constexpr ByDisc kCameraRotationSpeed{0x001A7BAC, 0x001A7BB4};
+constexpr ByDisc kCameraRotationSpeed{0x001A7BAC, 0x001A7BB4, 0x001A7C34};
 constexpr const char* kGameSpeedNames[] = {"Slow", "Medium", "Fast"};
 
 // Aim Control: Free Movement (Aim switches view and he keeps moving) or Standard (the game's aim).

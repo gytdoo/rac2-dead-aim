@@ -107,12 +107,15 @@ void load(openrac::Mod& mod) {
     if (mod.game() != "rac2") {
         throw openrac::Error("Dead Aim is for Going Commando");
     }
-    if (mod.version() != "ntsc" && mod.version() != "ntsc2") {
-        throw openrac::Error("Dead Aim knows the USA discs (v1.01 and v2.00) so far, not "
+    if (mod.version() != "ntsc" && mod.version() != "ntsc2" && mod.version() != "pal") {
+        throw openrac::Error("Dead Aim knows the USA discs (v1.01 and v2.00) and the PAL disc, not "
                              + std::string(mod.version()));
     }
     s.mod = &mod;
     g_v200 = mod.version() == "ntsc2";
+    g_pal = mod.version() == "pal";
+    g_boot_shift = g_pal ? 0x80 : 0;
+    g_tick = g_pal ? 1.2f : 1.0f;
     read_config(mod);
     mod.on_pad(on_pad);
     if (mod.api().api_minor >= 41 && mod.api().size >= offsetof(openrac_api, on_overlay_phases) + sizeof(void*)

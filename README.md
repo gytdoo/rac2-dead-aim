@@ -148,7 +148,8 @@ platform.
 
 ## Compatibility
 
-Going Commando USA v1.01 and v2.00. Dead Aim supports the **latest OpenRAC release (1.1.0)** and
+Going Commando USA v1.01 and v2.00, and PAL (on development builds: the 1.1.0 release has no PAL
+Going Commando). Dead Aim supports the **latest OpenRAC release (1.1.0)** and
 the **latest development builds**; development builds in between should work but aren't tested, and
 the 1.0 releases can't load it. Built for Linux, Windows, macOS and Android; tested on Linux and
 Android. See [Versions and support](docs/versions.md) for what each OpenRAC build, disc, platform

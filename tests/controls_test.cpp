@@ -112,6 +112,18 @@ void toss_tests() {
     bool late = false;
     for (int t = 0; t < 30; ++t) late = late || early.step(false, true, 0.0f, false).launch;
     check(!late, "toss: a press early in the flight not thrown when the wrench comes back");
+    // PAL's game runs 50 ticks a second: the swing counted in its ticks (the release 7, the last 18).
+    toss::Motion pal;
+    pal.set_tick(1.2f);
+    pal.request();
+    int pal_launch = -1, pal_end = -1;
+    for (int t = 0; t < 30; ++t) {
+        if (pal.step(false, true, 0.0f, false).launch && pal_launch < 0) pal_launch = t;
+        if (pal_launch >= 0 && pal_end < 0 && !pal.swinging()) pal_end = t;
+    }
+    check(pal_launch == 7 && pal.release() == 7 && pal.final_tick() == 18, "toss: PAL's swing in its own ticks");
+    pal.cancel();
+    check(pal.release() == 7, "toss: a cancel keeps the disc's tick");
     check(toss::arm({}).empty() && toss::arm({1, 0, 0, 0}).size() == 3, "toss: the arm posed only while needed");
     check(toss::catch_reach(10.0f) == 0.0f && toss::catch_reach(1.5f) == 1.0f, "toss: the reach from distance");
 }
@@ -240,7 +252,12 @@ void menu_stick_tests() {
     r[kLeftStickY] = 0x20;
     r[kLeftStickX] = 0x00;  // more left than up
     menu_stick(r.data(), kFullReport, side);
-    check(!down_low(r, kUp) && !down_low(r, kDown), "menu stick: leaning sideways presses nothing");
+    check(down_low(r, kLeft) && !down_low(r, kUp) && !down_low(r, kDown) && r[kLeftPressure] == 0xFF, "menu stick: more left than up presses Left");
+    MenuStick right;
+    Report q = report();
+    q[kLeftStickX] = 0xF0;
+    menu_stick(q.data(), kFullReport, right);
+    check(down_low(q, kRight) && !down_low(q, kLeft), "menu stick: a push right presses Right");
     MenuStick pad;
     Report d = report(0, kUp);
     d[kLeftStickY] = 0xF0;

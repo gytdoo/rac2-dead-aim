@@ -6,15 +6,40 @@
 // The game
 // ---------------------------------------------------------------------------------------------
 
-// The two USA discs: v1.01 (OpenRAC's "ntsc") and v2.00 ("ntsc2"). Set at load.
-bool g_v200 = false;
+// The three discs: USA v1.01 (OpenRAC's "ntsc"), USA v2.00 ("ntsc2") and PAL ("pal"). Set at load.
+// The PAL addresses are carried from v1.01's by the code that uses them (each use in v1.01's code
+// read in the same instruction of the same function on PAL: dev/tools/disc_map.py, which gives
+// v2.00's known ones back exactly).
+bool g_v200 = false, g_pal = false;
 
 // A global at its address on each disc.
 struct ByDisc {
-    gaddr v101, v200;
+    gaddr v101, v200, pal;
 };
 
-gaddr on_disc(ByDisc a) { return g_v200 ? a.v200 : a.v101; }
+gaddr on_disc(ByDisc a) { return g_pal ? a.pal : g_v200 ? a.v200 : a.v101; }
+
+// The executable's data from the pad's record up to Ratchet's, 0x80 further on PAL than on either
+// USA disc (every use of it in the code moves by 0x80, his record's 1381 included): an address as on
+// the USA discs, read as this disc's.
+gaddr g_boot_shift = 0;
+struct BootData {
+    gaddr usa;
+    constexpr BootData operator+(gaddr off) const { return {usa + off}; }
+    constexpr BootData operator+(int off) const { return {usa + static_cast<gaddr>(off)}; }
+    operator gaddr() const { return usa + g_boot_shift; }
+};
+
+// The game's tick: 60 a second on the USA discs, 50 on PAL (OpenRAC runs each disc's game at its own
+// rate: 900 ticks take 15 s on NTSC and 18 on PAL; PAL's own code is retuned for it, its speeds a
+// fifth more a tick). The mod's own speeds, ramps, eases and waits are written a 60th of a second at
+// a time; on PAL each is taken to the same per second. (Waits on the game, and the game's own
+// counters, stay in its ticks: PAL's game counts its own.)
+float g_tick = 1.0f;  // a tick in 60ths of a second: 1, or 1.2 on PAL
+inline float per_tick(float v) { return v * g_tick; }            // a speed
+inline float per_tick2(float v) { return v * g_tick * g_tick; }  // an acceleration (a speed's change a tick)
+inline float ease_tick(float k) { return 1.0f - std::pow(1.0f - k, g_tick); }  // a share of a gap closed a tick
+inline int ticks_for(int n) { return std::max(1, static_cast<int>(std::lround(static_cast<float>(n) / g_tick))); }  // a wait
 
 // A global of the executable (relocate) or of level 0's program (relocate_level), for the code
 // loaded now.
@@ -25,37 +50,37 @@ gaddr level0_global(const openrac::Mod& mod, ByDisc a) { return mod.relocate_lev
 // then the v2.00 one.
 constexpr int kLevels = 31;
 struct PerLevel {
-    gaddr v101[kLevels], v200[kLevels];
+    gaddr v101[kLevels], v200[kLevels], pal[kLevels];
 };
 
-// The hero record (D_00189E20, the same on USA v1.01 and v2.00) and the fields read of it.
-constexpr gaddr kHero = 0x00189E20;
-constexpr gaddr kHeroPosition = kHero + 0x80;    // f32[3]
-constexpr gaddr kHeroFacing = kHero + 0x98;      // f32: the way he faces, radians (rot.z)
-constexpr gaddr kHeroAimPitch = kHero + 0x774;   // f32: aiming, how far he looks down, radians (< 0 up)
-constexpr gaddr kHeroAimYaw = kHero + 0x778;     // f32: aiming, the way he looks, radians
+// The hero record (D_00189E20 on both USA discs; PAL's 0x80 on) and the fields read of it.
+constexpr BootData kHero{0x00189E20};
+constexpr BootData kHeroPosition = kHero + 0x80;    // f32[3]
+constexpr BootData kHeroFacing = kHero + 0x98;      // f32: the way he faces, radians (rot.z)
+constexpr BootData kHeroAimPitch = kHero + 0x774;   // f32: aiming, how far he looks down, radians (< 0 up)
+constexpr BootData kHeroAimYaw = kHero + 0x778;     // f32: aiming, the way he looks, radians
 // Aiming (the Aim button held, state 29): the right stick turns his facing and moves the aim
 // pitch at a rate (seen by holding them in play); the follow camera stands still.
 constexpr std::int32_t kAimState = 29;
 // The follow camera's tilt (its state +0x1C8, -1..1; +0x1CC how fast it moves): what the right
 // stick's y drives toward (seen by holding the stick).
 constexpr gaddr kStateTilt = 0x1C8, kStateTiltSpeed = 0x1CC;
-constexpr gaddr kHeroItem = kHero + 0x1248;      // s32: the item in hand
-constexpr gaddr kHeroVehicle = kHero + 0x1830;   // u32: the vehicle he rides, 0 on foot
-constexpr gaddr kHeroMoby = kHero + 0x2290;      // u32: his moby
-constexpr gaddr kHeroState = kHero + 0x2294;     // s32: his state
+constexpr BootData kHeroItem = kHero + 0x1248;      // s32: the item in hand
+constexpr BootData kHeroVehicle = kHero + 0x1830;   // u32: the vehicle he rides, 0 on foot
+constexpr BootData kHeroMoby = kHero + 0x2290;      // u32: his moby
+constexpr BootData kHeroState = kHero + 0x2294;     // s32: his state
 constexpr std::int16_t kSpiderbotGloveClass = 0x0907, kTankbotGloveClass = 0x0E7A;  // the glove in his hand
 constexpr std::int32_t kRemoteState = 0x1C;      // his state steering a thrown Spiderbot or Visibomb (Circle ends it)
-constexpr gaddr kHeroGroup = kHero + 0x229C;     // s32: his state's group
-constexpr gaddr kHeroNoUpdate = kHero + 0x22BD;  // u8: his update stopped
-constexpr gaddr kHeroHealth = kHero + 0x24CC;    // s32
-constexpr gaddr kHeroForm = kHero + 0x22B4;      // u8: his form: 0 Ratchet, 1 Clank, 2 Giant Clank, 4 the Hypnomatic's robot
-// The resident pad 0 (g_pad_state, D_00138180 on both USA discs): its mode, non-zero while a
-// scene or a menu masks the pad.
-constexpr gaddr kPadMode = 0x00138180 + 0x1CC;
-constexpr gaddr kPadHeld = 0x00138180 + 0x1A0;  // u32: the buttons the game saw held last poll
+constexpr BootData kHeroGroup = kHero + 0x229C;     // s32: his state's group
+constexpr BootData kHeroNoUpdate = kHero + 0x22BD;  // u8: his update stopped
+constexpr BootData kHeroHealth = kHero + 0x24CC;    // s32
+constexpr BootData kHeroForm = kHero + 0x22B4;      // u8: his form: 0 Ratchet, 1 Clank, 2 Giant Clank, 4 the Hypnomatic's robot
+// The resident pad 0 (g_pad_state, D_00138180 on both USA discs; PAL's 0x80 on): its mode,
+// non-zero while a scene or a menu masks the pad.
+constexpr BootData kPadMode = BootData{0x00138180} + 0x1CC;
+constexpr BootData kPadHeld = BootData{0x00138180} + 0x1A0;  // u32: the buttons the game saw held last poll
 // The moby table's first and end pointers (+0, +8), the executable's; its records, 0x100 bytes each.
-constexpr ByDisc kMobyTable{0x001B1B5C, 0x001B1ADC};
+constexpr ByDisc kMobyTable{0x001B1B5C, 0x001B1ADC, 0x001B1B5C};
 constexpr gaddr kMobyRecord = 0x100;
 constexpr gaddr kMobyClass = 0xAA;  // s16 of a moby
 constexpr gaddr kMobyVars = 0x68;   // u32 of a moby: its own vars
@@ -111,7 +136,7 @@ constexpr bool is_weapon(int item) {
 // (found by its shape, checked in play). The state (CameraVars; its reset writes these): +0x00 and
 // +0x210 copies of the eye, +0xB0 the pivot behind the hero the orbit is measured from, +0x160 the
 // orbit (eye - pivot) and +0x170 its smoothed copy.
-constexpr ByDisc kFollowCamera{0x001B8E10, 0x001B8E10 - 0x80};
+constexpr ByDisc kFollowCamera{0x001B8E10, 0x001B8E10 - 0x80, 0x001B8E50};
 constexpr gaddr kCamEye = 0x30;
 constexpr gaddr kCamState = 0x70;
 constexpr gaddr kCamType = 0x86;  // s16: 0 the follow camera, 4 the aim camera

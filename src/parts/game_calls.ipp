@@ -64,23 +64,33 @@ constexpr PerLevel kCollLine{
     {0x2DE878, 0x2D3FE8, 0x2E1E10, 0x2DF4F8, 0x2FF080, 0x2F7018, 0x31E060, 0x2D4778, 0x2EA670, 0x2DA8A8,
      0x2F9518, 0x2F0678, 0x2E1E20, 0x2E93E0, 0x2E61F8, 0x2F7618, 0x2D7B50, 0x2DF9B0, 0x2F9110, 0x2DC1B8,
      0x2F2878, 0, 0x2E4AD0, 0x2E91B0, 0x2DD898, 0x2F1998, 0x2DEF98, 0, 0, 0,
-     0x2E5630}};
+     0x2E5630},
+    {0x2DEC90, 0x2D41A8, 0x2E21A8, 0x2DF778, 0x2FF3E8, 0x2F73B0, 0x31E3F8, 0x2D4B48, 0x2EA9E0, 0x2DAC88,
+     0x2F98B0, 0x2F0940, 0x2E2198, 0x2E9780, 0x2E6590, 0x2F7A30, 0x2D7E50, 0x2DFD50, 0x2F94D8, 0x2DC578,
+     0x2F2CE0, 0, 0x2E4E50, 0x2E9530, 0x2DDC30, 0x2F1D30, 0x2DF3B0, 0, 0, 0,
+     0x2E5B48}};
 // v2.00's collision blocks, for a CollLine whose first words do not give it.
 constexpr gaddr kCollBlockV200[kLevels] = {
     0x1BF180, 0x1BF900, 0x1C0940, 0x1BFDC0, 0x1BFB00, 0x1BFA80, 0x1BFC80, 0x1BF5C0, 0x1BFF40, 0x1BFDC0,
     0x1BFA40, 0x1C0D80, 0x1C01C0, 0x1BFC80, 0x1BF8C0, 0x1BFB80, 0x1BFEC0, 0x1C0000, 0x1BFB80, 0x1BFE00,
     0x1C0380, 0, 0x1C0040, 0x1C0A00, 0x1BEA80, 0x1BF5C0, 0x1BEF40, 0, 0, 0,
     0};
-constexpr ByDisc kCamLineMask{0x1B184C, 0x1B17CC};  // the camera's line mask (level 0's program)
+// PAL's (from each level's CollLine in the PAL disc's programs: its lui / addiu at +0x14, +0x18).
+constexpr gaddr kCollBlockPal[kLevels] = {
+    0x1BF240, 0x1BF940, 0x1C0A00, 0x1BFE00, 0x1BFB80, 0x1BFB00, 0x1BFD00, 0x1BF680, 0x1BFF80, 0x1BFE80,
+    0x1BFAC0, 0x1C0E00, 0x1C0280, 0x1BFD00, 0x1BF900, 0x1BFC40, 0x1BFF40, 0x1C0080, 0x1BFC40, 0x1BFEC0,
+    0x1C0440, 0, 0x1C0100, 0x1C0AC0, 0x1BEB00, 0x1BF640, 0x1BF000, 0, 0, 0,
+    0x1C0200};
+constexpr ByDisc kCamLineMask{0x1B184C, 0x1B17CC, 0x1B184C};  // the camera's line mask (level 0's program)
 // The mask the game's own camera sweeps its arm with (its "point" mask; the line mask above skips
 // some faces, which let the boom through a wall: docs/notes/rac2-camera-situations-2.md).
-constexpr ByDisc kCamPointMask{0x1B1850, 0x1B17D0};
+constexpr ByDisc kCamPointMask{0x1B1850, 0x1B17D0, 0x1B1850};
 
 // This level's copy of one of the game's functions, or 0 (none in this level, or its program not in).
 gaddr level_function(const openrac::Mod& mod, const PerLevel& table) {
     const int level = mod.play_status().level;
     if (level < 0 || level >= kLevels || mod.loaded_level() != level) return 0;
-    return (g_v200 ? table.v200 : table.v101)[level];
+    return (g_pal ? table.pal : g_v200 ? table.v200 : table.v101)[level];
 }
 
 // The level program's CollLine, or 0.
@@ -94,7 +104,7 @@ gaddr collision_block(const openrac::Mod& mod, const openrac::Memory& memory) {
     if ((hi >> 26) == 0x0F && (lo >> 26) == 0x09) {
         return ((hi & 0xFFFFu) << 16) + static_cast<gaddr>(static_cast<std::int32_t>(static_cast<std::int16_t>(lo & 0xFFFFu)));
     }
-    return g_v200 ? kCollBlockV200[mod.play_status().level] : 0;
+    return g_v200 ? kCollBlockV200[mod.play_status().level] : g_pal ? kCollBlockPal[mod.play_status().level] : 0;
 }
 
 // The level program's collision result (+0x18..+0x7F), kept round a call of the game's that runs
@@ -222,9 +232,9 @@ bool camera_shaped(const openrac::Memory& memory, gaddr camera) {
 
 // The follow camera of this level, 0 while there is none to be seen (a load, a scene).
 // The game's camera records (g_camera_slot_table, D_L00_001B91D0 on v1.01; 0x80 lower on v2.00 as
-// the slot is; rac2-decomp src/levels/shared/L00_002D7940-setup-g8.c): 48 of 0xA0 bytes, each with
+// the slot is, 0x40 higher on PAL as the slot is; rac2-decomp src/levels/shared/L00_002D7940-setup-g8.c): 48 of 0xA0 bytes, each with
 // its camera id at +0x86 (0 the follow camera).
-constexpr ByDisc kCameraTable{0x001B91D0, 0x001B91D0 - 0x80};
+constexpr ByDisc kCameraTable{0x001B91D0, 0x001B91D0 - 0x80, 0x001B91D0 + 0x40};  // (PAL's: its live slot is record 5 of it)
 constexpr int kCameraRecords = 48;
 constexpr gaddr kCameraRecordSize = 0xA0;
 

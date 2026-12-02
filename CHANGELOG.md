@@ -2,8 +2,15 @@
 
 ## 0.3.0
 
-The Spiderbot and Tankbot under the Modern camera, a clearer menu, sliders for Turn Speed and Aim
-Assist, and a Quick Select button.
+The PAL disc, the Spiderbot and Tankbot under the Modern camera, a clearer menu, sliders for Turn
+Speed and Aim Assist, and a Quick Select button.
+
+### The PAL disc
+
+- **Going Commando's PAL disc** is supported, on OpenRAC development builds (the 1.1.0 release has
+  no PAL Going Commando). Every feature works on it, the menu page included.
+- **PAL runs the game 50 times a second**, the USA discs 60. Dead Aim's camera, stick turning,
+  eases and timings are scaled to match, so they feel the same in real time on every disc.
 
 ### The Spiderbot, the Tankbot and the robot
 

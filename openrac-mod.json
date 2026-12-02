@@ -11,10 +11,11 @@
   "games": {
     "rac2": [
       "ntsc",
-      "ntsc2"
+      "ntsc2",
+      "pal"
     ]
   },
-  "hooks": [],
+  "hooks": ["rac2.camera.follow.read_stick"],
   "multiplayer": "input",
   "load": { "after": ["rac2-contextual-wrench", "steam-deck-pack"] },
   "settings": [

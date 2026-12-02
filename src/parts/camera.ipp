@@ -33,7 +33,7 @@ V3 camera_up(const openrac::Mod& mod, const openrac::Memory& memory) {
 // 0x40 bytes (the selected one's index at the first address, -1 none), chosen at the start of each
 // camera tick. One that shapes the shot (a tilt given, a lock or steer flag, a low or far camera)
 // is the game's own framing: the boom stands aside for it (in the arenas, only for a set piece).
-constexpr ByDisc kOverrideIndex{0x1B1884, 0x1B1804}, kOverrideTable{0x1BB9F0, 0x1BB970};
+constexpr ByDisc kOverrideIndex{0x1B1884, 0x1B1804, 0x1B1884}, kOverrideTable{0x1BB9F0, 0x1BB970, 0x1BBA30};
 bool camera_overridden(const openrac::Mod& mod, const openrac::Memory& memory) {
     const std::int32_t index = memory.read<std::int32_t>(level0_global(mod, kOverrideIndex));
     if (index < 0 || index >= 32) return false;
@@ -191,8 +191,8 @@ constexpr float kBoomFollowIn = 0.25f;   // in by no more than this a tick: foll
 constexpr float kCloseFrom = 2.5f, kCloseTo = 0.6f, kCloseEye = 1.5f, kCloseRate = 0.04f;
 constexpr int kBoomClearTicks = 6;   // and has been for this long
 constexpr float kBoomHighest = 70.0f * kDeg, kBoomLowest = -60.0f * kDeg;  // the camera above / below
-constexpr ByDisc kDrawnEye{0x001B5340, 0x001B52C0};      // vec: g_camera_eye_state, the picture's eye
-constexpr ByDisc kDrawnForward{0x001B5570, 0x001B54F0};  // vec: the active camera's matrix row 0, the picture's forward
+constexpr ByDisc kDrawnEye{0x001B5340, 0x001B52C0, 0x001B5340};      // vec: g_camera_eye_state, the picture's eye
+constexpr ByDisc kDrawnForward{0x001B5570, 0x001B54F0, 0x001B5570};  // vec: the active camera's matrix row 0, the picture's forward
 constexpr float kRobotAimLength = 2.5f;  // the Hypnomatic's robot aiming: the camera this far in
 constexpr float kRobotZoomTicks = 9.0f;  // and the ease in or out (0.15 s)
 // Free Movement's ease into first person: this many ticks, the boom in along the view to the shortest,
@@ -570,15 +570,15 @@ void align_view(const openrac::Memory& memory, gaddr state, V3 up, V3 anchor, fl
 }
 
 // The game's eye springs (cam_follow_move_eye, cam_follow_get_ease_speeds in rac2-decomp; level 0's
-// data, 0x60 lower on v2.00): the turn and tilt stiffness and the length's, low and high. The game's
+// data, 0x60 lower on v2.00, 0x10 higher on PAL): the turn and tilt stiffness and the length's, low and high. The game's
 // camera still runs under the boom, and near a wall its probe re-aims its own goal and holds it at
 // 1.5 or more (cam_follow_probe_collision, cam_follow_constrain_distance); its springs then tugged
 // the eye toward that goal between the boom's writes, a few hundredths a tick and a new way each
 // tick, which up close was a 4 to 6 degree shake (grinding the camera along a wall). While the boom
 // writes the camera they are 0 (the boom zeroes their speeds too), so the eye is the boom's; they
 // are put back the tick it lets go, and a level's load brings its own.
-constexpr ByDisc kEyeSpringStiffness[4] = {{0x001B14E8, 0x001B14E8 - 0x60}, {0x001B14F0, 0x001B14F0 - 0x60},
-                                           {0x001B14E0, 0x001B14E0 - 0x60}, {0x001B1508, 0x001B1508 - 0x60}};
+constexpr ByDisc kEyeSpringStiffness[4] = {{0x001B14E8, 0x001B14E8 - 0x60, 0x001B14E8 + 0x10}, {0x001B14F0, 0x001B14F0 - 0x60, 0x001B14F0 + 0x10},
+                                           {0x001B14E0, 0x001B14E0 - 0x60, 0x001B14E0 + 0x10}, {0x001B1508, 0x001B1508 - 0x60, 0x001B1508 + 0x10}};
 
 void hold_springs(bool hold) {
     const openrac::Mod& mod = *s.mod;
@@ -674,7 +674,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     } else {
         s.boom_yaw += s.boom_turn;
         const float jump = wrap_pi(game_yaw - (s.boom_yaw_written + s.boom_turn));
-        if (std::fabs(jump) > kAutoJump && s.fp_grace == 0 && s.last_want >= kStuckLength) {
+        if (std::fabs(jump) > per_tick(kAutoJump) && s.fp_grace == 0 && s.last_want >= kStuckLength) {
             s.boom_yaw = game_yaw;
         }
     }
@@ -736,9 +736,9 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
             s.eye_onto = false;
         }
         // approach_eased: speeding up by the ramp a tick to kEyeTop, slowing by the same into it.
-        const float ramp = (!s.eye_jump || s.eye_onto) && s.eye_h < target ? kEyeRamp * kEyeLandRamp : kEyeRamp;
+        const float ramp = per_tick2((!s.eye_jump || s.eye_onto) && s.eye_h < target ? kEyeRamp * kEyeLandRamp : kEyeRamp);
         const float left = target - s.eye_h;
-        const float most = std::fmin(kEyeTop, std::sqrt(2.0f * ramp * std::fabs(left)));
+        const float most = std::fmin(per_tick(kEyeTop), std::sqrt(2.0f * ramp * std::fabs(left)));
         const float want_v = left >= 0.0f ? most : -most;
         s.eye_v += std::clamp(want_v - s.eye_v, -ramp, ramp);
         if (std::fabs(left) <= std::fabs(s.eye_v) || std::fabs(left) < 1e-4f) {
@@ -805,9 +805,9 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     } else if (room < s.anchor_room) {
         // Down: at once if the point is through the ceiling by much, else quickly.
         if (room < s.anchor_room - 0.9f) s.anchor_room = room;  // a teleport's
-        else s.anchor_room += (room - s.anchor_room) * (1.0f - std::exp(-(1.0f / 60.0f) / kRoomInSeconds));
+        else s.anchor_room += (room - s.anchor_room) * (1.0f - std::exp(-(g_tick / 60.0f) / kRoomInSeconds));
     } else {
-        s.anchor_room += (room - s.anchor_room) * (1.0f - std::exp(-(1.0f / 60.0f) / kAnchorOutSeconds));
+        s.anchor_room += (room - s.anchor_room) * (1.0f - std::exp(-(g_tick / 60.0f) / kAnchorOutSeconds));
     }
     if (vec::dot(up, fr.u) >= 0.0f) anchor = {chest.x + up.x * s.anchor_room, chest.y + up.y * s.anchor_room, chest.z + up.z * s.anchor_room};
     // Coming in close (by last tick's length): toward his eyes, eased and rate-limited, never lower
@@ -816,7 +816,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         const float L = s.boom_owned ? s.boom_length : distance;
         const float t = std::clamp((kCloseFrom - L) / (kCloseFrom - kCloseTo), 0.0f, 1.0f);
         const float want_drop = (kHangHeight - kCloseEye) * t * t * (3.0f - 2.0f * t);
-        s.close_drop += std::clamp(want_drop - s.close_drop, -kCloseRate, kCloseRate);
+        s.close_drop += std::clamp(want_drop - s.close_drop, -per_tick(kCloseRate), per_tick(kCloseRate));
         const float over_eye = vec::dot(vec::sub(anchor, body_position(memory)), fr.u) - kCloseEye;
         const float drop = std::clamp(s.close_drop, 0.0f, std::fmax(over_eye, 0.0f));
         anchor = vec::sub(anchor, vec::mul(fr.u, drop));
@@ -906,7 +906,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
             const float end[3] = {anchor.x + dir.x * want, anchor.y + dir.y * want, anchor.z + dir.z * want};
             if (const gaddr under = memory.read<gaddr>(kHero + 0x33C); in_ram(under)) {
                 s.ground_moby = under;
-                s.ground_moby_ticks = 120;
+                s.ground_moby_ticks = ticks_for(120);
             } else if (s.ground_moby_ticks > 0 && --s.ground_moby_ticks == 0) {
                 s.ground_moby = 0;
             }
@@ -975,8 +975,9 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     }
     anchor = cam_anchor;
     s.want_ring[s.want_at] = want;
-    s.want_at = (s.want_at + 1) % kWantHold;
-    const float held = *std::min_element(s.want_ring, s.want_ring + kWantHold);
+    const int want_hold = ticks_for(kWantHold);  // (the ring's first want_hold: half a second)
+    s.want_at = (s.want_at + 1) % want_hold;
+    const float held = *std::min_element(s.want_ring, s.want_ring + want_hold);
     want = std::fmin(want, held);
     // In at once; out only once the way has been clear a moment and by more than a little, then
     // eased (a length that goes in and out by a hair each tick is the shake).
@@ -985,18 +986,18 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         // quickly but smoothly, so a ledge or a pillar passing does not jerk it.
         // A wall come at steadily (backing into it) is followed as it is: eased, the length lagged it
         // by half a unit, crossed the face and snapped the rest each few ticks (a staircase).
-        if (s.boom_length > s.boom_inside || s.boom_length - want <= kBoomFollowIn) s.boom_length = want;
-        else s.boom_length += (want - s.boom_length) * (1.0f - std::exp(-(1.0f / 60.0f) / kBoomInSeconds));
+        if (s.boom_length > s.boom_inside || s.boom_length - want <= per_tick(kBoomFollowIn)) s.boom_length = want;
+        else s.boom_length += (want - s.boom_length) * (1.0f - std::exp(-(g_tick / 60.0f) / kBoomInSeconds));
         s.boom_clear = 0;
         s.boom_speed = 0.0f;
     } else if (want > s.boom_length + (s.boom_speed > 0.0f ? 0.0f : kBoomSlack)) {
         // Out, once clear a moment; an ease under way goes on until it arrives.
-        if (s.boom_speed > 0.0f || ++s.boom_clear >= kBoomClearTicks) {
+        if (s.boom_speed > 0.0f || ++s.boom_clear >= ticks_for(kBoomClearTicks)) {
             const float left = want - s.boom_length;
             // Up Your Arsenal's (fps_cam_place, approach_eased; NTSC): from rest, speeding up by
             // kEaseAccel a tick to kEaseTop, slowing by the same into the length.
-            float v = std::fmin(s.boom_speed + kEaseAccel, kEaseTop);
-            v = std::fmin(v, std::sqrt(2.0f * kEaseAccel * left));
+            float v = std::fmin(s.boom_speed + per_tick2(kEaseAccel), per_tick(kEaseTop));
+            v = std::fmin(v, std::sqrt(2.0f * per_tick2(kEaseAccel) * left));
             s.boom_speed = std::fmax(v, 1e-4f);
             s.boom_length = std::fmin(s.boom_length + s.boom_speed, want);
             if (s.boom_length >= want - 1e-3f) s.boom_speed = 0.0f;
@@ -1007,7 +1008,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     }
     if (s.fp_ease > 0) {
         // Free Movement easing in: the boom in along the view, and its hang point down to his eyes.
-        const float e = static_cast<float>(s.fp_ease) / kAimEaseTicks, k = e * e * (3.0f - 2.0f * e);
+        const float e = static_cast<float>(s.fp_ease) / static_cast<float>(ticks_for(kAimEaseTicks)), k = e * e * (3.0f - 2.0f * e);
         s.boom_length = std::fmin(s.boom_length, s.fp_ease_from + (kBoomMin - s.fp_ease_from) * k);
         s.boom_speed = 0.0f;
         const V3 feet = read_v3(memory, state + kStateFeet);
@@ -1020,7 +1021,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     // Aim on a body the mod's camera follows that has no look of its own (the robot, a bot): the boom
     // eased in over its shoulder.
     const bool zoom_wanted = (memory.read<std::uint8_t>(kHeroForm) == kRobotForm && s.aim_held) || (g_bot.bot != 0 && g_bot.aim);
-    s.robot_zoom = std::clamp(s.robot_zoom + (zoom_wanted ? 1.0f : -1.0f) / kRobotZoomTicks, 0.0f, 1.0f);
+    s.robot_zoom = std::clamp(s.robot_zoom + (zoom_wanted ? 1.0f : -1.0f) * g_tick / kRobotZoomTicks, 0.0f, 1.0f);
     const float zk = s.robot_zoom * s.robot_zoom * (3.0f - 2.0f * s.robot_zoom);
     const float zoom_to = g_bot.bot != 0 ? kBotAimBoom : kRobotAimLength;
     const float shown = s.boom_length + (std::fmin(zoom_to, s.boom_length) - s.boom_length) * zk;

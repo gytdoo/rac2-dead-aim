@@ -8,10 +8,10 @@
 // Out: the setting put back, the gun back in his hand at once, the boom behind him along the view,
 // close, easing out. If the game does not take it (a state that allows no first person), the aim
 // button is the game's aim for that press.
-constexpr gaddr kHeroFirstPersonRates = kHero + 0x14F0;  // f32 pitch rate, +4 yaw rate
-constexpr gaddr kHeroFirstPersonEye = kHero + 0x151C;    // f32: the eye's height
-constexpr gaddr kHeroGunAway = kHero + 0x14F8;
-constexpr gaddr kHeroAimMode = kHero + 0x1500;  // s32: the aim some weapons take instead of state 29
+constexpr BootData kHeroFirstPersonRates = kHero + 0x14F0;  // f32 pitch rate, +4 yaw rate
+constexpr BootData kHeroFirstPersonEye = kHero + 0x151C;    // f32: the eye's height
+constexpr BootData kHeroGunAway = kHero + 0x14F8;
+constexpr BootData kHeroAimMode = kHero + 0x1500;  // s32: the aim some weapons take instead of state 29
 
 // The first-person view set to look where the camera looks, no steeper than kSteepestView (true
 // when it was).
@@ -49,7 +49,7 @@ void boom_behind_view(const openrac::Mod& mod, const openrac::Memory& memory) {
     s.boom_lift = std::clamp(std::asin(std::clamp(back.z, -1.0f, 1.0f)), kBoomLowest, kBoomHighest);
     s.boom_length = 1.3f;
     s.boom_speed = 0.0f;
-    s.boom_clear = kBoomClearTicks;
+    s.boom_clear = ticks_for(kBoomClearTicks);
     s.boom_owned = true;
     s.boom_fresh = false;
     for (float& w : s.want_ring) w = 1e9f;
@@ -102,7 +102,7 @@ void aim_move_tick(openrac::Mod& mod) {
         if (!want) return;
         // Modern: first a short ease in, the boom along the view down into his eyes (Up Your Arsenal
         // blends into its look view over about 13 frames), then first person from there.
-        if (s.modern && s.boom_owned && s.fp_ease < kAimEaseTicks) {
+        if (s.modern && s.boom_owned && s.fp_ease < ticks_for(kAimEaseTicks)) {
             if (s.fp_ease++ == 0) s.fp_ease_from = s.boom_length;
             return;
         }
@@ -206,7 +206,7 @@ void frame() {
         // His step each tick, whoever has the camera (the boom's hand-back after first person uses it).
         const V3 hero = read_v3(memory, kHeroPosition);
         s.hero_step = s.hero_seen_frame + 1 == s.frame_no ? vec::sub(hero, s.hero_seen) : V3{0, 0, 0};
-        if (vec::dot(s.hero_step, s.hero_step) > 4.0f) s.hero_step = {0, 0, 0};
+        if (vec::dot(s.hero_step, s.hero_step) > 4.0f * g_tick * g_tick) s.hero_step = {0, 0, 0};  // (2 u a 60th of a second)
         s.hero_seen = hero;
         s.hero_seen_frame = s.frame_no;
     }

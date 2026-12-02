@@ -45,10 +45,17 @@ between the two should work; they aren't tested.
 |---|---|:---:|
 | USA v1.01 | `ntsc` | Yes |
 | USA v2.00 (Greatest Hits) | `ntsc2` | Yes |
-| PAL, Japan | | No |
+| PAL (Europe) | `pal` | Yes, on development builds (the 1.1.0 release has no PAL Going Commando) |
+| Japan | | No |
 
-Both USA discs get every feature, the new menu page included. Most of the automated testing ran on
-v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00.
+Every supported disc gets every feature, the new menu page included. Most of the automated testing
+ran on v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00 and PAL.
+
+- **PAL runs the game 50 times a second** (the USA discs 60), as the disc shipped. Dead Aim's camera,
+  stick turning, eases and timings are scaled to match, so they feel the same in real time on
+  every disc. The game's own speeds and timings are PAL's.
+- **The PAL disc's Options page** is shorter than the USA discs', so Dead Aim's row sits higher in
+  it.
 
 ## Platforms
 
@@ -134,6 +141,6 @@ layout and camera settings. Party play has not been tested yet.
 ## Reporting a problem
 
 [Open an issue](https://github.com/gytdoo/rac2-dead-aim/issues) with the OpenRAC version, the disc
-(v1.01 or v2.00), the system, the controller, and any settings changed from their defaults. The game log helps
-too: `openrac-rac2-ntsc.log` (or `-ntsc2.log` for v2.00) in the game's data folder, which on Linux
+(USA v1.01, v2.00 or PAL), the system, the controller, and any settings changed from their defaults. The game log helps
+too: `openrac-rac2-ntsc.log` (`-ntsc2.log` for v2.00, `-pal.log` for PAL) in the game's data folder, which on Linux
 is `~/OpenRAC/active/rac2/data/`.
