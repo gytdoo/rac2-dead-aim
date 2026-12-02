@@ -85,7 +85,7 @@ own driver reads too. Read access to the controller's device is needed; Steam's 
 | DualShock 4 over Bluetooth | Yes | Yes |
 | Switch Pro Controller | Yes | Yes |
 | Joy-Cons (alone, paired or in the grip) | Yes | Yes |
-| Steam Deck | Yes | Yes |
+| Steam Deck (with Steam closed) | Yes | Yes |
 | Wireless HORIPAD for Steam | Yes | Yes |
 | Third-party Switch pads (PDP Afterglow, HORI Wireless Switch Pad) | Yes | No |
 
@@ -93,6 +93,10 @@ own driver reads too. Read access to the controller's device is needed; Steam's 
   controllers when they connect (the DualShock 4's full reports, the Switch pads' motion sensor), so
   those work on every build. Third-party Switch pads get theirs only from OpenRAC's own gyro, which
   1.1.0 doesn't have.
+- **Steam Deck:** its gyro (and its rumble) reach the game directly only with Steam fully closed.
+  Started through Steam (Game Mode), or with Steam running in the background, Steam Input holds the
+  controller and passes on a desktop mapping instead: there the gyro works through Steam Input's
+  "gyro as mouse", which Dead Aim turns the camera with too.
 - **On development builds**, OpenRAC's own gyro also turns the game's own cameras (Standard, the
   Glider, vehicles) for any controller it supports. Dead Aim's reading covers the Modern camera.
   OpenRAC's Android app has no gyro yet.

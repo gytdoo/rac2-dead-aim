@@ -1,5 +1,39 @@
 # Changelog
 
+## 0.3.0
+
+The Spiderbot and Tankbot under the Modern camera, a clearer menu, sliders for Turn Speed and Aim
+Assist, and a Quick Select button.
+
+### The Spiderbot, the Tankbot and the robot
+
+- **The Modern camera follows a thrown bot**: the right stick, mouse and gyro turn it, Aim zooms in,
+  and the bot walks where the view points. With Lock Strafe on it strafes, facing the view.
+- **The Tankbot's Fire shoots** (at the crosshair while strafing, straight ahead otherwise) and
+  **Crouch charges** its shot. Jump, Square, the Wrench and Wrench Throw buttons and Triangle blow a
+  bot up; the Spiderbot, which has no gun, blows up on Fire and Crouch too.
+- **The Hypnomatic's robot**: Crouch fires its beam (as Square does), instead of switching the strafe;
+  Triangle still blows it up, as the game shipped.
+
+### The menu
+
+- **Clearer names and descriptions** for every setting: Wrench/Crouch (its Standard now Going
+  Commando), Style, Position (Deadlocked/UYA, Going Commando), Aim Movement (On, Off), Turn Speed and
+  Invert Settings. Crouch's description names the player's own buttons for its throws and jumps.
+- **Turn Speed** is a slider, 20 to 150 percent, with Deadlocked's five speeds marked on it.
+- **Aim Assist** is a slider, Off to 150 percent of Deadlocked's, with Up Your Arsenal's (75) and
+  Deadlocked's (100) marked.
+- **Crosshair** turns off in two steps: in third person only (first person keeps the game's own, as
+  it shipped), or altogether.
+- **Vertical Sensitivity** shows its percent, Deadlocked's and Up Your Arsenal's marked under it.
+- **Quick Select** is a new button choice (the game's Triangle).
+- **The left stick** changes a setting with left and right, as the d-pad does.
+- **Restore Defaults** asks in the page's own panel instead of the game's question.
+- **Button icons on letter pads** (Xbox, Switch, the Steam Deck) are drawn in the game's own icons'
+  look, their names fitted inside.
+
+Saved settings carry over: Turn Speed's and Aim Assist's old choices are steps on their sliders.
+
 ## 0.2.2
 
 Room for other mods, and shorter help.

@@ -34,25 +34,26 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 
 | Feature | What it does |
 |---|---|
-| Modern camera | A free camera for the stick, mouse and gyro. It stays where it is pointed and is kept out of walls with a swept sphere, as in Up Your Arsenal, and like Deadlocked's it hangs from Ratchet and holds level through a jump. **Camera Position** frames Ratchet as Deadlocked and Up Your Arsenal do (6 behind, level) or as Going Commando does (closer in, looking a little down). The **Standard** camera style keeps the game's own camera. |
-| Aiming | Shots go where the crosshair points. Each weapon shows its own reticle, and **Crosshair** sets their size. |
-| Aim Control | **Free Movement**: holding Aim switches to first person while Ratchet keeps walking (with the game's first-person option on, it switches to third person). **Standard**: the game's stand-still aim. |
+| Modern camera | A free camera for the stick, mouse and gyro. It stays where it is pointed and is kept out of walls with a swept sphere, as in Up Your Arsenal, and like Deadlocked's it hangs from Ratchet and holds level through a jump. **Position** frames Ratchet as Deadlocked and Up Your Arsenal do (6 behind, level) or as Going Commando does (closer in, tilted down to see further ahead). The **Standard** camera style keeps the game's own camera. |
+| Aiming | Shots go where the crosshair points. Each weapon shows its own reticle; **Crosshair** sets their size, or turns them off in third person (first person keeps the game's own, as it shipped) or altogether. |
+| Aim Movement | **On**: Aim becomes first person mode, with full movement (with the game's first-person option on, it switches to third person). **Off**: Going Commando's original stand-still aim. |
 | Lock-strafe | Ratchet keeps his back to the camera while a weapon is out, always, or never. |
-| Buttons | L1, L2, R1, R2 and L3 can each Jump, Fire, Crouch, Wrench, Wrench Throw, or Hold or Toggle the aim and the strafe: Hold to Aim and Hold to Strafe work while the button is held, Toggle switches on with a press and off with the next. |
-| Crouch Behavior | **Deadlocked**: holding Crouch doesn't stop a run, so Crouch + Jump long jumps and Crouch + Square throws the wrench without stopping, running or standing. **Joe Wrench** also throws it in the air, high and long jumps included. **Standard** is the game's crouch. |
+| Buttons | L1, L2, R1, R2 and L3 can each Jump, Fire, Crouch, Wrench, Wrench Throw, Quick Select, or Hold or Toggle the aim and the strafe: Hold to Aim and Hold to Strafe work while the button is held, Toggle switches on with a press and off with the next. |
+| Wrench/Crouch | **Deadlocked**: crouching and the wrench throw don't stop a run, so Crouch + Jump long jumps and Crouch + Square throws the wrench without stopping, running or standing; wrench throws go where Ratchet aims while strafing. **Joe Wrench** also throws it in the air, high and long jumps included. **Going Commando** is the game's own crouch. |
 | Wrench Throw | A button of its own for the throw, L3 by default. With Deadlocked or Joe Wrench crouch it throws at once wherever Crouch + Square does. With a weapon out, the wrench comes out for the throw and the weapon goes back in hand after the catch. While strafing, the wrench flies at the crosshair. |
 | Auto Gadgets | Fire at a gadget's target (a Swingshot node, a Dynamo socket, something the Tractor Beam can carry, water or ice for the Thermanator, a Receiver Bot) equips and uses that gadget, then switches back to the weapon. |
-| Camera speed | Deadlocked's five stick speeds. Holding the stick fully sideways turns faster, as in Deadlocked. With the Standard camera style it sets the game's own rotation speed. |
-| Vertical sensitivity | A slider for how fast the camera tilts against how fast it turns, with Deadlocked's and Up Your Arsenal's marked on it. |
-| Invert camera | Up/Down and Left/Right, set together with the game's own camera options. New games start with up looking up and left looking left. |
-| Aim assist | Near an enemy, the stick slows down and the camera follows the target, with Deadlocked's or Up Your Arsenal's values. The mouse and gyro are not affected. |
+| Turn speed | A slider for the stick's turning speed, 20–150%, with Deadlocked's five speeds marked on it. Holding the stick fully sideways turns faster, as in Deadlocked. With the Standard camera style it sets the game's own rotation speed. |
+| Vertical sensitivity | A slider for how fast the camera tilts against how fast it turns, shown in percent, with Deadlocked's and Up Your Arsenal's marked on it. |
+| Invert settings | Up/Down and Left/Right, set together with the game's own camera options. New games start with up looking up and left looking left. |
+| Aim assist | Near an enemy, the stick slows down and the camera follows the target. A slider for its strength, Off to 150% of Deadlocked's, with Up Your Arsenal's (75%) and Deadlocked's marked. The mouse and gyro are not affected. |
 | Tight spaces | With little room behind Ratchet, the camera moves in close and Ratchet fades out. |
-| Turrets and remotes | Fire shoots turrets, and the right stick, mouse and gyro aim them. Fire detonates Spiderbots and Visibombs. |
+| Turrets and remotes | Fire shoots turrets, and the right stick, mouse and gyro aim them. Fire detonates Visibombs. |
+| Spiderbot and Tankbot | A thrown bot gets the Modern camera: the stick turns it, Aim zooms in, and the bot walks where the view points; with Lock Strafe it strafes, facing the view. The Tankbot's Fire shoots (at the crosshair while strafing, straight ahead otherwise) and Crouch charges its shot; Jump, the wrench's buttons and Triangle blow a bot up, and so do the Spiderbot's Fire and Crouch. |
 | Hypnomatic robot | The robot uses the same button layout and the Modern camera: Fire shoots, Wrench and Crouch fire the beam, the strafe buttons strafe, and Triangle blows it up, as the game shipped. Its shots fly at the crosshair, it shows the same crosshair, and Aim zooms in over its shoulder while it keeps walking. |
 | Arenas | The Modern camera stays on in Maktar's and Joba's arenas, up the walls of Joba's drum too. |
 | Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair round the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), and the camera turns with the gravity. First person stays level with the ground all the way round, where the game's own tips over. |
-| Mouse and gyro | Uses OpenRAC's mouse and gyro settings where the build has them. On Linux, the gyro works with the DualSense, DualShock 4, Switch Pro Controller, Joy-Cons and Steam Deck. |
-| The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game) under an animated logo, with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9, and the left stick moves through it as through the game's own menus. Older builds, the 1.1.0 release included, show the same settings as text pages. |
+| Mouse and gyro | Uses OpenRAC's mouse and gyro settings where the build has them. On Linux, the gyro works with the DualSense, DualShock 4, Switch Pro Controller, Joy-Cons and Steam Deck. On the Steam Deck, the gyro reaches the game directly only with Steam closed; started through Steam (or with Steam running), Steam Input holds the controller, so the gyro has to be mapped to the mouse there. |
+| The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game) under an animated logo, with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9, the left stick moves through it and changes values as in the game's own menus, and its button icons follow the controller in use (PlayStation, or a letter pad's: Xbox, Switch, Steam Deck). Older builds, the 1.1.0 release included, show the same settings as text pages. |
 
 <p align="center">
 <img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/planetoid-first-person.jpg" width="70%" alt="First person on a planetoid, firing upward"><br>
@@ -69,25 +70,25 @@ Set them in **Pause → Options → Dead Aim** (L1 and R1 switch tabs) or in the
 | Setting | Choices | Default |
 |---|---|---|
 | Lock Strafe | Off · With weapon · Always | With weapon |
-| Crouch Behavior | Standard · Deadlocked · Joe Wrench | Deadlocked |
-| L1 · L2 · R1 · R2 | Hold to Strafe · Toggle Strafe · Jump · Fire · Crouch · Hold to Aim · Toggle Aim · Wrench · Wrench Throw | Jump · Hold to Aim · Crouch · Fire |
+| Wrench/Crouch | Going Commando · Deadlocked · Joe Wrench | Deadlocked |
+| L1 · L2 · R1 · R2 | Hold to Strafe · Toggle Strafe · Jump · Fire · Crouch · Hold to Aim · Toggle Aim · Wrench · Wrench Throw · Quick Select | Jump · Hold to Aim · Crouch · Fire |
 | L3 | The same, or Nothing | Wrench Throw |
 | Auto Gadgets | Off · Swingshot · All | All |
 
-**Camera**: with the **Standard** camera style, the Modern camera's rows are dimmed. Invert Camera and Camera Speed stay, both set on the game's own Options → Camera page.
+**Camera**: with the **Standard** camera style, the Modern camera's rows are dimmed. Invert Settings and Turn Speed stay, both set on the game's own Options → Camera page.
 
 | Setting | Choices | Default |
 |---|---|---|
-| Camera Style | Modern · Standard | Modern |
-| Camera Position | Deadlocked · Standard | Deadlocked |
-| Aim Control | Free Movement · Standard | Free Movement |
-| Crosshair | Off, 10–150% | 30% |
-| Camera Speed | Slowest · Slower · Slow · Normal · Fast (Standard style: the game's Slow · Medium · Fast) | Normal (Standard style: Medium) |
-| Vertical Sensitivity | 30–200%, with Deadlocked's and Up Your Arsenal's marked | Deadlocked |
-| Invert Camera | Off · Vertical · Horizontal · Both | Both (for a new game) |
-| Aim Assist | Off · Deadlocked · Up Your Arsenal | Deadlocked |
+| Style | Modern · Standard | Modern |
+| Position | Deadlocked/UYA · Going Commando | Deadlocked/UYA |
+| Aim Movement | On · Off | On |
+| Crosshair | Off · Off in Third Person · 10–150% | 30% |
+| Turn Speed | 20–150%, Deadlocked's Slowest · Slower · Slow · Normal · Fast marked (Standard style: the game's Slow · Medium · Fast) | Normal, 103% (Standard style: Medium) |
+| Vertical Sensitivity | 30–200%, with Deadlocked's and Up Your Arsenal's marked | Deadlocked's, 67% |
+| Invert Settings | Off · Vertical · Horizontal · Both | Both (for a new game) |
+| Aim Assist | Off, 5–150% of Deadlocked's, with Up Your Arsenal's (75%) and Deadlocked's marked | Deadlocked's, 100% |
 
-**Invert Camera** is the game's own Options → Camera rows (Up/Down and Left/Right movement), so
+**Invert Settings** is the game's own Options → Camera rows (Up/Down and Left/Right movement), so
 changing either place changes both. Off is the game as it shipped, where pushing the stick down looks
 up and left looks right. A new game starts on Both (up looks up, left looks left); a loaded save keeps
 what it had.
