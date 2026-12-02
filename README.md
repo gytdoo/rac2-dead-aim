@@ -169,7 +169,7 @@ crosshairs, menus, Auto Gadgets, grinding, cranks, swimming, the Glider, the Lev
 Boots with Deadlocked crouch, Giant Clank, the planetoids in first and third person, Maktar's arena
 and Joba's arena drum, Oozla's tractor-beam platforms, the wrench throw (standing, running and in
 the air, with a weapon out and on Gravity Boots surfaces), the mouse and the DualSense gyro. Automated runs cover a pass through every level, the planetoids, turrets, the
-Hypnomatic's robot and Crouch Behavior.
+Hypnomatic's robot and Wrench/Crouch.
 Played on Android too, with OpenRAC's touch controls.
 
 Not yet verified: the wrench toss and Auto Gadgets on v2.00, gyro on controllers other than the

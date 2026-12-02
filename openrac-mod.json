@@ -323,7 +323,7 @@
       "type": "choice",
       "default": "all",
       "section": "Buttons",
-      "description": "Fire at a gadget's target puts the gadget in hand and uses it, then gives your weapon back: the Swingshot at the node you look at; All adds the Dynamo at its activators, the Tractor Beam at what it can carry, the Thermanator at pools and ice and the Hypnomatic at Receiver Bots.",
+      "description": "Fire at a gadget's target puts the gadget in hand and uses it, then gives the weapon back: the Swingshot at the node under the crosshair; All adds the Dynamo at its activators, the Tractor Beam at what it can carry, the Thermanator at pools and ice and the Hypnomatic at Receiver Bots.",
       "choices": [
         {
           "value": "off",
@@ -554,7 +554,7 @@
           "name": "Custom"
         }
       ],
-      "description": "How fast the right stick turns the Modern camera on the vertical axis, against the horizontal (which Camera speed sets): Deadlocked's (two-thirds), Up Your Arsenal's (a third faster), or Custom (the share below). The menu sets it with one slider."
+      "description": "How fast the right stick turns the Modern camera on the vertical axis, against the horizontal (which Turn speed sets): Deadlocked's (two-thirds), Up Your Arsenal's (a third faster), or Custom (the share below). The menu sets it with one slider."
     },
     {
       "key": "vertical_sensitivity_custom",

@@ -47,6 +47,8 @@ Speed and Aim Assist, and a Quick Select button.
   first person. Turn Speed swings out and back instead of spinning. The sticks are a DualShock 2's,
   pushed the way the player's Invert Settings have it, and each preview holds still a moment
   before it plays.
+- **The frames stay whole at any window size**: in a smaller window, rows could lose their border or
+  a side of it.
 - **Button icons on letter pads** (Xbox, Switch, the Steam Deck) are drawn in the game's own icons'
   look, their names fitted inside.
 

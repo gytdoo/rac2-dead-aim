@@ -340,7 +340,7 @@ std::vector<Row> camera_rows() {
         }
     }
     speed.choices = [] {
-        if (!s.modern) return std::vector<std::string>(std::begin(kGameSpeedNames), std::end(kGameSpeedNames));
+        if (!s.modern) return menu_names(kGameSpeedNames);
         std::vector<std::string> v;
         for (const TurnStep& t : kTurnSteps)  // Deadlocked's own speeds by their names
             v.push_back(t.preset != nullptr ? tr(t.preset) : trf("{0} Percent", {std::to_string(std::lround(t.scale * 100.0f))}));
