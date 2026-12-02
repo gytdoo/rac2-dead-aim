@@ -283,22 +283,39 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
     if (kind == OPENRAC_BUTTONS_KEYS || kind == OPENRAC_BUTTONS_LETTERS) {
         if (label.empty()) label = "?";
         const float th = h * 0.62f, tw = p.width(th, label);
-        // A letter pad (Xbox, Switch, the Steam Deck): its face buttons a ring round their letter
-        // (grown to fit one wider than the ring); its shoulders, triggers, sticks and the rest a plate
-        // as wide as their name ("LB", "RT", "L1" spilled out of a ring the height of the line).
-        const bool face = bit == OPENRAC_PAD_TRIANGLE || bit == OPENRAC_PAD_CIRCLE || bit == OPENRAC_PAD_CROSS || bit == OPENRAC_PAD_SQUARE;
-        if (kind == OPENRAC_BUTTONS_LETTERS && face) {
-            const float r = std::fmax(h / 2, (tw / p.ax) / 2 + 2.2f);
-            p.ellipse(x + r * p.ax, y + h / 2, r, r, edge);
-            p.ellipse(x + r * p.ax, y + h / 2, r - 0.9f, r - 0.9f, kIconFill);
-            p.text_centred(x + r * p.ax, y + (h - th) / 2, th, kWhite, label);
-            return 2 * r * p.ax;
-        }
+        // A letter pad (Xbox, Switch, the Steam Deck), in the game's own icons' look (its shoulder
+        // icons: a grey plate in a dark border, the name in its bold font, white in its own dark
+        // outline): its face buttons a dark disc in a light ring round the letter (grown to fit a
+        // wider one); its shoulders, triggers, sticks and the rest such a plate, as wide as their name
+        // ("LB", "RT", "L1" spilled out of a ring the height of the line). One border width all round,
+        // so the corners stay crisp.
         if (kind == OPENRAC_BUTTONS_LETTERS) {
-            const float w = std::fmax(h * 1.4f * p.ax, tw + 7 * p.ax);
-            p.plate(x, y, w, h, 2.5f, edge);
-            p.plate(x + 0.9f * p.ax, y + 0.9f, w - 1.8f * p.ax, h - 1.8f, 2.0f, kIconFill);
-            p.text_centred(x + w / 2, y + (h - th) / 2, th, kWhite, label);
+            // The letters solid white, made bold (drawn twice a hair apart: the font's own bold face is an
+            // outline), in a dark outline (the game's icon letters have one baked in).
+            const Pen& bold = p;
+            const float bh = h * 0.64f, bw = bold.width(bh, label) + 0.3f * p.ax;
+            const auto outlined = [&](float cx, float ty) {
+                const float d = 0.6f;
+                for (const float ox : {-d, 0.0f, d + 0.3f}) {
+                    for (const float oy : {-d, 0.0f, d}) {
+                        if (ox != 0.0f || oy != 0.0f) bold.text_centred(cx + ox * p.ax, ty + oy, bh, 0x0E1216FFu, label);
+                    }
+                }
+                bold.text_centred(cx, ty, bh, kWhite, label);
+                bold.text_centred(cx + 0.3f * p.ax, ty, bh, kWhite, label);
+            };
+            const bool face = bit == OPENRAC_PAD_TRIANGLE || bit == OPENRAC_PAD_CIRCLE || bit == OPENRAC_PAD_CROSS || bit == OPENRAC_PAD_SQUARE;
+            if (face) {
+                const float r = std::fmax(h / 2, (bw / p.ax) / 2 + 2.4f), cx = x + r * p.ax, cy = y + h / 2;
+                p.ellipse(cx, cy, r, r, lit ? kOrange : 0xC8D2DCFFu);
+                p.ellipse(cx, cy, r - 1.1f, r - 1.1f, kIconFill);
+                outlined(cx, y + (h - bh) / 2);
+                return 2 * r * p.ax;
+            }
+            const float w = std::fmax(h * 1.5f * p.ax, bw + 8 * p.ax), inset = 0.8f;
+            p.plate(x, y, w, h, 2.2f, lit ? kOrange : 0x262C32FFu);
+            p.plate(x + inset * p.ax, y + inset, w - 2 * inset * p.ax, h - 2 * inset, 2.2f - inset, 0xA8B0B8FFu);
+            outlined(x + w / 2, y + (h - bh) / 2);
             return w;
         }
         // A keycap: light, its key in dark.
