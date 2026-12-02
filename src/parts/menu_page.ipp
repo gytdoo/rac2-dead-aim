@@ -168,7 +168,7 @@ void art_page(const Pen& p) {
             float free_from = x0;  // where the next name may start (each kept clear of the one before)
             for (const auto& [i, name] : marks) {
                 if (i < 0 || i >= n) continue;
-                p.rect(at_(i) - 0.5f * ax, ty - 3, 1.0f * ax, 11, i == v ? kArtOrange : kArtBright);
+                p.hair(at_(i) - 0.5f * ax, ty - 3, 1.0f * ax, 11, i == v ? kArtOrange : kArtBright);
                 if (name.empty()) continue;  // (a tick alone)
                 const std::string mark = tr(name == "Up Your Arsenal" ? "UYA" : name);
                 const float mw = art_width(p, 1, 8.5f, mark);

@@ -39,6 +39,34 @@ std::string game_codes(const std::string& t) {
     return out;
 }
 
+// The pixels the page is drawn on, across and down (the window's, at the render scale: the overlay
+// does not say, so OpenGL's viewport as the page draws); 0 where it can't be read (Vulkan).
+std::pair<float, float> drawn_pixels() {
+    const openrac_api& api = s.mod->api();
+    if (api.api_minor < 4 || api.graphics == nullptr) return {0.0f, 0.0f};
+    const openrac_graphics* g = api.graphics();
+    if (g == nullptr || g->gl_proc == nullptr) return {0.0f, 0.0f};
+#if defined(_WIN32)
+    using GetIntegerv = void(__stdcall*)(unsigned, int*);
+#else
+    using GetIntegerv = void (*)(unsigned, int*);
+#endif
+    const auto get = reinterpret_cast<GetIntegerv>(g->gl_proc("glGetIntegerv"));
+    if (get == nullptr) return {0.0f, 0.0f};
+    int v[4] = {};
+    get(0x0BA2, v);  // GL_VIEWPORT
+    return {static_cast<float>(std::max(0, v[2])), static_cast<float>(std::max(0, v[3]))};
+}
+
+// A thin span of the page (`lo` to `hi`, in its units, `px` pixels to one) on whole pixels, one at
+// least: a line thinner than a pixel falls between two rows at some window sizes and is gone.
+void on_pixels(float& lo, float& hi, float px) {
+    if (px <= 0.0f) return;
+    const float thick = std::fmax(1.0f, std::round((hi - lo) * px));
+    const float from = std::round((lo + hi) / 2 * px - thick / 2);
+    lo = from / px, hi = (from + thick) / px;
+}
+
 struct Pen {
     const openrac_overlay* o;
     float ax = 1.0f;  // horizontal units for one vertical unit of true length (round things stay round)
@@ -54,7 +82,10 @@ struct Pen {
         }
         game_font = g_font.ok && openrac::overlay_has_images(o);
         art = game_font && g_art.ok;
+        const auto [w, h] = drawn_pixels();
+        px_x = w / 512.0f, px_y = h / 448.0f;
     }
+    float px_x = 0, px_y = 0;  // pixels to a unit of the page, across and down; 0 not known
     // The game's font for a text `h` tall (the port font's cell, whose capitals are 7/8 of it): the
     // small one under 9, else the large; its texels' size so that its capitals are as tall.
     int face_for(float h) const { return face >= 0 ? face : h < 9.0f ? 1 : 0; }
@@ -67,6 +98,7 @@ struct Pen {
     // are as thick on any box.
     void shape(int id, float x, float y, float w, float h, std::uint32_t c, float caps = 0.3f, bool flip_x = false,
                float unit = 0) const {
+        const bool lines = id == 228 || id == 190 || id == 157;  // the frames' edges: thin, kept whole on the pixels
         if (dry || !art || id < 0 || id >= static_cast<int>(g_art.shapes.size()) || g_art.shapes[id].aspect <= 0) return;
         const GameShape& sh = g_art.shapes[id];
         const float tw = w / ax;  // the box's true width
@@ -89,6 +121,17 @@ struct Pen {
                 } else {
                     xy[2 * k] = x + (across ? map(u, natural, tw) : u * tw) * ax;
                     xy[2 * k + 1] = y + (across ? v * h : map(v, natural, h));
+                }
+            }
+            if (lines) {
+                for (int axis = 0; axis < 2; ++axis) {
+                    const float px = axis == 0 ? px_x : px_y;
+                    float lo = xy[axis], hi = xy[axis];
+                    for (int k = 1; k < 4; ++k) lo = std::fmin(lo, xy[2 * k + axis]), hi = std::fmax(hi, xy[2 * k + axis]);
+                    if (px <= 0.0f || (hi - lo) * px >= 4.0f) continue;  // (its length, or a bevel)
+                    const float mid = (lo + hi) / 2;
+                    on_pixels(lo, hi, px);
+                    for (int k = 0; k < 4; ++k) xy[2 * k + axis] = xy[2 * k + axis] < mid ? lo : hi;
                 }
             }
             o->image_quad(o->context, g_art.white, xy, uv, c);
@@ -174,6 +217,13 @@ struct Pen {
     }
     void rect(float x, float y, float w, float h, std::uint32_t c) const {
         if (w > 0 && h > 0 && !dry) o->rect(o->context, x, y, w, h, c);
+    }
+    // A thin straight line (the smaller of w and h its thickness), whole on the pixels.
+    void hair(float x, float y, float w, float h, std::uint32_t c) const {
+        float x1 = x + w, y1 = y + h;
+        if (w / ax < h) on_pixels(x, x1, px_x);
+        else on_pixels(y, y1, px_y);
+        rect(x, y, x1 - x, y1 - y, c);
     }
     void edge(float x, float y, float w, float h, float t, std::uint32_t c) const {
         rect(x, y, w, t, c);
@@ -571,8 +621,8 @@ std::pair<float, float> art_chip(const Pen& p, bool left_side, float x, float y,
 // A leader: straight across from the chip, then up or down to the part.
 void art_leader(const Pen& p, float x0, float y0, float px, float py) {
     const std::uint32_t c = 0xC8E8FFC8u;
-    p.rect(std::fmin(x0, px), y0 - 0.4f, std::fabs(px - x0), 0.8f, c);
-    p.rect(px - 0.4f * p.ax, std::fmin(y0, py), 0.8f * p.ax, std::fabs(py - y0), c);
+    p.hair(std::fmin(x0, px), y0 - 0.4f, std::fabs(px - x0), 0.8f, c);
+    p.hair(px - 0.4f * p.ax, std::fmin(y0, py), 0.8f * p.ax, std::fabs(py - y0), c);
 }
 
 // The crosshair as the game draws it, `scale` of its size on the screen (a smaller picture of the
@@ -624,8 +674,8 @@ void reticle_preview(const Pen& p, float ccx, float ccy, float scale = 1.0f) {
 // A blueprint's grid inside a panel: square cells, faint lines.
 void art_grid(const Pen& p, float x, float y, float w, float h) {
     const float cell = 14, x0 = x + 6 * p.ax, x1 = x + w - 6 * p.ax, y0 = y + 6, y1 = y + h - 6;
-    for (float gx = x0 + cell * p.ax; gx < x1 - 2 * p.ax; gx += cell * p.ax) p.rect(gx, y0, 0.6f * p.ax, y1 - y0, 0x8FC4FF22u);
-    for (float gy = y0 + cell; gy < y1 - 2; gy += cell) p.rect(x0, gy, x1 - x0, 0.6f, 0x8FC4FF22u);
+    for (float gx = x0 + cell * p.ax; gx < x1 - 2 * p.ax; gx += cell * p.ax) p.hair(gx, y0, 0.6f * p.ax, y1 - y0, 0x8FC4FF22u);
+    for (float gy = y0 + cell; gy < y1 - 2; gy += cell) p.hair(x0, gy, x1 - x0, 0.6f, 0x8FC4FF22u);
 }
 
 // Seconds since the page first drew, for its animations.
