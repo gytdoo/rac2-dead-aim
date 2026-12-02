@@ -45,7 +45,7 @@ between the two should work; they aren't tested.
 |---|---|:---:|
 | USA v1.01 | `ntsc` | Yes |
 | USA v2.00 (Greatest Hits) | `ntsc2` | Yes |
-| PAL (Europe) | `pal` | Yes, on development builds (the 1.1.0 release has no PAL Going Commando) |
+| PAL (Europe) | `pal` | Yes |
 | Japan | | No |
 
 Every supported disc gets every feature, the new menu page included. Most of the automated testing
