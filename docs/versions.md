@@ -56,6 +56,9 @@ ran on v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00 a
   every disc. The game's own speeds and timings are PAL's.
 - **The PAL disc's Options page** is shorter than the USA discs', so Dead Aim's row sits higher in
   it.
+- **Languages**: on development builds (OpenRAC 1.35 and newer say which language the game is in),
+  the page follows the PAL disc's language: English, French, German, Spanish or Italian. The text
+  pages of older builds, and the launcher's settings list, stay English.
 
 ## Platforms
 

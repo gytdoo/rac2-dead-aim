@@ -37,6 +37,10 @@ Speed and Aim Assist, and a Quick Select button.
 - **Quick Select** is a new button choice (the game's Triangle).
 - **The left stick** changes a setting with left and right, as the d-pad does.
 - **Restore Defaults** asks in the page's own panel instead of the game's question.
+- **The page speaks the game's language**: English, French, German, Spanish or Italian, as the PAL
+  disc is set, in the game's own font (its accented letters too). Its weapons, gadgets and options
+  go by the game's own names in each language, and the other games by the names they had in Europe
+  (Ratchet: Gladiator, Ratchet and Clank 3); on the PAL disc the English page uses them too.
 - **The previews**: Ratchet is a hologram at his size in play, switching on as each preview comes
   up. Crosshair shows the game's own reticles weapon by weapon, behind him and in first person, so
   both Offs show what each view keeps. Aim Movement shows both sticks and the camera's glide into

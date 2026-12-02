@@ -4,6 +4,41 @@
 
 // The picture is 512 x 448 units, stretched to the window; the overlay's text keeps its shape, so
 // its width tells the stretch: a font cell is 6 by 8 pixels.
+// A text (UTF-8) in the game's own codes: ASCII as it is; the PAL font's accented vowels (0x80 on:
+// A a E e I i O o U u, each acute, grave, circumflex, diaeresis; drawn as the letter and its accent),
+// then Ñ ñ Ç ç ß … ¡ ¿ œ (0xA8 on), as the PAL disc's own text has them. Anything else: "?".
+std::string game_codes(const std::string& t) {
+    bool plain = true;
+    for (const unsigned char ch : t) plain = plain && ch < 0x80;
+    if (plain) return t;
+    static const char32_t kVowels[40] = {
+        U'Á', U'À', U'Â', U'Ä', U'á', U'à', U'â', U'ä', U'É', U'È', U'Ê', U'Ë', U'é', U'è', U'ê', U'ë', U'Í', U'Ì', U'Î', U'Ï',
+        U'í', U'ì', U'î', U'ï', U'Ó', U'Ò', U'Ô', U'Ö', U'ó', U'ò', U'ô', U'ö', U'Ú', U'Ù', U'Û', U'Ü', U'ú', U'ù', U'û', U'ü'};
+    static const char32_t kOthers[9] = {U'Ñ', U'ñ', U'Ç', U'ç', U'ß', U'…', U'¡', U'¿', U'œ'};
+    std::string out;
+    for (std::size_t i = 0; i < t.size();) {
+        const unsigned char b = static_cast<unsigned char>(t[i]);
+        char32_t cp = b;
+        int n = 1;
+        if (b >= 0xF0) n = 4, cp = b & 0x07;
+        else if (b >= 0xE0) n = 3, cp = b & 0x0F;
+        else if (b >= 0xC0) n = 2, cp = b & 0x1F;
+        for (int k = 1; k < n && i + k < t.size(); ++k) cp = (cp << 6) | (static_cast<unsigned char>(t[i + k]) & 0x3F);
+        i += static_cast<std::size_t>(n);
+        if (cp < 0x80) {
+            out += static_cast<char>(cp);
+            continue;
+        }
+        char code = '?';
+        for (int k = 0; k < 40; ++k)
+            if (kVowels[k] == cp) code = static_cast<char>(0x80 + k);
+        for (int k = 0; k < 9; ++k)
+            if (kOthers[k] == cp) code = static_cast<char>(0xA8 + k);
+        out += code;
+    }
+    return out;
+}
+
 struct Pen {
     const openrac_overlay* o;
     float ax = 1.0f;  // horizontal units for one vertical unit of true length (round things stay round)
@@ -106,10 +141,11 @@ struct Pen {
         if (c >= kGlyphCount) return 0;
         return g_font.glyph[face][c][3] * texel_for(face, h) * ax;
     }
-    void game_text(float x, float y, float h, std::uint32_t c, const std::string& t) const {
+    void game_text(float x, float y, float h, std::uint32_t c, const std::string& utf8) const {
         const int face = face_for(h);
         const float s = texel_for(face, h);
         const float top = y - kCapTop[face] * s;  // the capitals' top where the port's would be
+        const std::string t = game_codes(utf8);
         for (const unsigned char ch : t) {
             if (ch >= 0x10 && ch <= 0x19) {
                 const char one[2] = {static_cast<char>(ch), 0};
@@ -122,6 +158,16 @@ struct Pen {
                 const float u0 = g[0] / 256.0f, v0 = g[1] / 128.0f, u1 = (g[0] + 16) / 256.0f, v1 = (g[1] + 16) / 128.0f;
                 const float uv[8] = {u0, v0, u1, v0, u0, v1, u1, v1};
                 o->image_quad(o->context, g_font.image[face], xy, uv, c);
+                if (ch >= 0x80 && ch < 0xA8) {
+                    // An accented vowel: its accent too, the glyph 0x40 on, as the game's printer
+                    // draws it (FontPrintScaled): across by that glyph's advance, down by its top.
+                    const std::uint8_t* a = g_font.glyph[face][ch + 0x40];
+                    const float ax_ = x + a[3] * s * ax, ay = top + static_cast<float>(static_cast<std::int8_t>(a[2])) * s;
+                    const float axy[8] = {ax_, ay, ax_ + w, ay, ax_, ay + hh, ax_ + w, ay + hh};
+                    const float au0 = a[0] / 256.0f, av0 = a[1] / 128.0f, au1 = (a[0] + 16) / 256.0f, av1 = (a[1] + 16) / 128.0f;
+                    const float auv[8] = {au0, av0, au1, av0, au0, av1, au1, av1};
+                    o->image_quad(o->context, g_font.image[face], axy, auv, c);
+                }
             }
             x += game_advance(face, h, ch);
         }
@@ -136,9 +182,9 @@ struct Pen {
         rect(x + w - t * ax, y + t, t * ax, h - 2 * t, c);
     }
     // Text in the game's font (the page is drawn only with it), in the mixed case its menus use.
-    float width(float h, const std::string& t) const {
+    float width(float h, const std::string& utf8) const {
         float w = 0;
-        for (const unsigned char ch : t) w += game_advance(face_for(h), h, ch);
+        for (const unsigned char ch : game_codes(utf8)) w += game_advance(face_for(h), h, ch);
         return w;
     }
     void text(float x, float y, float h, std::uint32_t c, const std::string& t) const {
@@ -757,19 +803,19 @@ void visual_buttons(const Pen& p, float x, float y, float w, float h, int cursor
         {art::kCross, OPENRAC_PAD_CROSS, 10, "Jump"}, {art::kSquare, OPENRAC_PAD_SQUARE, 30, "Wrench"}};
     float chips_w = 0, col_w = 0;  // the chips to the right (true units); the legend's column
     for (const auto& f : face) {
-        chips_w = std::fmax(chips_w, chip_w(0, f.text) / p.ax);
-        col_w = std::fmax(col_w, chip_w(f.bit, f.text));
+        chips_w = std::fmax(chips_w, chip_w(0, tr(f.text)) / p.ax);
+        col_w = std::fmax(col_w, chip_w(f.bit, tr(f.text)));
     }
     // The layout is the same whatever is chosen or set (the page holds still as the cursor moves
     // and values change): each shoulder's room is its widest action's, and L3's chip always has room.
     std::string shoulder_text[4];
     float shoulder_w[4];
     for (int i = 0; i < 4; ++i) {
-        shoulder_text[i] = (others_shoulders() & (1u << i)) != 0 ? std::string("Other Mod") : title_case(strafe::action_name(s.config.actions[i]));
+        shoulder_text[i] = (others_shoulders() & (1u << i)) != 0 ? tr("Other Mod") : tr(title_case(strafe::action_name(s.config.actions[i])));
         shoulder_w[i] = 0;
         for (int a = 0; a < strafe::kActionCount; ++a) {
             if (static_cast<strafe::Action>(a) == strafe::Action::None) continue;
-            shoulder_w[i] = std::fmax(shoulder_w[i], chip_w(bit_of_row[i], title_case(strafe::action_name(static_cast<strafe::Action>(a)))));
+            shoulder_w[i] = std::fmax(shoulder_w[i], chip_w(bit_of_row[i], tr(title_case(strafe::action_name(static_cast<strafe::Action>(a))))));
         }
     }
     const bool l3_chip = s.config.l3 != strafe::Action::None || cursor == 6;
@@ -828,7 +874,7 @@ void visual_buttons(const Pen& p, float x, float y, float w, float h, int cursor
     if (!legend) {
         const float face_y = (a.y[art::kTriangle] + a.y[art::kCross]) / 2, fx = cx + half_w + 4 * p.ax;
         for (const auto& f : face) {
-            const auto ends = art_chip(p, false, fx, face_y + f.dy, 0, f.text, (lit >> f.slot) & 1);
+            const auto ends = art_chip(p, false, fx, face_y + f.dy, 0, tr(f.text), (lit >> f.slot) & 1);
             art_leader(p, ends.first, face_y + f.dy, a.x[f.slot], a.y[f.slot]);
         }
     } else {
@@ -836,17 +882,17 @@ void visual_buttons(const Pen& p, float x, float y, float w, float h, int cursor
         const float x0 = std::fmax(x + 8 * p.ax, cx - lw / 2), ly0 = stick_y + legend_gap;
         for (int i = 0; i < 4; ++i) {
             const int col = i % legend_cols, row = i / legend_cols;
-            art_chip(p, false, x0 + col * (col_w + col_gap), ly0 + row * 17.0f, face[i].bit, face[i].text, (lit >> face[i].slot) & 1);
+            art_chip(p, false, x0 + col * (col_w + col_gap), ly0 + row * 17.0f, face[i].bit, tr(face[i].text), (lit >> face[i].slot) & 1);
         }
     }
     // The sticks, below.
     const struct { int slot; const char* text; bool left; } sticks[] = {{art::kLstick, "Walk, Run", true}, {art::kRstick, "Look Around", false}};
     for (const auto& st : sticks) {
-        art_chip(p, st.left, a.x[st.slot] + (st.left ? 8 : -8) * p.ax, stick_y, 0, st.text, (lit >> st.slot) & 1);
+        art_chip(p, st.left, a.x[st.slot] + (st.left ? 8 : -8) * p.ax, stick_y, 0, tr(st.text), (lit >> st.slot) & 1);
         art_leader(p, a.x[st.slot], stick_y - 6.5f, a.x[st.slot], a.y[st.slot]);
     }
     // L3's action, under the left stick's, when it has one (or its row is chosen).
     if (l3_chip)
-        art_chip(p, true, a.x[art::kLstick] + 8 * p.ax, stick_y + 16, OPENRAC_PAD_L3, title_case(strafe::action_name(s.config.l3)),
+        art_chip(p, true, a.x[art::kLstick] + 8 * p.ax, stick_y + 16, OPENRAC_PAD_L3, tr(title_case(strafe::action_name(s.config.l3))),
                  (lit >> art::kLstick) & 1);
 }

@@ -41,7 +41,7 @@ void art_page(const Pen& p) {
             need = std::fmax(need, (is_shoulder(row.label) ? 22 * ax : art_width(p, 0, ts, row.label)) + widest);
         }
         float tabs = button_icon(measure, 0, 0, 12, OPENRAC_PAD_L1) + button_icon(measure, 0, 0, 12, OPENRAC_PAD_R1) + 12 * ax;
-        for (int t = 0; t < tab_count(); ++t) tabs += art_width(p, 0, 11, g_tabs[t].name) + 24 * ax;
+        for (int t = 0; t < tab_count(); ++t) tabs += art_width(p, 0, 11, tr(g_tabs[t].name)) + 24 * ax;
         return std::fmax(need + 70 * ax, tabs);
     };
     // The plan: the picture's box (v) on the left, the options' column (c) on the right, across the
@@ -87,7 +87,8 @@ void art_page(const Pen& p) {
             const float x = x0 + t * (tw + 4 * ax);
             const bool on = t == g_tab;
             art_plate(p, x, ty, tw, 22, on);
-            art_text(p, 0, x + tw / 2 - art_width(p, 0, 11, g_tabs[t].name) / 2, ty + 6, 11, on ? kArtText : kArtTextDim, g_tabs[t].name);
+            const std::string name = tr(g_tabs[t].name);
+            art_text(p, 0, x + tw / 2 - art_width(p, 0, 11, name) / 2, ty + 6, 11, on ? kArtText : kArtTextDim, name);
         }
     }
     // The picture.
@@ -136,10 +137,18 @@ void art_page(const Pen& p) {
             yy += 21;
         }
         const bool track = row.slider && values.size() > 1;
-        for (const std::string& line : art_wrap(p, 0, 10.5f, row.help, text_w)) {
-            if (yy + 12 > iy + ih - (track ? 40 : 8)) break;
-            art_text(p, 0, x0, yy, 10.5f, kArtText, line);
-            yy += 15;
+        // Its words as large as fit above the slider (a longer language's in smaller letters).
+        const float room = iy + ih - (track ? 40 : 8) - yy;
+        float th = 10.5f;
+        std::vector<std::string> lines = art_wrap(p, 0, th, row.help, text_w);
+        while (th > 8.0f && (lines.size() - 1) * th * (15.0f / 10.5f) + th * (12.0f / 10.5f) > room) {
+            th -= 0.5f;
+            lines = art_wrap(p, 0, th, row.help, text_w);
+        }
+        for (const std::string& line : lines) {
+            if (yy + th * (12.0f / 10.5f) > iy + ih - (track ? 40 : 8)) break;
+            art_text(p, 0, x0, yy, th, kArtText, line);
+            yy += th * (15.0f / 10.5f);
         }
         if (track) {
             // The slider: its track, the place set lit, the named settings marked and labelled.
@@ -161,7 +170,7 @@ void art_page(const Pen& p) {
                 if (i < 0 || i >= n) continue;
                 p.rect(at_(i) - 0.5f * ax, ty - 3, 1.0f * ax, 11, i == v ? kArtOrange : kArtBright);
                 if (name.empty()) continue;  // (a tick alone)
-                const std::string mark = name == "Up Your Arsenal" ? "UYA" : name;
+                const std::string mark = tr(name == "Up Your Arsenal" ? "UYA" : name);
                 const float mw = art_width(p, 1, 8.5f, mark);
                 const float mx = std::clamp(at_(i) - mw / 2, free_from, std::fmax(free_from, x0 + text_w - mw));
                 art_text(p, 1, mx, ty + 11, 8.5f, i == v ? kArtOrange : kArtTextDim, mark);
@@ -172,10 +181,10 @@ void art_page(const Pen& p) {
     }
     // The buttons.
     art_panel(p, 12, bottom + gutter, 488, 442 - bottom - gutter, kArtDeep, 50);
-    using Prompts = std::vector<std::pair<std::vector<std::uint32_t>, const char*>>;
-    const Prompts items = g_confirm ? Prompts{{{OPENRAC_PAD_CROSS}, "Restore"}, {{OPENRAC_PAD_CIRCLE}, "Cancel"}}
-                                    : Prompts{{{OPENRAC_PAD_CROSS}, "Change"}, {{OPENRAC_PAD_L1, OPENRAC_PAD_R1}, "Tabs"},
-                                              {{OPENRAC_PAD_SQUARE}, "Defaults"}, {{OPENRAC_PAD_TRIANGLE}, "Back"}};
+    using Prompts = std::vector<std::pair<std::vector<std::uint32_t>, std::string>>;
+    const Prompts items = g_confirm ? Prompts{{{OPENRAC_PAD_CROSS}, tr("Restore")}, {{OPENRAC_PAD_CIRCLE}, tr("Cancel")}}
+                                    : Prompts{{{OPENRAC_PAD_CROSS}, tr("Change")}, {{OPENRAC_PAD_L1, OPENRAC_PAD_R1}, tr("Tabs")},
+                                              {{OPENRAC_PAD_SQUARE}, tr("Defaults")}, {{OPENRAC_PAD_TRIANGLE}, tr("Back")}};
     float total = 0;
     for (const auto& it : items) {
         for (std::uint32_t b : it.first) total += button_icon(measure, 0, 0, 12, b) + 2 * ax;
@@ -192,7 +201,7 @@ void art_page(const Pen& p) {
         p.rect(0, 0, 512, bottom, 0x020A14B4u);
         const float w = 300 * ax, h = 84, x = 256 - w / 2, y = 168;
         art_panel(p, x, y, w, h);
-        const std::string title = "Restore Defaults", body = "Every Dead Aim setting goes back to its default.";
+        const std::string title = tr("Restore Defaults"), body = tr("Every Dead Aim setting goes back to its default.");
         art_text(p, 0, 256 - art_width(p, 0, 13, title) / 2, y + 14, 13, kArtOrange, title);
         float yy = y + 38;
         for (const std::string& line : art_wrap(p, 0, 10.5f, body, w - 32 * ax)) {
@@ -215,6 +224,7 @@ void menu_overlay(void*, const openrac_overlay* o) {
 #ifdef DEAD_AIM_TEST_CLOCK
     ++g_test_frames;
 #endif
+    const LangScope lang(game_lang(*s.mod));  // the page in the game's own language
     const Pen p(o);
     if (p.art) art_page(p);
 }

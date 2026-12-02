@@ -739,7 +739,7 @@ float scene_crosshair(const Pen& p, float x, float y, float w, float h, float t)
         if (gun.extra == PreviewGun::Blink && !red && static_cast<int>(u * 60) % 21 >= 11) reticle_picture(p, cx, cy, 32, overlay, kPreviewRed);
         if (!reticle_picture(p, cx, cy, gun.type, scale, red ? kPreviewRed : kPreviewGreen)) reticle_preview(p, cx, cy, 1.0f);
     }
-    art_chip(p, false, x + 10 * p.ax, y + 16, aim_button(), "Aim", aiming);
+    art_chip(p, false, x + 10 * p.ax, y + 16, aim_button(), tr("Aim"), aiming);
     return -1;
 }
 
@@ -860,7 +860,7 @@ float scene_aim_control(const Pen& p, float x, float y, float w, float h, float 
     const bool stepping = walks(at);
     if (him) sc.ratchet(pos, yaw, stepping ? walked * 5.5f : std::round(walked * 5.5f / kPi) * kPi, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
-    art_chip(p, false, x + 10 * p.ax, y + 16, aim_button(), "Aim", aiming);
+    art_chip(p, false, x + 10 * p.ax, y + 16, aim_button(), tr("Aim"), aiming);
     // Both sticks: the left (walking) at the left, the right (looking) at the right.
     const float rx = at > look_from && at < look_from + look_for ? 0.7f * std::cos(2 * kPi * (at - look_from) / look_for) : 0.0f;
     stick_inset(p, x + 30 * p.ax, y + h - 30, 0, at < stop ? -0.9f : 0.0f);

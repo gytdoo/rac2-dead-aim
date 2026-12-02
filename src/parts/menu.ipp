@@ -37,14 +37,14 @@ std::string title_case(std::string t) {
 template <std::size_t N>
 std::vector<std::string> menu_names(const char* const (&names)[N]) {
     std::vector<std::string> v;
-    for (const char* name : names) v.push_back(title_case(name));
+    for (const char* name : names) v.push_back(tr(title_case(name)));
     return v;
 }
 
 // The actions as the menu names them (the manifest's names, strafe::kActions).
 std::vector<std::string> menu_actions() {
     std::vector<std::string> names;
-    for (int i = 0; i < strafe::kActionCount; ++i) names.push_back(title_case(strafe::action_name(static_cast<strafe::Action>(i))));
+    for (int i = 0; i < strafe::kActionCount; ++i) names.push_back(tr(title_case(strafe::action_name(static_cast<strafe::Action>(i)))));
     return names;
 }
 
@@ -149,7 +149,7 @@ bool on_keys();  // (menu_draw.ipp)
 // button or setting does there now.
 void taken_by(Row& row, const char* mod_name, std::string what) {
     row.off = true;
-    row.choices = [mod_name] { return std::vector<std::string>{mod_name}; };
+    row.choices = [mod_name] { return std::vector<std::string>{tr(mod_name)}; };
     row.current = [] { return 0; };
     row.set = [](int) {};
     row.help = std::move(what);
@@ -158,10 +158,10 @@ void taken_by(Row& row, const char* mod_name, std::string what) {
 std::vector<Row> buttons_rows() {
     std::vector<Row> rows;
     Row lock;
-    lock.label = "Lock Strafe";
-    lock.help = s.lock == Lock::Off      ? "Ratchet turns freely, facing where he runs."
-                : s.lock == Lock::Weapon ? "Only locks the camera to Ratchet's back when a weapon is equipped, not counting the wrench."
-                                         : "Locks Ratchet's back to the camera at all times, even when the wrench is equipped.";
+    lock.label = tr("Lock Strafe");
+    lock.help = tr(s.lock == Lock::Off      ? "Ratchet turns freely, facing where he runs."
+                   : s.lock == Lock::Weapon ? "Only locks the camera to Ratchet's back when a weapon is equipped, not counting the wrench."
+                                            : "Locks Ratchet's back to the camera at all times, even when the wrench is equipped.");
     lock.choices = [] { return menu_names(kLockNames); };
     lock.current = [] { return static_cast<int>(s.lock); };
     lock.set = [](int i) {
@@ -170,10 +170,10 @@ std::vector<Row> buttons_rows() {
     };
     rows.push_back(lock);
     Row crouch;
-    crouch.label = "Wrench/Crouch";
-    crouch.help = s.crouch == CrouchMode::Standard    ? "Ratchet stops in place to crouch, and the wrench does not follow your crosshair."
-                  : s.crouch == CrouchMode::Deadlocked ? "Crouch and wrench throw no longer stop Ratchet mid stride. Wrench throws go where you aim in lock strafe."
-                                                       : "Same as Deadlocked, with wrench throws in the air too.";
+    crouch.label = tr("Wrench/Crouch");
+    crouch.help = tr(s.crouch == CrouchMode::Standard    ? "Ratchet stops in place to crouch, and the wrench does not follow your crosshair."
+                     : s.crouch == CrouchMode::Deadlocked ? "Crouch and wrench throw no longer stop Ratchet mid stride. Wrench throws go where you aim in lock strafe."
+                                                          : "Same as Deadlocked, with wrench throws in the air too.");
     crouch.choices = [] { return menu_names(kCrouchNames); };
     crouch.current = [] { return static_cast<int>(s.crouch); };
     crouch.set = [](int i) {
@@ -195,19 +195,19 @@ std::vector<Row> buttons_rows() {
     };
     const auto does = [&buttons_for](strafe::Action a) -> std::string {
         switch (a) {
-            case strafe::Action::HoldStrafe: return "Swaps strafing on or off while the button is held down.";
-            case strafe::Action::ToggleStrafe: return "Press to swap strafing on or off; press again to swap back.";
-            case strafe::Action::Jump: return "Ratchet jumps, double jumps, sideflips and more.";
-            case strafe::Action::Fire: return "Equips the last weapon used, or fires the one in hand.";
+            case strafe::Action::HoldStrafe: return tr("Swaps strafing on or off while the button is held down.");
+            case strafe::Action::ToggleStrafe: return tr("Press to swap strafing on or off; press again to swap back.");
+            case strafe::Action::Jump: return tr("Ratchet jumps, double jumps, sideflips and more.");
+            case strafe::Action::Fire: return tr("Equips the last weapon used, or fires the one in hand.");
             case strafe::Action::Crouch:
-                return "Ratchet crouches. Crouch and " + buttons_for(strafe::Action::Wrench, OPENRAC_UI_SQUARE) + " throws the wrench; Crouch and "
-                       + buttons_for(strafe::Action::Jump, OPENRAC_UI_CROSS) + " jumps high or long.";
-            case strafe::Action::Aim: return "Stay in aim view by keeping the button held down. Letting go exits.";
-            case strafe::Action::ToggleAim: return "Press to enter aim view; press again to exit.";
-            case strafe::Action::Wrench: return "Attack, or turn bolt cranks.";
-            case strafe::Action::Throw: return "Crouch and Wrench in one button: throws the wrench.";
-            case strafe::Action::QuickSelect: return "Opens the Quick Select, as " OPENRAC_UI_TRIANGLE " does.";
-            default: return "Does nothing.";
+                return trf("Ratchet crouches. Crouch and {0} throws the wrench; Crouch and {1} jumps high or long.",
+                           {buttons_for(strafe::Action::Wrench, OPENRAC_UI_SQUARE), buttons_for(strafe::Action::Jump, OPENRAC_UI_CROSS)});
+            case strafe::Action::Aim: return tr("Stay in aim view by keeping the button held down. Letting go exits.");
+            case strafe::Action::ToggleAim: return tr("Press to enter aim view; press again to exit.");
+            case strafe::Action::Wrench: return tr("Attack, or turn bolt cranks.");
+            case strafe::Action::Throw: return tr("Crouch and Wrench in one button: throws the wrench.");
+            case strafe::Action::QuickSelect: return tr("Opens the Quick Select, as " OPENRAC_UI_TRIANGLE " does.");
+            default: return tr("Does nothing.");
         }
     };
     const std::uint8_t passed = others_shoulders();
@@ -215,24 +215,24 @@ std::vector<Row> buttons_rows() {
         Row row = action_row(icons[i], does(s.config.actions[i]), &s.config.actions[i], strafe::kShoulderInfo[i].key);
         if ((passed & (1u << i)) != 0) {
             taken_by(row, "Contextual Wrench mod",
-                     i == strafe::kShoulderL2 ? "Strafes, and with " OPENRAC_UI_R2 " locks on and fires. Dead Aim leaves this button to it."
-                                              : "Fires, and with " OPENRAC_UI_SQUARE " throws the wrench. Dead Aim leaves this button to it.");
+                     tr(i == strafe::kShoulderL2 ? "Strafes, and with " OPENRAC_UI_R2 " locks on and fires. Dead Aim leaves this button to it."
+                                                 : "Fires, and with " OPENRAC_UI_SQUARE " throws the wrench. Dead Aim leaves this button to it."));
         }
         rows.push_back(row);
     }
     // L3, the left stick pressed in: free in the game, so Nothing is one of its choices.
-    std::string l3_help = s.config.l3 == strafe::Action::None ? "Pressing the left stick in does nothing, as the game shipped."
+    std::string l3_help = s.config.l3 == strafe::Action::None ? tr("Pressing the left stick in does nothing, as the game shipped.")
                                                                : does(s.config.l3);
     rows.push_back(action_row("L3", l3_help, &s.config.l3, "l3", true));
     Row gadgets;
-    gadgets.label = "Auto Gadgets";
-    gadgets.help = g_auto.tier == AutoTier::Off       ? "Equip gadgets yourself, just like in 2003."
-                   : g_auto.tier == AutoTier::Swingshot ? "Only the Swingshot equips and unequips itself when needed."
-                                                        : "All gadgets equip and unequip themselves when needed.";
+    gadgets.label = tr("Auto Gadgets");
+    gadgets.help = tr(g_auto.tier == AutoTier::Off       ? "Equip gadgets yourself, just like in 2003."
+                      : g_auto.tier == AutoTier::Swingshot ? "Only the Swingshot equips and unequips itself when needed."
+                                                           : "All gadgets equip and unequip themselves when needed.");
     gadgets.choices = [] { return menu_names(kAutoNames); };
     gadgets.current = [] { return static_cast<int>(g_auto.tier); };
     if (others().auto_gadgets) {
-        taken_by(gadgets, "Auto Gadgets mod", OPENRAC_UI_CIRCLE " at a gadget's target equips it. Dead Aim's own stays off.");
+        taken_by(gadgets, "Auto Gadgets mod", tr(OPENRAC_UI_CIRCLE " at a gadget's target equips it. Dead Aim's own stays off."));
     } else gadgets.set = [](int i) {
         g_auto.tier = static_cast<AutoTier>(i);
         save_setting("auto_gadgets", std::string(kAutoValues[i]));
@@ -268,10 +268,10 @@ void set_camera_invert(int i) {
 std::vector<Row> camera_rows() {
     std::vector<Row> rows;
     Row style;
-    style.label = "Style";
+    style.label = tr("Style");
     style.key = "camera_style";
-    style.help = s.modern ? "The Dead Aim camera and aim, based on Deadlocked and Up Your Arsenal."
-                          : "The unmodified Going Commando camera and aim. Dimmed settings are Modern's.";
+    style.help = tr(s.modern ? "The Dead Aim camera and aim, based on Deadlocked and Up Your Arsenal."
+                             : "The unmodified Going Commando camera and aim. Dimmed settings are Modern's.");
     style.choices = [] { return menu_names(kStyleNames); };
     style.current = [] { return s.modern ? 0 : 1; };
     style.set = [](int i) {
@@ -280,10 +280,10 @@ std::vector<Row> camera_rows() {
     };
     rows.push_back(style);
     Row distance;
-    distance.label = "Position";
+    distance.label = tr("Position");
     distance.key = "camera_distance";
-    distance.help = s.distance_style == 0 ? "Pulled back and level, like Deadlocked and Up Your Arsenal."
-                                          : "Closer in and tilted down to see further ahead, like Going Commando.";
+    distance.help = tr(s.distance_style == 0 ? "Pulled back and level, like Deadlocked and Up Your Arsenal."
+                                             : "Closer in and tilted down to see further ahead, like Going Commando.");
     distance.choices = [] { return menu_names(kDistanceNames); };
     distance.current = [] { return s.distance_style; };
     distance.set = [](int i) {
@@ -292,9 +292,9 @@ std::vector<Row> camera_rows() {
     };
     rows.push_back(distance);
     Row aim;
-    aim.label = "Aim Movement";
+    aim.label = tr("Aim Movement");
     aim.key = "aim_control";
-    aim.help = s.aim_move ? "Aim becomes first person mode." : "Going Commando's original behavior. Stand in place while aiming.";
+    aim.help = tr(s.aim_move ? "Aim becomes first person mode." : "Going Commando's original behavior. Stand in place while aiming.");
     aim.choices = [] { return menu_names(kAimNames); };
     aim.current = [] { return s.aim_move ? 0 : 1; };
     aim.set = [](int i) {
@@ -305,14 +305,14 @@ std::vector<Row> camera_rows() {
     // The crosshair: Off (none at all), Off in Third Person (the game's own first-person reticle
     // kept, as it shipped), then its size in tenths, 10 to 150 percent.
     Row crosshair;
-    crosshair.label = "Crosshair";
+    crosshair.label = tr("Crosshair");
     crosshair.key = "crosshair_size";
     crosshair.slider = true;
-    crosshair.help = "Change the size of the crosshair, turn it off in only third person, or off globally.";
+    crosshair.help = tr("Change the size of the crosshair, turn it off in only third person, or off globally.");
     crosshair.marks = {{0, "Off"}, {1, ""}};  // (a tick for Off in Third Person: the value over it names it)
     crosshair.choices = [] {
-        std::vector<std::string> v{"Off", "Off in Third Person"};
-        for (int p = 10; p <= 150; p += 10) v.push_back(std::to_string(p) + " Percent");
+        std::vector<std::string> v{tr("Off"), tr("Off in Third Person")};
+        for (int p = 10; p <= 150; p += 10) v.push_back(trf("{0} Percent", {std::to_string(p)}));
         return v;
     };
     crosshair.current = [] {
@@ -328,11 +328,11 @@ std::vector<Row> camera_rows() {
     };
     rows.push_back(crosshair);
     Row speed;
-    speed.label = "Turn Speed";
+    speed.label = tr("Turn Speed");
     speed.key = "camera_speed";
     // Standard: the game's own Camera page's rotation speed, read and set as it is there.
-    speed.help = s.modern ? "Speed the camera turns at with the analog stick."
-                          : "The camera rotation speed from the game's own Camera options.";
+    speed.help = tr(s.modern ? "Speed the camera turns at with the analog stick."
+                             : "The camera rotation speed from the game's own Camera options.");
     speed.slider = s.modern;
     if (s.modern) {
         for (int i = 0; i < kTurnSteps_count; ++i) {
@@ -343,7 +343,7 @@ std::vector<Row> camera_rows() {
         if (!s.modern) return std::vector<std::string>(std::begin(kGameSpeedNames), std::end(kGameSpeedNames));
         std::vector<std::string> v;
         for (const TurnStep& t : kTurnSteps)  // Deadlocked's own speeds by their names
-            v.push_back(t.preset != nullptr ? std::string(t.preset) : std::to_string(std::lround(t.scale * 100.0f)) + " Percent");
+            v.push_back(t.preset != nullptr ? tr(t.preset) : trf("{0} Percent", {std::to_string(std::lround(t.scale * 100.0f))}));
         return v;
     };
     speed.current = [] {
@@ -362,7 +362,7 @@ std::vector<Row> camera_rows() {
     // Vertical Sensitivity: one slider of the vertical speed as a share of the horizontal, Deadlocked's
     // (two-thirds) and Up Your Arsenal's (four-thirds) on it by name; any other is the Custom setting.
     Row vertical;
-    vertical.label = "Vertical Sensitivity";
+    vertical.label = tr("Vertical Sensitivity");
     vertical.key = "vertical_sensitivity";
     vertical.slider = true;
     // Deadlocked's and Up Your Arsenal's shares marked under it.
@@ -376,8 +376,8 @@ std::vector<Row> camera_rows() {
     vertical.choices = [] {
         std::vector<std::string> v;
         for (const float share : vertical_steps()) {  // the two games' own shares by name
-            v.push_back(share == kVerticalShare[0] ? "Deadlocked" : share == kVerticalShare[1] ? "Up Your Arsenal"
-                                                   : std::to_string(static_cast<int>(std::lround(share * 100))) + " Percent");
+            v.push_back(share == kVerticalShare[0] ? tr("Deadlocked") : share == kVerticalShare[1] ? tr("Up Your Arsenal")
+                                                   : trf("{0} Percent", {std::to_string(static_cast<int>(std::lround(share * 100)))}));
         }
         return v;
     };
@@ -402,11 +402,11 @@ std::vector<Row> camera_rows() {
             save_setting("vertical_sensitivity_custom", static_cast<double>(share));
         }
     };
-    vertical.help = "The ratio the stick turns on its axes.";
+    vertical.help = tr("The ratio the stick turns on its axes.");
     rows.push_back(vertical);
     // Invert Camera: the game's own camera rows, read and set as they are now.
     Row invert;
-    invert.label = "Invert Settings";
+    invert.label = tr("Invert Settings");
     invert.key = "camera_invert";
     invert.choices = [] { return menu_names(kInvertNames); };
     invert.current = [] { return camera_invert_now(); };
@@ -417,23 +417,23 @@ std::vector<Row> camera_rows() {
     };
     {
         const int now = camera_invert_now();
-        invert.help = now == 0   ? "Up on the stick looks down. Left on the stick looks right."
-                      : now == 1 ? "Up on the stick looks up. Left on the stick looks right."
-                      : now == 2 ? "Up on the stick looks down. Left on the stick looks left."
-                                 : "Up on the stick looks up. Left on the stick looks left.";
+        invert.help = tr(now == 0   ? "Up on the stick looks down. Left on the stick looks right."
+                         : now == 1 ? "Up on the stick looks up. Left on the stick looks right."
+                         : now == 2 ? "Up on the stick looks down. Left on the stick looks left."
+                                    : "Up on the stick looks up. Left on the stick looks left.");
     }
     rows.push_back(invert);
     Row assist;
-    assist.label = "Aim Assist";
+    assist.label = tr("Aim Assist");
     assist.key = "aim_assist";
     assist.slider = true;
-    assist.help = s.assist_style == 0 ? "The stick is never slowed or pulled." : "When aiming near an enemy, the stick slows and follows.";
+    assist.help = tr(s.assist_style == 0 ? "The stick is never slowed or pulled." : "When aiming near an enemy, the stick slows and follows.");
     assist.marks = {{0, "Off"}, {kAssistUya, "UYA"}, {kAssistDeadlocked, "Deadlocked"}};
     assist.choices = [] {
         std::vector<std::string> v;
         for (const AssistStep& a : kAssistSteps) {  // the two games' own by name
-            v.push_back(a.strength <= 0.0f ? "Off" : a.strength == 0.75f ? "Up Your Arsenal" : a.strength == 1.0f ? "Deadlocked"
-                                                    : std::to_string(std::lround(a.strength * 100.0f)) + " Percent");
+            v.push_back(a.strength <= 0.0f ? tr("Off") : a.strength == 0.75f ? tr("Up Your Arsenal") : a.strength == 1.0f ? tr("Deadlocked")
+                                                    : trf("{0} Percent", {std::to_string(std::lround(a.strength * 100.0f))}));
         }
         return v;
     };
@@ -444,12 +444,10 @@ std::vector<Row> camera_rows() {
     };
     rows.push_back(assist);
     // Standard: the game's own camera, aim and crosshairs: the rest kept, dim, but for the game's own
-    // camera options (Invert Camera, and Camera Speed as its rotation speed).
+    // camera options (Invert Settings, and Turn Speed as its rotation speed): by their settings, not
+    // their labels (renamed, and in the player's language).
     if (!s.modern) {
-        for (std::size_t r = 1; r < rows.size(); ++r) {
-            const std::string& l = rows[r].label;
-            rows[r].off = !(l == "Invert Camera" || l == "Camera Speed");
-        }
+        for (std::size_t r = 1; r < rows.size(); ++r) rows[r].off = !(rows[r].key == "camera_invert" || rows[r].key == "camera_speed");
     }
     return rows;
 }

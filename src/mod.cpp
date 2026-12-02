@@ -96,6 +96,7 @@ using openrac::gaddr;
 #include "parts/aim.ipp"
 #include "parts/openrac_input.ipp"
 #include "parts/frame.ipp"
+#include "parts/lang.ipp"
 #include "parts/menu.ipp"
 #include "parts/game_art.ipp"
 #include "parts/menu_draw.ipp"
