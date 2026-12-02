@@ -245,7 +245,14 @@ void throw_ask(const openrac::Mod& mod, const openrac::Memory& memory, bool stra
 // the arm posed.
 void toss_tick(const openrac::Mod& mod) {
     const auto memory = mod.memory();
-    if (s.crouch != CrouchMode::Standard) throw_steps(mod, memory);
+    if (s.crouch == CrouchMode::Standard && (g_toss.step == ThrowStep::Swapping || g_toss.step == ThrowStep::Thrown)) {
+        // The setting changed in the middle of a throw: the throw dropped, the weapon given back.
+        toss_cancel(mod);
+        g_toss.step = ThrowStep::GivingBack;
+        g_toss.step_ticks = 0;
+    }
+    // (Paused, its waits wait too.)
+    if (mod.play_status().phase == OPENRAC_PLAY_PLAYING) throw_steps(mod, memory);
     if (s.crouch == CrouchMode::Standard || !toss_ok(mod, memory, false)) {
         g_toss.sampled = false;
         if (g_toss.hand != 0 || g_toss.posed) toss_cancel(mod);

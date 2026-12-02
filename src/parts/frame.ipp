@@ -264,7 +264,8 @@ void frame() {
     // game would put its own, class 27, behind the bot), the boom hanging from the bot.
     const gaddr bot_before = g_bot.bot;
     if (g_bot.bot == 0) g_bot.toggled = false;  // (a new bot starts as Lock Strafe says)
-    g_bot.bot = s.modern && camera != 0 && memory.read<std::int32_t>(kHeroState) == kRemoteState ? bot_now(mod, memory) : 0;
+    g_bot.bot = s.modern && camera != 0 && memory.read<std::int32_t>(kHeroState) == kRemoteState && bot_glove(memory) != 0
+        ? bot_now(mod, memory) : 0;
     if ((bot_before == 0) != (g_bot.bot == 0)) {
         // The boom's body changed (Ratchet to a bot, or back): straight to the new one's length and
         // eye height, the view's heading kept; over a bot, a gentle look down.

@@ -54,7 +54,7 @@ void port_look_after(std::uint32_t camera) {
     PortLook& l = g_port_look;
     l.state = 0;
     const gaddr state = in_ram(camera) ? memory.read<gaddr>(camera + kCamState) : 0;
-    if (!l.wanted || !openrac_input() || !s.modern || !s.boom_owned || !in_ram(state)) return;
+    if (!l.wanted || !openrac_input() || !s.modern || s.boom_wrote != s.frame_no || !in_ram(state)) return;
     l.up = camera_up(*s.mod, memory);
     l.eye = read_v3(memory, state + kFollowEye);
     const V3 flat = vec::sub(l.eye, vec::mul(l.up, vec::dot(l.eye, l.up)));

@@ -129,8 +129,8 @@ void toss_tests() {
 }
 
 // Steering a thrown bot. Tankbot: Fire and Circle shoot (the game's Square), Crouch charges (Cross),
-// Aim presses nothing (the camera's zoom), Jump, Cross, Square and Wrench Throw blow it up (Circle). Spiderbot: Fire, Crouch and Jump
-// blow it up, Aim does nothing.
+// Aim presses nothing (the camera's zoom), Jump, Cross, Square and Wrench Throw blow it up (Circle).
+// Spiderbot: Fire, Crouch and Jump blow it up, Aim does nothing.
 void remote_bot_tests() {
     const Config c;  // the defaults: L1 Jump, L2 Aim, R1 Crouch, R2 Fire, L3 Wrench Throw
     const auto run = [&](std::uint8_t high_bits, bool tank, bool l3 = false) {
@@ -161,6 +161,29 @@ void remote_bot_tests() {
     check(only(run(kL1, false), kCircle), "spiderbot: Jump blows it up");
     const Report a = run(kL2, false);
     check(!down(a, kCircle) && !down(a, kSquare) && !down(a, kCross), "spiderbot: Aim does nothing");
+    // Held since before the steering began.
+    Report h = report(kL1 | kL2 | kCross);
+    const std::uint8_t stale[2] = {static_cast<std::uint8_t>(kL1 | kL2 | kCross), 0};
+    const RemoteHeld held_on = remote_bot(h.data(), kFullReport, c, false, 0, stale);
+    check(!down(h, kCircle) && held_on.aim, "spiderbot: Jump held from the throw does not blow it up, Aim held goes on");
+    Report h2 = report(kL1 | kR1);
+    const std::uint8_t stale2[2] = {kL1, 0};
+    remote_bot(h2.data(), kFullReport, c, false, 0, stale2);
+    check(down(h2, kCircle), "spiderbot: Crouch pressed afresh beside a held Jump does");
+}
+
+// Quick Select on a button, the wheel up (the buttons the game's): Triangle kept down by it alone.
+void quick_select_tests() {
+    Config c;
+    c.actions[kShoulderL1] = Action::QuickSelect;
+    Report r = report(kL1 | kR2);
+    check(quick_select_only(r.data(), kFullReport, c) && down(r, kTriangle) && !down(r, kL1) && down(r, kR2), "wheel: L1 holds Triangle, the rest as it is");
+    Report n = report(kR2);
+    check(!quick_select_only(n.data(), kFullReport, c) && !down(n, kTriangle), "wheel: L1 let go, Triangle up");
+    c.l3 = Action::QuickSelect;
+    Report l = report(0);
+    l[kButtonsLow] = static_cast<std::uint8_t>(l[kButtonsLow] & ~kL3);
+    check(quick_select_only(l.data(), kFullReport, c) && down(l, kTriangle) && (l[kButtonsLow] & kL3) != 0, "wheel: L3 holds Triangle");
 }
 
 // Shoulders another mod takes (Contextual Wrench and Fire's L2 and R2): left as the player presses
@@ -268,6 +291,7 @@ void menu_stick_tests() {
 int main() {
     menu_stick_tests();
     remote_bot_tests();
+    quick_select_tests();
     passed_shoulder_tests();
     throw_and_robot_strafe_tests();
     run_crouch_tests();

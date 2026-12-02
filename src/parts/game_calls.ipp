@@ -171,11 +171,19 @@ bool game_line(const openrac::Mod& mod, const openrac::Memory& memory, const flo
 // The camera in use: g_follow_camera_object's slot in level 0's program (see kFollowCamera).
 gaddr camera_slot(const openrac::Mod& mod) { return level0_global(mod, kFollowCamera); }
 
+// The glove in his hand, if it is the Spiderbot's or the Tankbot's (its class; else 0): steering in
+// state 0x1C, which the Visibomb's is too, it is a bot's.
+std::int16_t bot_glove(const openrac::Memory& memory) {
+    const gaddr glove = memory.read<gaddr>(kHeroHand);
+    const std::int16_t c = in_ram(glove) ? memory.read<std::int16_t>(glove + kMobyClass) : 0;
+    return c == kSpiderbotGloveClass || c == kTankbotGloveClass ? c : 0;
+}
+
 // The steered Spiderbot or Tankbot: the one followed, while it is still there, else the first in the
 // level's list.
 gaddr bot_now(const openrac::Mod& mod, const openrac::Memory& memory) {
     const auto is_bot = [&](gaddr m) {
-        if (!in_ram(m)) return false;
+        if (!moby_live(memory, m)) return false;  // (one blown up keeps its class until its place is used again)
         const std::int16_t c = memory.read<std::int16_t>(m + kMobyClass);
         return c == kSpiderBotClass || c == kTurretSpiderBotClass;
     };
@@ -230,7 +238,6 @@ bool camera_shaped(const openrac::Memory& memory, gaddr camera) {
     return d2 < 30.0f * 30.0f && in_ram(memory.read<gaddr>(camera + kCamState));
 }
 
-// The follow camera of this level, 0 while there is none to be seen (a load, a scene).
 // The game's camera records (g_camera_slot_table, D_L00_001B91D0 on v1.01; 0x80 lower on v2.00 as
 // the slot is, 0x40 higher on PAL as the slot is; rac2-decomp src/levels/shared/L00_002D7940-setup-g8.c): 48 of 0xA0 bytes, each with
 // its camera id at +0x86 (0 the follow camera).
@@ -238,6 +245,7 @@ constexpr ByDisc kCameraTable{0x001B91D0, 0x001B91D0 - 0x80, 0x001B91D0 + 0x40};
 constexpr int kCameraRecords = 48;
 constexpr gaddr kCameraRecordSize = 0xA0;
 
+// The follow camera of this level, 0 while there is none to be seen (a load, a scene).
 gaddr find_camera(const openrac::Mod& mod) {
     const auto status = mod.play_status();
     if (status.loads == s.camera_loads && s.camera != 0) return s.camera;

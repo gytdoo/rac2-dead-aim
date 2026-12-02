@@ -9,6 +9,7 @@ void on_pad(int port, std::uint8_t* report, int size) {
     const openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
     s.intent = strafe::read_intent(report, size);
+    const std::uint8_t raw_high = size >= 2 ? report[strafe::kButtonsHigh] : 0xFF, raw_low = size >= 2 ? report[strafe::kButtonsLow] : 0xFF;
     s.intent_at = std::chrono::steady_clock::now();
     const bool menu = strafe::opening_menu(report, size);
     const strafe::Gate gate = menu ? strafe::Gate::Off : gate_now(mod);
@@ -70,22 +71,37 @@ void on_pad(int port, std::uint8_t* report, int size) {
     const std::uint32_t mouse = own_mouse_buttons(mod);  // (older OpenRAC)
     static strafe::Latches latches;  // Strafe on/off and Aim on/off, between reports
     const strafe::Outcome done = strafe::rewrite(report, size, config, gate, mouse, &latches);
+    // The weapon wheel a Quick Select button opened: it masks the pad (its mode 2) or pauses the game, and
+    // the buttons are the game's then, but Triangle stays down while that button is.
+    static bool wheel = false;
+    if (done.quick_select) {
+        wheel = true;
+    } else if (wheel) {
+        const bool up = mod.play_status().phase == OPENRAC_PLAY_MENU || memory.read<std::int32_t>(kPadMode) == 2;
+        wheel = !menu && gate == strafe::Gate::Off && up && strafe::quick_select_only(report, size, config, mouse);
+    }
     // In a turret, or steering a thrown Visibomb (state 0x1C), the pad otherwise the game's: the
     // player's Fire is its Circle (the trigger; the remote's detonation). Steering a Spiderbot or a
-    // Tankbot (the glove in his hand says which): the Tankbot's Fire shoots and Aim and Crouch charge,
-    // Jump and the wrench's buttons blow the bot up (remote_bot). Only in play: paused, or with the pad
+    // Tankbot (the glove in his hand says which): the Tankbot's Fire shoots and Crouch charges, Jump and the wrench's buttons blow the bot up (remote_bot). Only in play: paused, or with the pad
     // masked, the report is the menu's.
     const bool remote = memory.read<std::int32_t>(kHeroState) == kRemoteState;
     const bool in_play = mod.play_status().phase == OPENRAC_PLAY_PLAYING && memory.read<std::int32_t>(kPadMode) == 0;
+    const std::int16_t glove_class = remote ? bot_glove(memory) : 0;
+    const bool bot = glove_class != 0;
+    // The buttons held since before the bot was steered (remote_bot).
+    static bool bot_was = false;
+    static std::uint8_t stale[2] = {0, 0};
+    if (size >= 2) {
+        const std::uint8_t down[2] = {static_cast<std::uint8_t>(~raw_high), static_cast<std::uint8_t>(~raw_low)};
+        for (int i = 0; i < 2; ++i) stale[i] = !bot ? 0 : bot_was ? static_cast<std::uint8_t>(stale[i] & down[i]) : down[i];
+    }
+    bot_was = bot;
     if ((s.in_turret || remote) && in_play && gate == strafe::Gate::Off) {
-        const gaddr glove = memory.read<gaddr>(kHeroHand);
-        const std::int16_t glove_class = in_ram(glove) ? memory.read<std::int16_t>(glove + kMobyClass) : 0;
-        const bool bot = remote && (glove_class == kSpiderbotGloveClass || glove_class == kTankbotGloveClass);
         // Steering a bot, Triangle opens no Quick Select: it is the mod's (it blows the bot up), and
         // only Start leaves the report raw.
         const bool pausing = size >= 2 && strafe::held(report[strafe::kButtonsLow], strafe::kStart);
         if (bot && !pausing) {
-            const strafe::RemoteHeld held = strafe::remote_bot(report, size, config, glove_class == kTankbotGloveClass, mouse);
+            const strafe::RemoteHeld held = strafe::remote_bot(report, size, config, glove_class == kTankbotGloveClass, mouse, stale);
             g_bot.aim = held.aim;
             // Strafing as Ratchet does: by Lock Strafe (the glove a weapon: With weapon or Always),
             // the other way while Hold to strafe is held or Toggle strafe has switched it.

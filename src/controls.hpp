@@ -325,6 +325,32 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     return out;
 }
 
+// Quick Select kept open: the game shuts its wheel once Triangle is let go, and the buttons are its own
+// meanwhile (Gate::Off). The held inputs set to Quick Select press Triangle alone; whether any is held.
+inline bool quick_select_only(std::uint8_t* report, int size, const Config& config, std::uint32_t mouse_held = 0) {
+    if (report == nullptr || size < 2) return false;
+    const bool full = size >= kFullReport;
+    bool any = false;
+    for (int i = 0; i < kShoulderCount; ++i) {
+        const ShoulderInfo& s = kShoulderInfo[i];
+        if ((config.passed & (1u << i)) != 0 || config.actions[i] != Action::QuickSelect || !held(report[kButtonsHigh], s.bit)) continue;
+        any = true;
+        report[kButtonsHigh] = static_cast<std::uint8_t>(report[kButtonsHigh] | s.bit);
+        if (full) report[s.pressure] = 0;
+    }
+    for (int i = 0; i < kMouseButtonCount; ++i) {  // (older OpenRAC)
+        any = any || (config.mouse[i] == Action::QuickSelect && (mouse_held & kMouseButtonInfo[i].bit) != 0);
+    }
+    if (config.l3 == Action::QuickSelect && held(report[kButtonsLow], kL3)) {
+        any = true;
+        report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kL3);
+    }
+    if (!any) return false;
+    report[kButtonsHigh] = static_cast<std::uint8_t>(report[kButtonsHigh] & ~kTriangle);
+    if (full) report[kTrianglePressure] = 0xFF;
+    return true;
+}
+
 // Only the Fire action, on Circle, the rest of the report left as it is (a turret). The mouse's
 // buttons held (`mouse_held`) as in rewrite (older OpenRAC).
 inline void fire_only(std::uint8_t* report, int size, const Config& config, std::uint32_t mouse_held = 0) {
@@ -358,23 +384,28 @@ inline void fire_only(std::uint8_t* report, int size, const Config& config, std:
 // Circle blows the bot up (the remote's own button); the Tankbot's handler fires its gun on Square
 // and a charged shot on Cross. The player's buttons, for the Tankbot: Fire (and Circle, Fire's own)
 // shoots; Crouch charges the shot (each body's own move on Crouch: the robot's beam, the Tankbot's
-// charge); Jump (and Cross), Square, Wrench, Wrench Throw and Triangle (the weapon swap) blow it up. The Spiderbot has nothing
-// else: Fire, Crouch and those blow it up. Aim presses nothing (it is the mod camera's zoom), nor
+// charge); Jump (and Cross), Square, Wrench, Wrench Throw and Triangle (the weapon swap) blow it
+// up. The Spiderbot has nothing else: Fire, Crouch and those blow it up. Aim presses nothing (it is the mod camera's zoom), nor
 // do the strafe buttons (the mod turns the bot itself): returned, held or not.
-// Shoulders another mod takes are left alone; the rest of the report as it is.
+// Shoulders another mod takes are left alone; the rest of the report as it is. `stale`: the buttons held
+// since before the steering began (a jump-throw's Jump), their bits set in the report's two bytes
+// (kButtonsHigh, kButtonsLow): they neither shoot nor blow the bot up until pressed again.
 struct RemoteHeld {
     bool aim = false;           // Aim (the mod camera's zoom)
     bool hold_strafe = false;   // Hold to strafe held
     bool toggle_strafe = false; // Toggle strafe held (the caller takes its presses)
 };
-inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& config, bool tank, std::uint32_t mouse_held = 0) {
+inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& config, bool tank, std::uint32_t mouse_held = 0,
+                             const std::uint8_t (&stale)[2] = {0, 0}) {
     RemoteHeld out;
     if (report == nullptr || size < 2) return out;
     const bool full = size >= kFullReport;
     std::uint8_t high = report[kButtonsHigh];
-    bool shoot = held(high, kCircle), aim = false, crouch = false;
-    bool boom = held(high, kSquare) || held(high, kCross) || held(high, kTriangle);  // (Triangle: the weapon swap)
-    const auto act = [&](Action a) {
+    const std::uint8_t fresh = static_cast<std::uint8_t>(high | stale[0]);  // (those held before, as if up)
+    bool shoot = held(fresh, kCircle), aim = false, crouch = false;
+    bool boom = held(fresh, kSquare) || held(fresh, kCross) || held(fresh, kTriangle);  // (Triangle: the weapon swap)
+    const auto act = [&](Action a, bool old = false) {
+        if (old && a != Action::Aim && a != Action::ToggleAim && a != Action::HoldStrafe && a != Action::ToggleStrafe) return;
         switch (a) {
             case Action::Fire: shoot = true; break;
             case Action::Aim:
@@ -390,13 +421,13 @@ inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& confi
         }
     };
     for (int i = 0; i < kShoulderCount; ++i) {
-        if ((config.passed & (1u << i)) == 0 && held(high, kShoulderInfo[i].bit)) act(config.actions[i]);
+        if ((config.passed & (1u << i)) == 0 && held(high, kShoulderInfo[i].bit)) act(config.actions[i], (stale[0] & kShoulderInfo[i].bit) != 0);
     }
     for (int i = 0; i < kMouseButtonCount; ++i) {  // (older OpenRAC)
         if ((mouse_held & kMouseButtonInfo[i].bit) != 0) act(config.mouse[i]);
     }
     if (config.l3 != Action::None && held(report[kButtonsLow], kL3)) {
-        act(config.l3);
+        act(config.l3, (stale[1] & kL3) != 0);
         report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kL3);  // the mod's: the game sees it up
     }
     const bool charge = tank && crouch;  // (Aim: the mod camera's zoom, not a button of the bot's)

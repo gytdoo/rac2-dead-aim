@@ -61,11 +61,12 @@ bool mod_camera_here(const openrac::Mod& mod, const openrac::Memory& memory, gad
     // Grinding (15, 16) the game's camera follows the rail itself: it is left to it, as its other
     // set pieces are, and the boom takes the view back on stepping off. The Hypnomatic's robot rides
     // the same follow camera, with Ratchet's presets and a straight up (docs/notes/
-    // rac2-robot-and-turret-controls.md 1c): the boom takes it too; its L1 look is the game's.
+    // rac2-robot-and-turret-controls.md 1c): the boom takes it too.
     // A thrown Spiderbot or Tankbot steered (frame.ipp keeps the follow camera on screen for it): the
-    // boom takes the view, hanging from the bot.
+    // boom takes the view, hanging from the bot, in an area that shapes the follow camera too (the
+    // game's own bot camera, which it stands in for, is not shaped by one).
     const std::uint8_t form = memory.read<std::uint8_t>(kHeroForm);
-    if (g_bot.bot != 0) return follow_live(mod, memory, camera) && !camera_overridden(mod, memory);
+    if (g_bot.bot != 0) return follow_live(mod, memory, camera);
     return follow_live(mod, memory, camera) && (form == 0 || form == kRobotForm)
         && memory.read<gaddr>(kHeroVehicle) == 0 && (foot_group(group) || move_group(group)) && group != 15 && group != 16
         && !scripted_state(memory.read<std::int32_t>(kHeroState)) && !camera_overridden(mod, memory);
@@ -583,10 +584,17 @@ void hold_springs(bool hold) {
     const openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
     const auto status = mod.play_status();
-    if (s.springs_held && status.loads != s.springs_loads) s.springs_held = false;  // a load: the level's own again
-    if (hold == s.springs_held) return;
     gaddr at[4];
     for (int k = 0; k < 4; ++k) at[k] = level0_global(mod, kEyeSpringStiffness[k]);
+    if (s.springs_held && status.loads != s.springs_loads) {
+        // A load: the level's own again, but not where it started over in place (drowned), its program
+        // as it was: the 0s are put back there.
+        bool ours = true;
+        for (int k = 0; k < 4; ++k) ours = ours && memory.read<float>(at[k]) == 0.0f;
+        for (int k = 0; k < 4 && ours; ++k) memory.write<float>(at[k], s.springs_saved[k]);
+        s.springs_held = false;
+    }
+    if (hold == s.springs_held) return;
     if (hold) {
         float saved[4];
         for (int k = 0; k < 4; ++k) {
@@ -829,9 +837,10 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     // Only where the camera's way down from there to here is clear (a line straight down: else the
     // camera would be inside something, and the length is found from the eye where it is).
     const V3 cam_anchor = anchor;
+    const bool stands_on_moby = g_bot.bot == 0 && in_ram(memory.read<gaddr>(kHero + 0x33C));  // (Ratchet, not a bot he steers)
     V3 probe = anchor;
     bool rising_onto = false;
-    if (in_ram(memory.read<gaddr>(kHero + 0x33C)) && s.eye_h < kHangHeight - kSettleGap) {
+    if (stands_on_moby && s.eye_h < kHangHeight - kSettleGap) {
         const float drop = std::clamp(s.close_drop, 0.0f, kHangHeight - kCloseEye);
         const float raise = vec::dot(hero_at, fr.u) + kHangHeight - drop - vec::dot(anchor, fr.u);
         if (raise > 0.05f) {
@@ -938,7 +947,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         // rule above holds it as before.
         {
             const float feet_h = vec::dot(hero_at, fr.u);
-            if (in_ram(memory.read<gaddr>(kHero + 0x33C))) {
+            if (stands_on_moby) {
                 s.plat_floor = true;
                 s.plat_floor_h = feet_h;
             } else if (!(s.plat_floor && memory.read<std::int32_t>(kHeroGroup) == 4 && feet_h > s.plat_floor_h - kPlatFloorBelow)) {

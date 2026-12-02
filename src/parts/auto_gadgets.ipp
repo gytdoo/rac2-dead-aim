@@ -19,7 +19,6 @@
 
 constexpr int kWrenchItem = 10;
 constexpr std::int16_t kWrenchClass = 71;  // the wrench's moby in his hand
-constexpr BootData kHeroHand = kHero + 0x1220;            // u32: the moby in his hand
 constexpr BootData kHeroHandButton = kHero + 0x1230;      // u32: the button the item in hand answers (0x20 Circle)
 constexpr BootData kHeroMelee = kHero + 0x1239;           // u8: a melee swing; +1 the wrench thrown
 constexpr BootData kHeroHandMode = kHero + 0x1244;        // s32: 2 the item in hand live, 3 being put away
@@ -846,8 +845,8 @@ void auto_frame() {
     if (a.phase == AutoPhase::Idle) return;
     const openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
-    ++a.ticks;
     const auto status = mod.play_status();
+    if (status.phase == OPENRAC_PLAY_PLAYING) ++a.ticks;  // (paused, its waits wait too)
     const std::int32_t state = memory.read<std::int32_t>(kHeroState);
     const Gadget g = a.gadget;
     const std::uint8_t form = memory.read<std::uint8_t>(kHeroForm);
