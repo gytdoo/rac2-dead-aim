@@ -339,12 +339,6 @@ int device_label(std::uint32_t bit, std::string& label) {
     for (const char* c = buf; *c; ++c) {
         if (*c != '[' && *c != ']') label += *c;
     }
-#ifdef DEAD_AIM_ICON_TEST
-    {   // (a test build: what the port names each button, once each)
-        static std::map<std::uint32_t, std::string> told;
-        if (told[bit] != label) s.mod->info("LABEL " + std::to_string(bit) + " kind " + std::to_string(kind) + " [" + label + "]"), told[bit] = label;
-    }
-#endif
     // OpenRAC's prompts name only some buttons by their keys: L2 and R2 come back as the pad's while
     // the others are keys. Their keys then from OpenRAC's own binds (Strafe, R2); a build with no
     // built-in has none (older OpenRAC).

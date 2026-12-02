@@ -51,13 +51,16 @@ Speed and Aim Assist, and a Quick Select button.
 - **The previews**: Ratchet is a hologram at his size in play, switching on as each preview comes
   up. Crosshair shows the game's own reticles weapon by weapon, behind him and in first person, so
   both Offs show what each view keeps. Aim Movement shows both sticks and the camera's glide into
-  first person. Turn Speed swings out and back instead of spinning. The sticks are a DualShock 2's,
-  pushed the way the player's Invert Settings have it, and each preview holds still a moment
-  before it plays.
+  first person. The sticks are a DualShock 2's, pushed the way the player's Invert Settings have it.
+- **The previews keep playing while a setting changes.** Each one turns the view between fixed
+  points, at the Turn Speed and Vertical Sensitivity set and from the Position set, so a new value
+  shows at once in the middle of it, and every loop ends where it began. With the Standard style they
+  turn at the game's own rotation speeds.
 - **The frames stay whole at any window size**: in a smaller window, rows could lose their border or
   a side of it.
-- **Button icons on letter pads** (Xbox, Switch, the Steam Deck) are drawn in the game's own icons'
-  look, their names fitted inside.
+- **Button icons on letter pads** (Xbox, Switch, the Steam Deck) are drawn on the game's own button
+  shapes, at their size, the letters centered and in color: Xbox's own, and on a Nintendo controller
+  the Super Famicom's.
 
 Saved settings carry over: Turn Speed's and Aim Assist's old choices are steps on their sliders.
 
