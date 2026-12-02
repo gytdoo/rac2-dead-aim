@@ -149,15 +149,23 @@ void art_page(const Pen& p) {
             p.shape(156, tx0, ty, tw, 5, kArtDeep, 0.1f);
             p.shape(156, tx0, ty, std::fmax(1.0f, at_(v) - tx0), 5, kArtOrange, 0.1f);
             p.shape(157, tx0, ty, tw, 5, kArtEdge, 0.1f);
-            for (int i = 0; i < n; ++i) {
-                if (std::any_of(values[i].begin(), values[i].end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)); })) continue;
+            std::vector<std::pair<int, std::string>> marks = row.marks;
+            if (marks.empty()) {
+                for (int i = 0; i < n; ++i) {
+                    if (!std::any_of(values[i].begin(), values[i].end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)); }))
+                        marks.emplace_back(i, values[i]);
+                }
+            }
+            float free_from = x0;  // where the next name may start (each kept clear of the one before)
+            for (const auto& [i, name] : marks) {
+                if (i < 0 || i >= n) continue;
                 p.rect(at_(i) - 0.5f * ax, ty - 3, 1.0f * ax, 11, i == v ? kArtOrange : kArtBright);
-                // Under the tick its name, short; "Off in Third Person" (a step from Crosshair's "Off")
-                // only the tick: the value over the slider names it.
-                if (values[i] == "Off in Third Person") continue;
-                const std::string mark = values[i] == "Up Your Arsenal" ? "UYA" : values[i];
+                if (name.empty()) continue;  // (a tick alone)
+                const std::string mark = name == "Up Your Arsenal" ? "UYA" : name;
                 const float mw = art_width(p, 1, 8.5f, mark);
-                art_text(p, 1, std::clamp(at_(i) - mw / 2, x0, x0 + text_w - mw), ty + 11, 8.5f, i == v ? kArtOrange : kArtTextDim, mark);
+                const float mx = std::clamp(at_(i) - mw / 2, free_from, std::fmax(free_from, x0 + text_w - mw));
+                art_text(p, 1, mx, ty + 11, 8.5f, i == v ? kArtOrange : kArtTextDim, mark);
+                free_from = mx + mw + 4 * ax;
             }
             p.sprite(g_art.dot, at_(v), ty + 2.5f, 9, 9, 0, kArtSelect);
         }

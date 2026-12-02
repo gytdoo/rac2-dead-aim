@@ -731,7 +731,7 @@ void stick_rate(float& rate, float target, float accel) {
 // Deadlocked's stick (docs/notes/rac4-camera-review.md, 1.2), its named Camera Speeds: linear past a
 // 48/127 dead zone (full at 124/127), turning up to 3 degrees a tick (180 a second) and tilting 2
 // (120) at its scale 1, ramped as Up Your Arsenal's (0.001939 and 0.001454 radians a tick^2); held
-// right over (past 0.97) for two ticks, a quick turn on to twice that. Its scale (kCameraSpeedScale)
+// right over (past 0.97) for two ticks, a quick turn on to twice that. Its scale (Turn Speed: kTurnSteps)
 // multiplies them all.
 constexpr float kDlDead = 48.0f / 127.0f, kDlSpan = 76.0f / 127.0f;
 constexpr float kDlYaw = 0.05236f, kDlYawAccel = 0.001939f, kDlPitch = 0.0349f, kDlPitchAccel = 0.001454f;
@@ -829,7 +829,7 @@ void assist_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr c
 // This tick's turn and tilt from the right stick (radians; turn > 0 left, tilt > 0 up); false when
 // it is at rest and has stopped.
 bool modern_stick(const openrac::Mod& mod, const openrac::Memory& memory, float& yaw, float& pitch) {
-    const float scale = kCameraSpeedScale[std::clamp(s.camera_speed, 0, static_cast<int>(std::size(kCameraSpeedScale)) - 1)];
+    const float scale = turn_scale(s.camera_speed);
     // The game's Left/Right movement, read as the game's own camera reads it: on Normal (1, as the
     // game comes) the stick left looks right; on Inverted (0) left looks left. So both cameras agree.
     const float lr = memory.read<std::uint8_t>(boot_global(mod, kCameraLeftRight)) == 0 ? 1.0f : -1.0f;

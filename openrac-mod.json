@@ -417,27 +417,119 @@
       "type": "choice",
       "default": "normal",
       "section": "Camera",
-      "description": "How fast the right stick turns the Modern camera, at one of Deadlocked's speeds. Holding the stick fully sideways turns faster. The Standard camera uses the game's own rotation speed (Options > Camera), which the Dead Aim page sets too with Standard chosen.",
+      "description": "How fast the right stick turns the Modern camera, in percent of Deadlocked's base speed, from 20% to 150%; Deadlocked's five speeds are named (Normal, 103%, by default). Holding the stick fully sideways turns faster. The Standard camera uses the game's own rotation speed (Options > Camera), which the Dead Aim page sets too with Standard chosen.",
       "choices": [
         {
+          "value": "20",
+          "name": "20%"
+        },
+        {
           "value": "slowest",
-          "name": "Slowest"
+          "name": "Slowest (25%)"
+        },
+        {
+          "value": "30",
+          "name": "30%"
+        },
+        {
+          "value": "35",
+          "name": "35%"
+        },
+        {
+          "value": "40",
+          "name": "40%"
+        },
+        {
+          "value": "45",
+          "name": "45%"
         },
         {
           "value": "slower",
-          "name": "Slower"
+          "name": "Slower (50%)"
+        },
+        {
+          "value": "55",
+          "name": "55%"
+        },
+        {
+          "value": "60",
+          "name": "60%"
+        },
+        {
+          "value": "65",
+          "name": "65%"
+        },
+        {
+          "value": "70",
+          "name": "70%"
         },
         {
           "value": "slow",
-          "name": "Slow"
+          "name": "Slow (75%)"
+        },
+        {
+          "value": "80",
+          "name": "80%"
+        },
+        {
+          "value": "85",
+          "name": "85%"
+        },
+        {
+          "value": "90",
+          "name": "90%"
+        },
+        {
+          "value": "95",
+          "name": "95%"
+        },
+        {
+          "value": "100",
+          "name": "100%"
         },
         {
           "value": "normal",
-          "name": "Normal"
+          "name": "Normal (103%)"
+        },
+        {
+          "value": "105",
+          "name": "105%"
+        },
+        {
+          "value": "110",
+          "name": "110%"
+        },
+        {
+          "value": "115",
+          "name": "115%"
+        },
+        {
+          "value": "120",
+          "name": "120%"
         },
         {
           "value": "fast",
-          "name": "Fast"
+          "name": "Fast (125%)"
+        },
+        {
+          "value": "130",
+          "name": "130%"
+        },
+        {
+          "value": "135",
+          "name": "135%"
+        },
+        {
+          "value": "140",
+          "name": "140%"
+        },
+        {
+          "value": "145",
+          "name": "145%"
+        },
+        {
+          "value": "150",
+          "name": "150%"
         }
       ]
     },

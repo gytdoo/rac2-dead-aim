@@ -57,6 +57,9 @@ struct Row {
     std::function<int()> current;
     std::function<void(int)> set;
     bool slider = false;  // shown as a bar on the drawn page (its choices run low to high)
+    // A slider's named places under it (the choice's index, its name; "" a tick alone). None: each
+    // choice with no digit in it is one, by its own name.
+    std::vector<std::pair<int, std::string>> marks;
     // Shown dim, the cursor passing over it, unchangeable: a setting that does nothing as things are
     // set (the Modern camera's, with Standard). Kept on the page so the page keeps its shape.
     bool off = false;
@@ -302,6 +305,7 @@ std::vector<Row> camera_rows() {
     crosshair.label = "Crosshair";
     crosshair.slider = true;
     crosshair.help = "Change the size of the crosshair, or turn it off in third person or altogether.";
+    crosshair.marks = {{0, "Off"}, {1, ""}};  // (a tick for Off in Third Person: the value over it names it)
     crosshair.choices = [] {
         std::vector<std::string> v{"Off", "Off in Third Person"};
         for (int p = 10; p <= 150; p += 10) v.push_back(std::to_string(p) + " Percent");
@@ -324,9 +328,17 @@ std::vector<Row> camera_rows() {
     // Standard: the game's own Camera page's rotation speed, read and set as it is there.
     speed.help = s.modern ? "Speed the camera turns at with the analog stick."
                           : "The camera rotation speed from the game's own Camera options.";
+    speed.slider = s.modern;
+    if (s.modern) {
+        for (int i = 0; i < kTurnSteps_count; ++i) {
+            if (kTurnSteps[i].preset != nullptr) speed.marks.emplace_back(i, kTurnSteps[i].preset);
+        }
+    }
     speed.choices = [] {
-        if (s.modern) return menu_names(kCameraSpeedNames);
-        return std::vector<std::string>(std::begin(kGameSpeedNames), std::end(kGameSpeedNames));
+        if (!s.modern) return std::vector<std::string>(std::begin(kGameSpeedNames), std::end(kGameSpeedNames));
+        std::vector<std::string> v;
+        for (const TurnStep& t : kTurnSteps) v.push_back(std::to_string(std::lround(t.scale * 100.0f)) + " Percent");
+        return v;
     };
     speed.current = [] {
         if (s.modern) return s.camera_speed;
@@ -337,8 +349,8 @@ std::vector<Row> camera_rows() {
             s.mod->memory().write<std::int32_t>(boot_global(*s.mod, kCameraRotationSpeed), std::clamp(i, 0, 2));
             return;
         }
-        s.camera_speed = i;
-        save_setting("camera_speed", std::string(kCameraSpeedValues[i]));
+        s.camera_speed = std::clamp(i, 0, kTurnSteps_count - 1);
+        save_setting("camera_speed", std::string(kTurnSteps[s.camera_speed].value));
     };
     rows.push_back(speed);
     // Vertical Sensitivity: one slider of the vertical speed as a share of the horizontal, Deadlocked's

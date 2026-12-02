@@ -316,7 +316,7 @@ V3 boom_eye(V3 head, float yaw, float pitch, float boom, float shoulder = 0) {
     return vec::sub(head, vec::mul(view, boom));
 }
 
-float camera_speed_scale(int set) { return kCameraSpeedScale[std::clamp(set, 0, static_cast<int>(std::size(kCameraSpeedScale)) - 1)]; }
+float camera_speed_scale(int set) { return turn_scale(set); }
 
 // The previews. Each loops; `t` is seconds. Returns a live value for the readout (or -1).
 float scene_camera_speed(const Pen& p, float x, float y, float w, float h, float t, int set) {

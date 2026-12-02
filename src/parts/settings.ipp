@@ -45,9 +45,24 @@ constexpr const char* kGameSpeedNames[] = {"Slow", "Medium", "Fast"};
 // Aim Control: Free Movement (Aim switches view and he keeps moving) or Standard (the game's aim).
 constexpr const char* kAimValues[] = {"free", "standard"};
 constexpr const char* kAimNames[] = {"On", "Off"};
-constexpr const char* kCameraSpeedValues[] = {"slowest", "slower", "slow", "normal", "fast"};
-constexpr const char* kCameraSpeedNames[] = {"Slowest", "Slower", "Slow", "Normal", "Fast"};
-constexpr float kCameraSpeedScale[] = {0.25f, 0.5f, 0.75f, 1.03f, 1.25f};
+// Turn Speed (Modern): Deadlocked's five speeds, their names kept as the saved values (older
+// settings stay as they were), and the steps between, 20 to 150 percent of its base speed.
+struct TurnStep {
+    const char* value;   // the manifest's value
+    float scale;         // of Deadlocked's base turn speed
+    const char* preset;  // Deadlocked's name for it, or none
+};
+constexpr TurnStep kTurnSteps[] = {
+    {"20", 0.20f, nullptr}, {"slowest", 0.25f, "Slowest"}, {"30", 0.30f, nullptr}, {"35", 0.35f, nullptr},
+    {"40", 0.40f, nullptr}, {"45", 0.45f, nullptr}, {"slower", 0.50f, "Slower"}, {"55", 0.55f, nullptr},
+    {"60", 0.60f, nullptr}, {"65", 0.65f, nullptr}, {"70", 0.70f, nullptr}, {"slow", 0.75f, "Slow"},
+    {"80", 0.80f, nullptr}, {"85", 0.85f, nullptr}, {"90", 0.90f, nullptr}, {"95", 0.95f, nullptr},
+    {"100", 1.00f, nullptr}, {"normal", 1.03f, "Normal"}, {"105", 1.05f, nullptr}, {"110", 1.10f, nullptr},
+    {"115", 1.15f, nullptr}, {"120", 1.20f, nullptr}, {"fast", 1.25f, "Fast"}, {"130", 1.30f, nullptr},
+    {"135", 1.35f, nullptr}, {"140", 1.40f, nullptr}, {"145", 1.45f, nullptr}, {"150", 1.50f, nullptr}};
+float turn_scale(int step) { return kTurnSteps[std::clamp(step, 0, static_cast<int>(sizeof kTurnSteps / sizeof kTurnSteps[0]) - 1)].scale; }
+constexpr int kTurnSteps_count = static_cast<int>(sizeof kTurnSteps / sizeof kTurnSteps[0]);
+constexpr int kTurnNormal = 17;
 
 constexpr const char* kAssistValues[] = {"off", "deadlocked", "uya"};
 constexpr const char* kAssistNames[] = {"Off", "Deadlocked", "Up Your Arsenal"};
@@ -154,7 +169,7 @@ struct State {
     bool stick_owned = false;  // the mod reads the right stick in third person (the game sees it at rest)
     float stick_x = 0, stick_y = 0;  // the right stick, -1..1 (x right, y down)
     float stick_yaw_rate = 0, stick_pitch_rate = 0;  // radians a tick
-    int camera_speed = 3;           // Camera Speed: one of Deadlocked's (kCameraSpeedScale), Normal by default
+    int camera_speed = kTurnNormal;  // Turn Speed: a step of kTurnSteps, Deadlocked's Normal by default
     int vertical = 0;             // Vertical Sensitivity: 0 Deadlocked's, 1 Up Your Arsenal's, 2 Custom
     float vertical_custom = 0.7f; // Custom Sensitivity: the vertical speed as a share of the horizontal
     int quick_ticks = 0;            // ticks the stick has been held right over (Deadlocked's quick turn)
@@ -410,7 +425,13 @@ void read_config(const openrac::Mod& mod) {
     s.crosshair_size = std::clamp(static_cast<float>(mod.setting<double>("crosshair_size")), 0.0f, 1.5f);
     s.crosshair_first_person = mod.setting<bool>("crosshair_first_person");
     s.aim_move = index_of(kAimValues, mod.setting<std::string>("aim_control"), 0) == 0;
-    s.camera_speed = index_of(kCameraSpeedValues, mod.setting<std::string>("camera_speed"), 3);
+    s.camera_speed = kTurnNormal;
+    {
+        const std::string v = mod.setting<std::string>("camera_speed");
+        for (int i = 0; i < kTurnSteps_count; ++i) {
+            if (v == kTurnSteps[i].value) s.camera_speed = i;
+        }
+    }
     s.vertical = index_of(kVerticalValues, mod.setting<std::string>("vertical_sensitivity"), 0);
     s.vertical_custom = std::clamp(static_cast<float>(mod.setting<double>("vertical_sensitivity_custom")), 0.3f, 2.0f);
     s.assist_style = index_of(kAssistValues, mod.setting<std::string>("aim_assist"), 1);
