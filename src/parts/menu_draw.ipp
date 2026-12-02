@@ -568,10 +568,17 @@ void art_grid(const Pen& p, float x, float y, float w, float h) {
 }
 
 // Seconds since the page first drew, for its animations.
+#ifdef DEAD_AIM_TEST_CLOCK
+// Test builds only: the page's clock is its frames drawn, a 60th of a second each, so pictures of
+// an animation taken by the tick are the same each run (dev/bench/menu_shots.py).
+int g_test_frames = 0;
+float art_clock() { return static_cast<float>(g_test_frames) / 60.0f; }
+#else
 float art_clock() {
     static const auto start = std::chrono::steady_clock::now();
     return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
 }
+#endif
 
 constexpr float kHeaderEmblemIn = 0.3f;                        // the emblem's coming in, then its crosshair fires
 constexpr float kHeaderBoltFrom = 0.32f, kHeaderBoltIn = 0.3f;    // the bolt along the wordmark's line

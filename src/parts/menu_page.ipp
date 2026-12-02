@@ -212,6 +212,9 @@ void menu_overlay(void*, const openrac_overlay* o) {
     if (o->size < offsetof(openrac_overlay, phase) + sizeof(uint32_t) || o->phase != OPENRAC_OVERLAY_MENU) return;
     if (g_tab >= tab_count()) g_tab = 0;
     if (g_tab < 0 || g_tab >= tab_count()) return;
+#ifdef DEAD_AIM_TEST_CLOCK
+    ++g_test_frames;
+#endif
     const Pen p(o);
     if (p.art) art_page(p);
 }

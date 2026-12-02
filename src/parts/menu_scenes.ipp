@@ -8,6 +8,10 @@
 // ring, a chevron for where it faces) and a red dummy. Its camera moves as the mod's own does, from
 // the same numbers (Deadlocked's stick: its speeds, ramps and tilt shares; the aim assist's cut).
 
+// Seconds since the preview's holograms were switched on: the page opened, or another row's preview
+// (visual_camera); a value changed plays on with them lit.
+float g_hologram_age = 99.0f;
+
 struct Scene {
     const Pen& p;
     float x, y, w, h;            // the box (the menu's units)
@@ -161,11 +165,11 @@ struct Scene {
             p.o->image_quad(p.o->context, g_art.white, xy, uv, c);
         }
     }
-    // A ring on the floor, `width` world units wide, round in perspective.
-    void ring3d(float cx, float cy, float r, float width, std::uint32_t c, int seg = 40) const {
+    // A level ring, `width` world units wide, round in perspective: on the floor, or `z` up.
+    void ring3d(float cx, float cy, float r, float width, std::uint32_t c, int seg = 40, float z = 0.01f) const {
         for (int i = 0; i < seg; ++i) {
             const float a0 = 2 * kPi * i / seg, a1 = 2 * kPi * (i + 1) / seg;
-            limb({cx + r * std::cos(a0), cy + r * std::sin(a0), 0.01f}, {cx + r * std::cos(a1), cy + r * std::sin(a1), 0.01f}, width, c);
+            limb({cx + r * std::cos(a0), cy + r * std::sin(a0), z}, {cx + r * std::cos(a1), cy + r * std::sin(a1), z}, width, c);
         }
     }
     // A rounded end: a hard disc `r` world units across its half, facing the camera.
@@ -197,16 +201,159 @@ struct Scene {
         if (sx - er * p.ax < x || sx + er * p.ax > x + w || sy - er < y || sy + er > y + h) return;
         p.sprite(g_art.disc, sx, sy, 2.6f * rr, 2.6f * rr, 0, c);
     }
-    // The training hologram (the mod's own figure, in the look of the game's holograms: cyan, cut
-    // into scan lines, flickering a little, over a projector's pad and its beam), facing `facing`;
-    // `stride` (radians) swings its legs and arms as it walks, `step_dir` the way it steps (from
-    // where it faces: a half turn backwards, a quarter to the side); `aiming` raises a weapon in both
-    // hands. Drawn far parts first.
+    // A figure's part: a capsule from a to b, `thick` across, or a ball (a to itself) `thick` round.
+    struct Part { V3 a, b; float thick; bool ball; };
+    // Parts drawn in the look of the game's holograms: cyan, cut into scan lines, flickering a little,
+    // over a projector's pad (`pad` round) and its beam. `age`: seconds since it was switched on (the
+    // hologram-on: its pad lights, a scan line rises from its feet drawing it in, a flicker as it
+    // settles); `top` its height. Drawn far parts first.
+    void hologram(V3 at, std::vector<Part> parts, std::uint32_t c, float age, float top, float pad) const {
+        if (age <= 0.0f) return;
+        std::sort(parts.begin(), parts.end(), [&](const Part& m, const Part& n) {
+            return depth(vec::mul(vec::add(m.a, m.b), 0.5f)) > depth(vec::mul(vec::add(n.a, n.b), 0.5f));
+        });
+        const auto smooth = [](float u) { u = std::clamp(u, 0.0f, 1.0f); return u * u * (3 - 2 * u); };
+        // Its switching on: the pad (to 0.15 s), the scan line up it (0.1 to 0.65 s), a settling flicker (to 0.95 s).
+        const float lit = smooth(age / 0.15f), rise = top * 1.04f * smooth((age - 0.1f) / 0.55f);
+        const bool rising = age < 0.65f;
+        // Its flicker: a slow shimmer, now and then a quick dip; switching on, quick ones.
+        const float tt = art_clock() + at.x * 0.37f + at.y * 0.21f;
+        float flick = 0.86f + 0.1f * std::sin(tt * 5.3f) * std::sin(tt * 1.7f) - (std::fmod(tt, 3.7f) < 0.06f ? 0.25f : 0.0f);
+        if (age > 0.6f && age < 0.95f && std::fmod(age * 23.0f, 1.0f) < 0.35f) flick *= 0.55f;
+        const auto alpha = [&](std::uint32_t a) { return (c & 0xFFFFFF00u) | static_cast<std::uint32_t>(std::clamp(a * flick * (c & 0xFFu) / 232.0f, 0.0f, 255.0f)); };
+        const auto alpha_lit = [&](std::uint32_t a) { return (c & 0xFFFFFF00u) | static_cast<std::uint32_t>(std::clamp(a * lit * (c & 0xFFu) / 232.0f, 0.0f, 255.0f)); };
+        // Cut at the scan line while it rises: what is under it is drawn.
+        const float cut = at.z + rise;
+        const auto under = [&](Part q, Part& out) {
+            out = q;
+            if (!rising) return true;
+            if (q.ball) return q.a.z - q.thick * 0.5f <= cut;
+            if (q.a.z > cut && q.b.z > cut) return false;
+            if (q.a.z > cut) std::swap(out.a, out.b);
+            if (out.b.z > cut) out.b = vec::add(out.a, vec::mul(vec::sub(out.b, out.a), (cut - out.a.z) / (out.b.z - out.a.z)));
+            return true;
+        };
+        // The projector: a dark pad with a lit ring, under the figure (round in perspective).
+        disc3d(at.x, at.y, pad, 0x081018D0u);
+        ring3d(at.x, at.y, pad * 0.86f, 0.05f, alpha_lit(0xC0));
+        const bool add = openrac::overlay_has_set_blend(p.o) && !p.dry;
+        if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ADD);
+        for (int k = 0; k < 3; ++k) disc3d(at.x, at.y, pad * (0.79f - 0.21f * k), alpha_lit(rising ? 0x30 : 0x1C));
+        for (int k = 0; k < 3; ++k)  // its beam, soft at its sides
+            limb(vec::add(at, {0, 0, 0.05f}), vec::add(at, {0, 0, (top + 0.1f) * (1.0f - 0.14f * k)}), pad * (1.0f - 0.29f * k), alpha_lit(rising ? 0x0E : 0x08));
+        // A hologram: its glow added to the picture, then its body in scan lines.
+        Part q;
+        for (const Part& part : parts) {  // its glow, rounded at every joint
+            if (!under(part, q)) continue;
+            if (q.ball) {
+                ball(q.a, q.thick * 1.5f, alpha(0x30));
+            } else {
+                limb(q.a, q.b, q.thick * 1.7f, alpha(0x1C));
+                ball(q.a, q.thick * 0.7f, alpha(0x1C));
+                ball(q.b, q.thick * 0.7f, alpha(0x1C));
+            }
+        }
+        if (rising) {  // the scan line: a bright ring round it, rising
+            ring3d(at.x, at.y, pad * 0.62f, 0.035f, alpha_lit(0x90), 32, cut);
+            ring3d(at.x, at.y, pad * 0.62f, 0.12f, alpha_lit(0x28), 32, cut);
+        }
+        if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ALPHA);
+        // Its body: one solid shape (its parts the same colour, so where they overlap is not
+        // brighter), as bright as it flickers; a faint figure (far off) see-through instead.
+        const float strength = (c & 0xFFu) / 232.0f, k = std::clamp(flick, 0.0f, 1.0f);
+        const auto body_colour = [&](std::uint32_t rgb, float lift) {
+            std::uint32_t out = 0;
+            for (int sh = 8; sh <= 24; sh += 8) {
+                const float v = static_cast<float>((rgb >> sh) & 0xFF) * (0.62f + 0.3f * k) + lift * 255.0f;
+                out |= static_cast<std::uint32_t>(std::clamp(v, 0.0f, 255.0f)) << sh;
+            }
+            return out | static_cast<std::uint32_t>(std::clamp(strength >= 0.9f ? 255.0f : 255.0f * strength * 1.15f, 0.0f, 255.0f));
+        };
+        for (const Part& part : parts) {
+            if (!under(part, q)) continue;
+            // Near the rising line, brighter: being drawn in.
+            const bool fresh = rising && (q.ball ? q.a.z : std::fmax(q.a.z, q.b.z)) > cut - 0.12f;
+            const std::uint32_t body = body_colour(c, fresh ? 0.35f : 0.0f);
+            if (q.ball) {
+                cap(q.a, q.thick, body);
+            } else {
+                cap(q.a, q.thick / 2, body);
+                cap(q.b, q.thick / 2, body);
+                limb_scanned(q.a, q.b, q.thick, body);
+            }
+        }
+    }
+    // Seconds since a figure at `at` was switched on: the scene's (g_hologram_age), the main figure
+    // first, those further off a little after.
+    static float hologram_age(V3 at) { return g_hologram_age - std::clamp(std::hypot(at.x, at.y) * 0.025f, 0.0f, 0.35f); }
+
+    // Ratchet as a hologram, his size and build as the game's (measured in play, under the Modern
+    // camera: 1.3 units to his ears' tips, his head and ears near a third of it), facing `facing`;
+    // `stride` (radians) swings his legs and arms as he walks, `step_dir` the way he steps (from
+    // where he faces: a half turn backwards, a quarter to the side); `aiming` raises a weapon in his
+    // right hand.
+    void ratchet(V3 at, float facing, float stride, bool aiming, std::uint32_t c = 0x5CF0FFE8u, float step_dir = 0) const {
+        const V3 fw = {std::cos(facing), std::sin(facing), 0}, sd = {-std::sin(facing), std::cos(facing), 0};
+        const float sf = std::cos(step_dir), ss = std::sin(step_dir);  // a step's way, in his frame
+        const auto pt = [&](float f_, float s_, float z_) { return vec::add(at, vec::add(vec::mul(fw, f_), vec::add(vec::mul(sd, s_), V3{0, 0, z_}))); };
+        const auto step = [&](float k, float side, float z_) { return pt(k * sf, side + k * ss, z_); };
+        const float swing = 0.14f * std::sin(stride), lift = 0.05f * std::fabs(std::cos(stride));
+        const float bob = 0.02f * std::fabs(std::sin(stride));
+        // Legs: short, his shoes long; the shoes point where he faces.
+        const V3 hip_l = pt(0, 0.07f, 0.40f + bob), hip_r = pt(0, -0.07f, 0.40f + bob);
+        const V3 knee_l = vec::add(step(swing * 0.5f, 0.08f, 0.22f + (swing > 0 ? lift : 0)), vec::mul(fw, 0.03f));
+        const V3 knee_r = vec::add(step(-swing * 0.5f, -0.08f, 0.22f + (swing < 0 ? lift : 0)), vec::mul(fw, 0.03f));
+        const V3 ank_l = step(swing, 0.085f, 0.07f + (swing > 0 ? lift : 0)), ank_r = step(-swing, -0.085f, 0.07f + (swing < 0 ? lift : 0));
+        const auto shoe = [&](V3 ankle) {
+            return std::pair<V3, V3>{vec::add(ankle, vec::add(vec::mul(fw, -0.05f), V3{0, 0, -0.02f})), vec::add(ankle, vec::add(vec::mul(fw, 0.2f), V3{0, 0, -0.03f}))};
+        };
+        const auto [heel_l, toe_l] = shoe(ank_l);
+        const auto [heel_r, toe_r] = shoe(ank_r);
+        // Body: slim, a little wider at the chest; the neck short.
+        const V3 pelvis = pt(0, 0, 0.42f + bob), waist = pt(0.005f, 0, 0.56f + bob), chest = pt(0.015f, 0, 0.71f + bob), neck = pt(0.025f, 0, 0.84f + bob);
+        const V3 sh_l = pt(0, 0.15f, 0.8f + bob), sh_r = pt(0, -0.15f, 0.8f + bob);
+        V3 el_l, el_r, ha_l, ha_r;
+        if (aiming) {  // his weapon in his right hand, forward at his chest; the left at his side
+            el_r = pt(0.13f, -0.16f, 0.71f + bob), ha_r = pt(0.26f, -0.12f, 0.75f + bob);
+            el_l = pt(0.03f, 0.19f, 0.61f + bob), ha_l = pt(0.1f, 0.17f, 0.5f + bob);
+        } else {
+            el_l = pt(-swing * 0.4f, 0.19f, 0.6f + bob), el_r = pt(swing * 0.4f, -0.19f, 0.6f + bob);
+            ha_l = pt(-swing * 0.75f + 0.03f, 0.19f, 0.44f + bob), ha_r = pt(swing * 0.75f + 0.03f, -0.19f, 0.44f + bob);
+        }
+        // Head: large and round, a muzzle forward of it; ears long, swept up, back and out.
+        const V3 head = pt(0.03f, 0, 1.06f + bob), muzzle = pt(0.13f, 0, 0.97f + bob);
+        const float sway = 0.04f * std::sin(stride + 1.3f) + 0.02f * std::sin(art_clock() * 1.9f);
+        std::vector<Part> parts = {
+            {heel_l, toe_l, 0.11f, false}, {heel_r, toe_r, 0.11f, false},
+            {ank_l, knee_l, 0.065f, false}, {knee_l, hip_l, 0.075f, false}, {ank_r, knee_r, 0.065f, false}, {knee_r, hip_r, 0.075f, false},
+            {hip_l, hip_r, 0.11f, false}, {pelvis, waist, 0.16f, false}, {waist, chest, 0.21f, false}, {chest, neck, 0.11f, false},
+            {sh_l, sh_r, 0.1f, false},
+            {sh_l, el_l, 0.065f, false}, {el_l, ha_l, 0.06f, false}, {sh_r, el_r, 0.065f, false}, {el_r, ha_r, 0.06f, false},
+            {ha_l, ha_l, 0.065f, true}, {ha_r, ha_r, 0.065f, true},
+            {head, head, 0.165f, true}, {muzzle, muzzle, 0.085f, true},
+            // His tail: from the small of his back, curving down behind him to its tuft.
+            {pt(-0.06f, 0, 0.45f + bob), pt(-0.15f, sway * 0.3f, 0.38f + bob), 0.055f, false},
+            {pt(-0.15f, sway * 0.3f, 0.38f + bob), pt(-0.22f, sway * 0.7f, 0.27f), 0.05f, false},
+            {pt(-0.22f, sway * 0.7f, 0.27f), pt(-0.25f, sway, 0.16f), 0.045f, false},
+            {pt(-0.245f, sway * 1.1f, 0.11f), pt(-0.245f, sway * 1.1f, 0.11f), 0.065f, true}};
+        for (int side = -1; side <= 1; side += 2) {  // the ears, tapering
+            const V3 base = pt(-0.02f, side * 0.1f, 1.14f + bob), mid = pt(-0.11f, side * 0.2f, 1.25f + bob), tip = pt(-0.22f, side * 0.3f, 1.36f + bob);
+            parts.push_back({base, mid, 0.14f, false});
+            parts.push_back({mid, vec::add(mid, vec::mul(vec::sub(tip, mid), 0.55f)), 0.09f, false});
+            parts.push_back({vec::add(mid, vec::mul(vec::sub(tip, mid), 0.55f)), tip, 0.04f, false});
+        }
+        if (aiming) {  // the weapon: a stout barrel from his hand
+            parts.push_back({pt(0.2f, -0.11f, 0.79f + bob), pt(0.5f, -0.11f, 0.81f + bob), 0.1f, false});
+            parts.push_back({pt(0.24f, -0.11f, 0.86f + bob), pt(0.4f, -0.11f, 0.87f + bob), 0.05f, false});
+        }
+        hologram(at, parts, c, hologram_age(at), 1.38f, 0.5f);
+    }
+
+    // An enemy down range: a trooper as tall as most of the game's (1.7 units), in the same look.
     void mannequin(V3 at, float facing, float stride, bool aiming, std::uint32_t c = 0x5CF0FFE8u, float step_dir = 0) const {
         const V3 fw = {std::cos(facing), std::sin(facing), 0}, sd = {-std::sin(facing), std::cos(facing), 0};
-        const float sf = std::cos(step_dir), ss = std::sin(step_dir);  // a step's way, in the figure's frame
+        const float sf = std::cos(step_dir), ss = std::sin(step_dir);
         const auto pt = [&](float f_, float s_, float z_) { return vec::add(at, vec::add(vec::mul(fw, f_), vec::add(vec::mul(sd, s_), V3{0, 0, z_}))); };
-        // A foot or a knee `k` of a stride along the step's way.
         const auto step = [&](float k, float side, float z_) { return pt(k * sf + 0.0f, side + k * ss, z_); };
         const float swing = 0.28f * std::sin(stride), lift = 0.08f * std::fabs(std::cos(stride));
         const float bob = 0.03f * std::fabs(std::sin(stride));
@@ -224,53 +371,15 @@ struct Scene {
             el_l = pt(-swing * 0.5f, 0.25f, 1.02f + bob), el_r = pt(swing * 0.5f, -0.25f, 1.02f + bob);
             ha_l = pt(-swing * 0.8f + 0.05f, 0.24f, 0.80f + bob), ha_r = pt(swing * 0.8f + 0.05f, -0.24f, 0.80f + bob);
         }
-        // Its parts: capsules (a limb and a round end at each joint), a torso wider at the chest, a
-        // head; the weapon a slim bar in both hands.
-        struct Part { V3 a, b; float thick; bool ball; };
         const V3 waist = pt(0, 0, 0.98f + bob);
         std::vector<Part> parts = {
             {hip_l, knee_l, 0.15f, false}, {knee_l, foot_l, 0.12f, false}, {hip_r, knee_r, 0.15f, false}, {knee_r, foot_r, 0.12f, false},
             {hip_l, hip_r, 0.17f, false}, {hip, waist, 0.24f, false}, {waist, chest, 0.3f, false}, {chest, neck, 0.22f, false},
             {sh_l, sh_r, 0.16f, false},
             {sh_l, el_l, 0.11f, false}, {el_l, ha_l, 0.095f, false}, {sh_r, el_r, 0.11f, false}, {el_r, ha_r, 0.095f, false},
-            {head, head, 0.17f, true}};
+            {head, head, 0.17f, true}, {vec::add(head, {0, 0, -0.07f}), vec::add(head, {0, 0, -0.07f}), 0.145f, true}};
         if (aiming) parts.push_back({pt(0.30f, -0.02f, 1.2f + bob), pt(0.8f, -0.02f, 1.24f + bob), 0.08f, false});  // the weapon
-        std::sort(parts.begin(), parts.end(), [&](const Part& m, const Part& n) {
-            return depth(vec::mul(vec::add(m.a, m.b), 0.5f)) > depth(vec::mul(vec::add(n.a, n.b), 0.5f));
-        });
-        // Its flicker: a slow shimmer, now and then a quick dip.
-        const float tt = art_clock() + at.x * 0.37f + at.y * 0.21f;
-        const float flick = 0.86f + 0.1f * std::sin(tt * 5.3f) * std::sin(tt * 1.7f) - (std::fmod(tt, 3.7f) < 0.06f ? 0.25f : 0.0f);
-        const auto alpha = [&](std::uint32_t a) { return (c & 0xFFFFFF00u) | static_cast<std::uint32_t>(std::clamp(a * flick * (c & 0xFFu) / 232.0f, 0.0f, 255.0f)); };
-        // The projector: a dark pad with a lit ring, under the figure (round in perspective).
-        disc3d(at.x, at.y, 0.7f, 0x081018D0u);
-        ring3d(at.x, at.y, 0.6f, 0.06f, alpha(0xC0));
-        const bool add = openrac::overlay_has_set_blend(p.o) && !p.dry;
-        if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ADD);
-        for (int k = 0; k < 3; ++k) disc3d(at.x, at.y, 0.55f - 0.15f * k, alpha(0x1C));
-        for (int k = 0; k < 3; ++k)  // its beam, soft at its sides
-            limb(vec::add(at, {0, 0, 0.05f}), vec::add(at, {0, 0, 1.45f - 0.2f * k}), 0.7f - 0.2f * k, alpha(0x08));
-        // A hologram: its glow added to the picture, then its body in scan lines.
-        for (const Part& part : parts) {  // its glow, rounded at every joint
-            if (part.ball) {
-                ball(part.a, part.thick * 1.5f, alpha(0x30));
-            } else {
-                limb(part.a, part.b, part.thick * 1.7f, alpha(0x1C));
-                ball(part.a, part.thick * 0.7f, alpha(0x1C));
-                ball(part.b, part.thick * 0.7f, alpha(0x1C));
-            }
-        }
-        if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ALPHA);
-        for (const Part& part : parts) {
-            if (part.ball) {
-                cap(part.a, part.thick, alpha(0xC0));
-                cap(vec::add(part.a, {0, 0, -0.07f}), part.thick * 0.85f, alpha(0xC0));  // the jaw: a longer head
-            } else {
-                cap(part.a, part.thick / 2, alpha(0xB0));
-                cap(part.b, part.thick / 2, alpha(0xB0));
-                limb_scanned(part.a, part.b, part.thick, alpha(0xB0));
-            }
-        }
+        hologram(at, parts, c, hologram_age(at), 1.7f, 0.7f);
     }
     // The pawn: a ring at its feet, a chevron ahead of it (it faces `facing`), a capsule.
     void pawn(V3 at, float facing, std::uint32_t c = 0x8DDEFFFFu) const {
@@ -299,12 +408,28 @@ struct Turn {
     }
 };
 
-// The stick, drawn small in a corner of the scene: its ring and where it is pushed.
+// The stick, drawn small in a corner of the scene as a DualShock 2's analog stick seen from above:
+// the shell's round well, and in it the rubber cap (a raised, ridged rim round a dished top), moved
+// as far as it is pushed; its rim lit while it is pushed.
 void stick_inset(const Pen& p, float x, float y, float sx, float sy) {
-    p.sprite(g_art.disc, x, y, 44, 44, 0, 0x00081490u);
-    p.sprite(g_art.ring, x, y, 38, 38, 0, 0x8DDEFFC8u);
-    p.sprite(g_art.dot, x, y, 5, 5, 0, 0x8DDEFF60u);  // its middle
-    p.sprite(g_art.dot, x + sx * 13 * p.ax, y + sy * 13, 14, 14, 0, kArtOrange);
+    const float push = std::fmin(1.0f, std::hypot(sx, sy));
+    p.sprite(g_art.disc, x, y, 56, 56, 0, 0x00000070u);  // a soft shadow under it all
+    p.sprite(g_art.dot, x, y, 46, 46, 0, 0x2A2E35F4u);   // the shell round it
+    p.sprite(g_art.ring, x, y, 46, 46, 0, 0x555B66F0u);  // its edge, catching the light
+    p.sprite(g_art.dot, x, y, 37, 37, 0, 0x090A0DFFu);   // the well
+    p.sprite(g_art.ring, x, y, 37, 37, 0, 0x1A1D22FFu);
+    // The cap where it is pushed: its shadow in the well, the cap, its rim and grip, its top.
+    const float cx = x + sx * 7 * p.ax, cy = y + sy * 7;
+    p.sprite(g_art.disc, cx + 1.5f * p.ax, cy + 2.5f, 33, 33, 0, 0x000000B8u);
+    p.sprite(g_art.dot, cx, cy, 28, 28, 0, 0x1F2227FFu);
+    p.sprite(g_art.ring, cx, cy, 28, 28, 0, push > 0.1f ? kArtOrange : 0x4E535CFFu);
+    for (int i = 0; i < 20; ++i) {
+        const float a = 2 * kPi * i / 20;
+        p.sprite(g_art.dot, cx + std::cos(a) * 11.3f * p.ax, cy + std::sin(a) * 11.3f, 2.4f, 2.4f, 0, 0x5C626CFFu);
+    }
+    p.sprite(g_art.dot, cx, cy, 18.5f, 18.5f, 0, 0x131519FFu);
+    p.sprite(g_art.ring, cx, cy, 18.5f, 18.5f, 0, 0x2A2E35FFu);
+    p.sprite(g_art.disc, cx - 3 * p.ax, cy - 3.5f, 10, 10, 0, 0xFFFFFF18u);  // a soft light on its dish
 }
 
 // The camera on its boom: `boom` back from `head` along the view, pulled in so it keeps above the
@@ -326,9 +451,9 @@ float scene_camera_speed(const Pen& p, float x, float y, float w, float h, float
     const float yaw = 0.6f - std::fmod(t * rate, 2 * kPi), pitch = -0.14f;
     const Scene sc(p, x, y, w, h, boom_eye({0, 0, 2.0f}, yaw, pitch, 6.0f), yaw, pitch);
     sc.sky_and_floor();
-    sc.mannequin({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin({0, 0, 0}, yaw, 0, true);
+    sc.ratchet({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
+    sc.ratchet({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
+    sc.ratchet({0, 0, 0}, yaw, 0, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
     stick_inset(p, x + w - 30 * p.ax, y + h - 30, push, 0);
     return -1;
@@ -351,9 +476,9 @@ float scene_vertical(const Pen& p, float x, float y, float w, float h, float t, 
     const float view_yaw = 0.6f + yaw, view_pitch = -0.2f + pitch - rate * share * hold / 2;
     const Scene sc(p, x, y, w, h, boom_eye({0, 0, 2.0f}, view_yaw, view_pitch, 6.0f), view_yaw, view_pitch);
     sc.sky_and_floor();
-    sc.mannequin({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin({0, 0, 0}, view_yaw, 0, true);
+    sc.ratchet({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
+    sc.ratchet({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
+    sc.ratchet({0, 0, 0}, view_yaw, 0, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
     stick_inset(p, x + w - 30 * p.ax, y + h - 30, sx, -sy);
     return -1;
@@ -401,7 +526,7 @@ float scene_aim_assist(const Pen& p, float x, float y, float w, float h, float t
             p.sprite(g_art.hoop, dx, dy, 2 * r, 2 * r, 0, w_now > 0 ? 0xFFB040B0u : 0x8DDEFF60u);
     }
     sc.mannequin(dummy, kPi, 0, false, w_now > 0 ? 0xFF5040F0u : 0xE04030D0u);
-    sc.mannequin({0, 0, 0}, yaw, 0, true);
+    sc.ratchet({0, 0, 0}, yaw, 0, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
     stick_inset(p, x + w - 30 * p.ax, y + h - 30, sx, 0);
     return 1 - kAssistYaw * w_now;
@@ -463,10 +588,10 @@ float scene_camera_style(const Pen& p, float x, float y, float w, float h, float
     }
     const Scene sc(p, x, y, w, h, eye, yaw, pitch);
     sc.sky_and_floor();
-    sc.mannequin({9, 9, 0}, 2.0f, 0, false, 0x5CF0FF60u);
-    sc.mannequin({-7, 6, 0}, -0.6f, 0, false, 0x5CF0FF60u);
+    sc.ratchet({9, 9, 0}, 2.0f, 0, false, 0x5CF0FF60u);
+    sc.ratchet({-7, 6, 0}, -0.6f, 0, false, 0x5CF0FF60u);
     const bool moving = std::fabs(now.step_dir) > 0 || now.stick == 0;
-    sc.mannequin(now.at, now.yaw, now.travelled * 2.4f, true, 0x5CF0FFE8u, moving ? now.step_dir : 0);
+    sc.ratchet(now.at, now.yaw, now.travelled * 5.5f, true, 0x5CF0FFE8u, moving ? now.step_dir : 0);
     if (modern) reticle_preview(p, x + w / 2, y + h / 2, 1.0f);  // Standard's are the game's own
     stick_inset(p, x + w - 30 * p.ax, y + h - 30, now.stick, 0);
     return -1;
@@ -481,9 +606,13 @@ float scene_camera_distance(const Pen& p, float x, float y, float w, float h, fl
     const float yaw = 0.6f - at * pan, pitch = deadlocked ? 0.0f : -std::atan(kStandardLookDown), d = deadlocked ? 6.0f : 4.65f;
     const Scene sc(p, x, y, w, h, {-std::cos(yaw) * d, -std::sin(yaw) * d, 2.0f}, yaw, pitch);
     sc.sky_and_floor();
-    sc.mannequin({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin({0, 0, 0}, yaw, 0, true);
+    sc.ratchet({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
+    sc.ratchet({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
+#ifdef DEAD_AIM_TEST_TURNTABLE
+    sc.ratchet({0, 0, 0}, 0.6f, 0, std::fmod(t, 48.0f) > 24.0f);
+#else
+    sc.ratchet({0, 0, 0}, yaw, 0, true);
+#endif
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
     return -1;
 }
@@ -494,10 +623,10 @@ float scene_crosshair(const Pen& p, float x, float y, float w, float h) {
     const float yaw = 0.6f, pitch = -0.1f;
     const Scene sc(p, x, y, w, h, boom_eye({0, 0, 2.0f}, yaw, pitch, 6.0f), yaw, pitch);
     sc.sky_and_floor();
-    sc.mannequin({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
+    sc.ratchet({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
+    sc.ratchet({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
     sc.mannequin({std::cos(yaw) * 16, std::sin(yaw) * 16, 0}, yaw + kPi, 0, false, 0xE04030D0u);
-    sc.mannequin({0, 0, 0}, yaw, 0, true);
+    sc.ratchet({0, 0, 0}, yaw, 0, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
     return -1;
 }
@@ -520,9 +649,9 @@ float scene_invert(const Pen& p, float x, float y, float w, float h, float t, in
     const float view_yaw = 0.6f + yaw, view_pitch = -0.2f + pitch;
     const Scene sc(p, x, y, w, h, boom_eye({0, 0, 2.0f}, view_yaw, view_pitch, 6.0f), view_yaw, view_pitch);
     sc.sky_and_floor();
-    sc.mannequin({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
-    sc.mannequin({0, 0, 0}, view_yaw, 0, true);
+    sc.ratchet({9, 5, 0}, 2.0f, 0, false, 0x5CF0FF70u);
+    sc.ratchet({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
+    sc.ratchet({0, 0, 0}, view_yaw, 0, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
     stick_inset(p, x + w - 30 * p.ax, y + h - 30, sx, -sy);
     return -1;
@@ -558,6 +687,10 @@ void visual_camera(const Pen& p, float x, float y, float w, float h, int cursor)
     const std::string now_playing = row.key + "=" + std::to_string(set);
     if (now_playing != playing) playing = now_playing, started = art_clock();
     const float t = art_clock() - started;
+    static std::string lit_for;
+    static float lit_at = 0, opened = -1;
+    if (row.key != lit_for || opened != g_page_opened) lit_for = row.key, lit_at = art_clock(), opened = g_page_opened;
+    g_hologram_age = art_clock() - lit_at;
     // The scene fills the panel, inside its frame, which is drawn again over its edge.
     const float bx = x + 4 * p.ax, by = y + 9, bw = w - 8 * p.ax, bh = h - 18;  // inside the frame's inner lines
     // Picked by the row's setting (its key), not its label: a label can be renamed.
