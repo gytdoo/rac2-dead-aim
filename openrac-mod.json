@@ -42,7 +42,7 @@
     },
     {
       "key": "crouch",
-      "name": "Crouch behavior",
+      "name": "Wrench/Crouch",
       "type": "choice",
       "default": "deadlocked",
       "section": "Buttons",
@@ -60,7 +60,7 @@
           "name": "Joe Wrench"
         }
       ],
-      "description": "Standard: Crouch stops a running Ratchet. Deadlocked: held on the run it never stops him; with Jump he long jumps from the run, and with Square he tosses the wrench as he runs (swapping to it first if a weapon is out). Joe Wrench: as Deadlocked, and the toss works in the air too."
+      "description": "Going Commando: Ratchet stops in place to crouch, and the wrench does not follow the crosshair. Deadlocked: crouching and the wrench throw no longer stop him mid stride; with Jump he long jumps from the run, and wrench throws go where he aims while strafing (swapping to the wrench first if a weapon is out). Joe Wrench: as Deadlocked, with wrench throws in the air too."
     },
     {
       "key": "l1",
@@ -104,6 +104,10 @@
         {
           "value": "throw",
           "name": "Wrench throw"
+        },
+        {
+          "value": "quick_select",
+          "name": "Quick select"
         }
       ],
       "description": "What L1 does as Ratchet."
@@ -150,6 +154,10 @@
         {
           "value": "throw",
           "name": "Wrench throw"
+        },
+        {
+          "value": "quick_select",
+          "name": "Quick select"
         }
       ],
       "description": "What L2 does as Ratchet."
@@ -196,6 +204,10 @@
         {
           "value": "throw",
           "name": "Wrench throw"
+        },
+        {
+          "value": "quick_select",
+          "name": "Quick select"
         }
       ],
       "description": "What R1 does as Ratchet."
@@ -242,11 +254,68 @@
         {
           "value": "throw",
           "name": "Wrench throw"
+        },
+        {
+          "value": "quick_select",
+          "name": "Quick select"
         }
       ],
       "description": "What R2 does as Ratchet."
     },
-    { "key": "l3", "name": "L3", "type": "choice", "default": "throw", "section": "Buttons", "choices": [{"value": "strafe", "name": "Hold to strafe"}, {"value": "strafe_latch", "name": "Toggle strafe"}, {"value": "jump", "name": "Jump"}, {"value": "fire", "name": "Fire"}, {"value": "crouch", "name": "Crouch"}, {"value": "aim", "name": "Hold to aim"}, {"value": "aim_latch", "name": "Toggle aim"}, {"value": "wrench", "name": "Wrench"}, {"value": "throw", "name": "Wrench throw"}, {"value": "none", "name": "Nothing"}], "description": "What pressing the left stick in (L3) does as Ratchet: Wrench Throw unless set. Going Commando does nothing with it." },
+    {
+      "key": "l3",
+      "name": "L3",
+      "type": "choice",
+      "default": "throw",
+      "section": "Buttons",
+      "choices": [
+        {
+          "value": "strafe",
+          "name": "Hold to strafe"
+        },
+        {
+          "value": "strafe_latch",
+          "name": "Toggle strafe"
+        },
+        {
+          "value": "jump",
+          "name": "Jump"
+        },
+        {
+          "value": "fire",
+          "name": "Fire"
+        },
+        {
+          "value": "crouch",
+          "name": "Crouch"
+        },
+        {
+          "value": "aim",
+          "name": "Hold to aim"
+        },
+        {
+          "value": "aim_latch",
+          "name": "Toggle aim"
+        },
+        {
+          "value": "wrench",
+          "name": "Wrench"
+        },
+        {
+          "value": "throw",
+          "name": "Wrench throw"
+        },
+        {
+          "value": "quick_select",
+          "name": "Quick select"
+        },
+        {
+          "value": "none",
+          "name": "Nothing"
+        }
+      ],
+      "description": "What pressing the left stick in (L3) does as Ratchet: Wrench Throw unless set. Going Commando does nothing with it."
+    },
     {
       "key": "auto_gadgets",
       "name": "Auto Gadgets",
@@ -275,7 +344,7 @@
       "type": "choice",
       "default": "modern",
       "section": "Camera",
-      "description": "Modern: a free camera for the stick, mouse and gyro that stays where you point it, keeps out of walls and aims where you look. Standard: the game's own camera and aim.",
+      "description": "Modern: the Dead Aim camera and aim, based on Deadlocked and Up Your Arsenal: a free camera for the stick, mouse and gyro that stays where it is pointed, keeps out of walls and aims where it looks. Standard: the unmodified Going Commando camera and aim.",
       "choices": [
         {
           "value": "modern",
@@ -293,35 +362,35 @@
       "type": "choice",
       "default": "deadlocked",
       "section": "Camera",
-      "description": "Modern only. Deadlocked: 6 behind, looking level, as Deadlocked and Up Your Arsenal place their camera. Standard: Going Commando's own, closer in and looking a little down (6.3 degrees) at the ground ahead.",
+      "description": "Modern only. Deadlocked/UYA: pulled back (6 behind) and level, as Deadlocked and Up Your Arsenal place their camera. Going Commando: the game's own, closer in and tilted down (6.3 degrees) to see further ahead.",
       "choices": [
         {
           "value": "deadlocked",
-          "name": "Deadlocked"
+          "name": "Deadlocked/UYA"
         },
         {
           "value": "standard",
-          "name": "Standard"
+          "name": "Going Commando"
         }
       ]
     },
     {
       "key": "aim_control",
-      "name": "Aim control",
+      "name": "Aim movement",
       "type": "choice",
       "default": "free",
       "section": "Camera",
       "choices": [
         {
           "value": "free",
-          "name": "Free Movement"
+          "name": "On"
         },
         {
           "value": "standard",
-          "name": "Standard"
+          "name": "Off"
         }
       ],
-      "description": "Modern camera. Free Movement: holding Aim switches to the other view and you keep moving: first person, or, if you play with the game's first-person option on, the third-person camera and its crosshair. Standard: stand still to aim."
+      "description": "Modern camera. On: Aim becomes first person mode, with full movement (or, with the game's first-person option on, the third-person camera and its crosshair). Off: Going Commando's original behavior: stand in place while aiming."
     },
     {
       "key": "crosshair_size",
@@ -336,7 +405,7 @@
     },
     {
       "key": "camera_speed",
-      "name": "Camera speed",
+      "name": "Turn speed",
       "type": "choice",
       "default": "normal",
       "section": "Camera",
@@ -397,7 +466,32 @@
       "section": "Camera",
       "description": "With Vertical sensitivity on Custom: the vertical speed as a share of the horizontal (0.7 is about Deadlocked's)."
     },
-    { "key": "camera_invert", "name": "Invert camera", "type": "choice", "default": "both", "section": "Camera", "choices": [{"value": "off", "name": "Off"}, {"value": "vertical", "name": "Vertical"}, {"value": "horizontal", "name": "Horizontal"}, {"value": "both", "name": "Both"}], "description": "The game's own Options > Camera rows (Up/Down and Left/Right movement), set for a new game, each inverted or not: Both (up looks up, left looks left, as games do now), Vertical (up looks up, left looks right), Horizontal, or Off (as the game shipped: down looks up, left looks right). The page in Pause > Options > Dead Aim sets them for the game in progress too." },
+    {
+      "key": "camera_invert",
+      "name": "Invert settings",
+      "type": "choice",
+      "default": "both",
+      "section": "Camera",
+      "choices": [
+        {
+          "value": "off",
+          "name": "Off"
+        },
+        {
+          "value": "vertical",
+          "name": "Vertical"
+        },
+        {
+          "value": "horizontal",
+          "name": "Horizontal"
+        },
+        {
+          "value": "both",
+          "name": "Both"
+        }
+      ],
+      "description": "The game's own Options > Camera rows (Up/Down and Left/Right movement), set for a new game, each inverted or not: Both (up looks up, left looks left, as games do now), Vertical (up looks up, left looks right), Horizontal, or Off (as the game shipped: down looks up, left looks right). The page in Pause > Options > Dead Aim sets them for the game in progress too."
+    },
     {
       "key": "aim_assist",
       "name": "Aim assist",
@@ -464,6 +558,10 @@
           "name": "Wrench throw"
         },
         {
+          "value": "quick_select",
+          "name": "Quick select"
+        },
+        {
           "value": "none",
           "name": "Nothing"
         }
@@ -514,6 +612,10 @@
           "name": "Wrench throw"
         },
         {
+          "value": "quick_select",
+          "name": "Quick select"
+        },
+        {
           "value": "none",
           "name": "Nothing"
         }
@@ -562,6 +664,10 @@
         {
           "value": "throw",
           "name": "Wrench throw"
+        },
+        {
+          "value": "quick_select",
+          "name": "Quick select"
         },
         {
           "value": "none",

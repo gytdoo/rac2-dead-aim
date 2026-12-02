@@ -17,7 +17,7 @@ constexpr const char* kStyleNames[] = {"Modern", "Standard"};  // ("classic" kep
 // Camera Distance (Modern): Deadlocked's and Up Your Arsenal's boom, 6 from the eye (hero_camera_set,
 // docs/notes/rac4-camera-review.md 1.1; rac3-strafe-camera.md 1), or the game's own follow distance.
 constexpr const char* kDistanceValues[] = {"deadlocked", "standard"};
-constexpr const char* kDistanceNames[] = {"Deadlocked", "Standard"};
+constexpr const char* kDistanceNames[] = {"Deadlocked/UYA", "Going Commando"};
 constexpr float kDeadlockedDistance = 6.0f;
 constexpr float kStandardLookDown = 0.1104f;  // tan(6.3 degrees): Going Commando's camera's look down
 
@@ -44,7 +44,7 @@ constexpr const char* kGameSpeedNames[] = {"Slow", "Medium", "Fast"};
 
 // Aim Control: Free Movement (Aim switches view and he keeps moving) or Standard (the game's aim).
 constexpr const char* kAimValues[] = {"free", "standard"};
-constexpr const char* kAimNames[] = {"Free Movement", "Standard"};
+constexpr const char* kAimNames[] = {"On", "Off"};
 constexpr const char* kCameraSpeedValues[] = {"slowest", "slower", "slow", "normal", "fast"};
 constexpr const char* kCameraSpeedNames[] = {"Slowest", "Slower", "Slow", "Normal", "Fast"};
 constexpr float kCameraSpeedScale[] = {0.25f, 0.5f, 0.75f, 1.03f, 1.25f};
@@ -58,7 +58,7 @@ enum class AutoTier { Off, Swingshot, All };
 // (Deadlocked's, and the wrench tossed in the air too, as Joebannerlord's Contextual Wrench throws it).
 enum class CrouchMode { Standard = 0, Deadlocked = 1, JoeWrench = 2 };
 constexpr const char* kCrouchValues[] = {"game", "deadlocked", "joe"};
-constexpr const char* kCrouchNames[] = {"Standard", "Deadlocked", "Joe Wrench"};
+constexpr const char* kCrouchNames[] = {"Going Commando", "Deadlocked", "Joe Wrench"};
 constexpr const char* kAutoValues[] = {"off", "swingshot", "all"};
 constexpr const char* kAutoNames[] = {"Off", "Swingshot", "All"};
 

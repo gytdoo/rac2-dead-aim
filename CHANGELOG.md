@@ -49,7 +49,7 @@ Ratchet does, a camera that keeps clear of Oozla's platforms and Joba's drum, an
   show the same crosshair, at the Crosshair setting's size.
 - **Aim** zooms the camera in over the robot's shoulder instead of the game's stand-still look, so
   the robot keeps walking and strafing while aiming.
-- **Taking one over** cuts cleanly to the camera behind it, crosshair centred from the start.
+- **Taking one over** cuts cleanly to the camera behind it, crosshair centered from the start.
 
 ### Buttons
 

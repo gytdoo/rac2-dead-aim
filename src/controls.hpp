@@ -72,8 +72,8 @@ constexpr int kR2Pressure = 17;
 // press switches it on, the next off. Each Hold beside its Toggle, the menu's order.
 // Throw: the wrench thrown, as Crouch + Square would (on the run the mod's toss, standing the game's
 // own throw: the caller's, crouch.ipp); it presses no game button itself.
-enum class Action : std::uint8_t { HoldStrafe = 0, ToggleStrafe, Jump, Fire, Crouch, Aim, ToggleAim, Wrench, Throw, None };
-constexpr int kActionCount = 10;
+enum class Action : std::uint8_t { HoldStrafe = 0, ToggleStrafe, Jump, Fire, Crouch, Aim, ToggleAim, Wrench, Throw, QuickSelect, None };
+constexpr int kActionCount = 11;
 
 struct ActionInfo {
     const char* value;  // the manifest's value
@@ -93,6 +93,7 @@ constexpr std::array<ActionInfo, kActionCount> kActions{{
     {"aim_latch", "Toggle aim"},
     {"wrench", "Wrench"},
     {"throw", "Wrench throw"},
+    {"quick_select", "Quick select"},
     {"none", "Nothing"},
 }};
 
@@ -167,7 +168,7 @@ struct Config {
 
 // The pressure byte of a face button.
 constexpr int pressure_of(std::uint8_t button) {
-    return button == kCircle ? kCirclePressure : button == kCross ? kCrossPressure : kSquarePressure;
+    return button == kCircle ? kCirclePressure : button == kCross ? kCrossPressure : button == kTriangle ? kTrianglePressure : kSquarePressure;
 }
 
 // The game's own layout: no lock strafe, L1 aim, R1 crouch, L2 and R2 strafe.
@@ -208,6 +209,7 @@ struct Outcome {
     bool aim = false;
     bool wrench = false;
     bool throw_wrench = false;  // a Throw input held (crouch.ipp throws on its press)
+    bool quick_select = false;  // a Quick select input held (the game's Triangle)
 };
 
 inline bool held(std::uint8_t byte, std::uint8_t bit) { return (byte & bit) == 0; }
@@ -265,6 +267,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
             case Action::Aim: out.aim = true; aim = std::max(aim, pressure); break;
             case Action::Wrench: out.wrench = true; wrench = std::max(wrench, pressure); break;
             case Action::Throw: out.throw_wrench = true; break;
+            case Action::QuickSelect: out.quick_select = true; break;
             case Action::None: break;
         }
     };
@@ -318,6 +321,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     press(out.crouch, kR1, kR1Pressure, crouch);
     press(out.aim && config.aim_to_game, kL1, kL1Pressure, aim);
     press(out.wrench, config.wrench_button, pressure_of(config.wrench_button), wrench);
+    press(out.quick_select, kTriangle, kTrianglePressure, 0xFF);
     report[kButtonsHigh] = buttons;
     return out;
 }
@@ -381,7 +385,8 @@ inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& confi
             case Action::ToggleStrafe: out.toggle_strafe = true; break;
             case Action::Jump:
             case Action::Wrench:
-            case Action::Throw: boom = true; break;
+            case Action::Throw:
+            case Action::QuickSelect: boom = true; break;
             default: break;
         }
     };
