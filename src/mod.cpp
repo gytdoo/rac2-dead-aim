@@ -95,6 +95,7 @@ using openrac::gaddr;
 #include "parts/camera.ipp"
 #include "parts/aim.ipp"
 #include "parts/openrac_input.ipp"
+#include "parts/port_look.ipp"
 #include "parts/frame.ipp"
 #include "parts/lang.ipp"
 #include "parts/menu.ipp"
@@ -131,7 +132,7 @@ void load(openrac::Mod& mod) {
     // on the 1.1.0 release, whatever the mod does with the error.
     if (mod.api().api_minor >= 21 && mod.hook_entry<openrac::rac2::FollowCamera_ReadStick>() != nullptr) try {
         mod.hook<openrac::rac2::FollowCamera_ReadStick>([](auto original, std::uint32_t camera, std::uint32_t turn, std::uint32_t tilt) {
-            original(camera, turn, tilt);
+            port_look_read(original, camera, turn, tilt);
             if (g_view_hook) view_hook_after(camera);
         });
         g_view_hook = true;
