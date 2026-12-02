@@ -44,6 +44,9 @@ struct GameFont {
     int letter[4] = {};        // A, B, X, Y: white, to be tinted
     // Where each ASCII character's ink is in its 16 x 16 texels: left, right, top, bottom (ends past it).
     std::uint8_t ink[3][128][4] = {};
+    // The sides of each character's 16 x 16 texels with nothing on them (1 left, 2 right, 4 top, 8 bottom):
+    // drawn half a texel in there, so the smoothing has none of the sheet's neighbor in it.
+    std::uint8_t bare[3][kGlyphCount] = {};
 };
 GameFont g_font;
 
@@ -450,6 +453,17 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
                     if (rgba[4 * ((v + y) * 256 + u + x) + 3] > 100) x0 = std::min(x0, x), x1 = std::max(x1, x + 1), y0 = std::min(y0, y), y1 = std::max(y1, y + 1);
             const std::uint8_t box[4] = {static_cast<std::uint8_t>(x0), static_cast<std::uint8_t>(x1), static_cast<std::uint8_t>(y0), static_cast<std::uint8_t>(y1)};
             if (x1 > x0) std::memcpy(font.ink[f][c], box, 4);
+        }
+        for (int c = 0x21; c < kGlyphCount; ++c) {
+            const int u = font.glyph[f][c][0], v = font.glyph[f][c][1];
+            const auto empty = [&](int x0, int y0, int dx, int dy) {
+                for (int i = 0; i < 16; ++i) {
+                    const int x = u + x0 + dx * i, y = v + y0 + dy * i;
+                    if (x < 256 && y < 128 && rgba[4 * (y * 256 + x) + 3] > 8) return false;
+                }
+                return true;
+            };
+            font.bare[f][c] = static_cast<std::uint8_t>((empty(0, 0, 0, 1) ? 1 : 0) | (empty(15, 0, 0, 1) ? 2 : 0) | (empty(0, 0, 1, 0) ? 4 : 0) | (empty(0, 15, 1, 0) ? 8 : 0));
         }
         if (f == 0) {
             button_pictures(mod, font, rgba);

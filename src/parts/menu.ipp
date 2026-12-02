@@ -318,7 +318,7 @@ std::vector<Row> camera_rows() {
         return std::clamp(1 + static_cast<int>(std::lround(s.crosshair_size * 10.0f)), 2, 16);
     };
     crosshair.set = [](int i) {
-        const double size = i < 2 ? 0.0 : (i - 1) / 10.0;
+        const double size = i < 2 ? 0.0 : kTenths[std::min(i - 1, 15)];
         s.crosshair_size = static_cast<float>(size);
         s.crosshair_first_person = i != 0;
         save_setting("crosshair_size", size);
@@ -397,7 +397,7 @@ std::vector<Row> camera_rows() {
             s.vertical = 2;
             s.vertical_custom = share;
             save_setting("vertical_sensitivity", std::string("custom"));
-            save_setting("vertical_sensitivity_custom", static_cast<double>(share));
+            save_setting("vertical_sensitivity_custom", tenths(share));
         }
     };
     vertical.help = tr("The ratio the stick turns on its axes.");

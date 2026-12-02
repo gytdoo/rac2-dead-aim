@@ -28,6 +28,10 @@ constexpr float kStandardLookDown = 0.1104f;  // tan(6.3 degrees): Going Command
 // player's own.
 constexpr const char* kVerticalValues[] = {"deadlocked", "uya", "custom"};
 constexpr float kVerticalShare[] = {0.0349f / 0.05236f, 0.0349f / 0.02618f};
+// Tenths, from 0 to 2, for the settings saved as them. Divided out in play they can come a hair short
+// (the game's thread rounds toward zero, as the PS2 does), and OpenRAC refuses 0.29999998 for a least of 0.3.
+constexpr double kTenths[] = {0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0};
+double tenths(double v) { return kTenths[std::clamp(static_cast<int>(std::lround(v * 10)), 0, 20)]; }
 constexpr int kVerticalCustomLowest = 3, kVerticalCustomHighest = 20;  // tenths: 30 to 200 percent
 // Invert Camera: the game's own Options > Camera rows (Up/Down movement, Left/Right movement; 1 is its
 // Normal, 0 Inverted), set from the mod's page and, for a new game, from this setting (Vertical: up

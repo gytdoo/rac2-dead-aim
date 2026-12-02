@@ -204,6 +204,17 @@ struct Pen {
         if (c >= kGlyphCount) return 0;
         return g_font.glyph[face][c][3] * texel_for(face, h) * ax;
     }
+    // A character's 16 x 16 texels, `s` true units each, its line's top left at (x, top).
+    void glyph(int face, int ch, float x, float top, float s, std::uint32_t c) const {
+        const std::uint8_t* g = g_font.glyph[face][ch];
+        const int bare = g_font.bare[face][ch];
+        const float l = bare & 1 ? 0.5f : 0.0f, r = bare & 2 ? 15.5f : 16.0f, t = bare & 4 ? 0.5f : 0.0f, b = bare & 8 ? 15.5f : 16.0f;
+        const float gy = top + static_cast<float>(static_cast<std::int8_t>(g[2])) * s;
+        const float x0 = x + l * s * ax, x1 = x + r * s * ax, y0 = gy + t * s, y1 = gy + b * s;
+        const float u0 = (g[0] + l) / 256.0f, u1 = (g[0] + r) / 256.0f, v0 = (g[1] + t) / 128.0f, v1 = (g[1] + b) / 128.0f;
+        const float xy[8] = {x0, y0, x1, y0, x0, y1, x1, y1}, uv[8] = {u0, v0, u1, v0, u0, v1, u1, v1};
+        o->image_quad(o->context, g_font.image[face], xy, uv, c);
+    }
     void game_text(float x, float y, float h, std::uint32_t c, const std::string& utf8) const {
         const int face = face_for(h);
         const float s = texel_for(face, h);
@@ -214,23 +225,10 @@ struct Pen {
                 const char one[2] = {static_cast<char>(ch), 0};
                 o->text(o->context, x, y, h, c, one);
             } else if (ch > 0x20 && ch < kGlyphCount && g_font.glyph[face][ch][3] != 0) {
-                const std::uint8_t* g = g_font.glyph[face][ch];
-                const float gy = top + static_cast<float>(static_cast<std::int8_t>(g[2])) * s;
-                const float w = 16 * s * ax, hh = 16 * s;
-                const float xy[8] = {x, gy, x + w, gy, x, gy + hh, x + w, gy + hh};
-                const float u0 = g[0] / 256.0f, v0 = g[1] / 128.0f, u1 = (g[0] + 16) / 256.0f, v1 = (g[1] + 16) / 128.0f;
-                const float uv[8] = {u0, v0, u1, v0, u0, v1, u1, v1};
-                o->image_quad(o->context, g_font.image[face], xy, uv, c);
-                if (ch >= 0x80 && ch < 0xA8) {
-                    // An accented vowel: its accent too, the glyph 0x40 on, as the game's printer
-                    // draws it (FontPrintScaled): across by that glyph's advance, down by its top.
-                    const std::uint8_t* a = g_font.glyph[face][ch + 0x40];
-                    const float ax_ = x + a[3] * s * ax, ay = top + static_cast<float>(static_cast<std::int8_t>(a[2])) * s;
-                    const float axy[8] = {ax_, ay, ax_ + w, ay, ax_, ay + hh, ax_ + w, ay + hh};
-                    const float au0 = a[0] / 256.0f, av0 = a[1] / 128.0f, au1 = (a[0] + 16) / 256.0f, av1 = (a[1] + 16) / 128.0f;
-                    const float auv[8] = {au0, av0, au1, av0, au0, av1, au1, av1};
-                    o->image_quad(o->context, g_font.image[face], axy, auv, c);
-                }
+                glyph(face, ch, x, top, s, c);
+                // An accented vowel: its accent too, the glyph 0x40 on, as the game's printer draws it
+                // (FontPrintScaled): across by that glyph's advance, down by its top.
+                if (ch >= 0x80 && ch < 0xA8) glyph(face, ch + 0x40, x + g_font.glyph[face][ch + 0x40][3] * s * ax, top, s, c);
             }
             x += game_advance(face, h, ch);
         }
