@@ -116,16 +116,23 @@ jobs:
           cmd /c "`"$vs\VC\Auxiliary\Build\vcvars64.bat`" && set" | ForEach-Object {
             if ($_ -match '^([^=]+)=(.*)$') { "$($matches[1])=$($matches[2])" | Out-File -Append $env:GITHUB_ENV }
           }
+      # What the gyro reader's SDL finds controllers with on Linux (it loads the library as the game runs).
+      - name: libudev
+        if: runner.os == 'Linux' && matrix.name != 'android-arm64'
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libudev-dev
       # The SDK kept between runs (fetch_sdk.py keeps one of the pinned hash), so most runs never
       # download it; a download that still fails (after fetch_sdk.py's retries) fails its step here.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: .sdk
-          key: openrac-sdk-${{ runner.os }}-${{ hashFiles('sdk.lock') }}
+          key: openrac-sdk-sdl-${{ matrix.name }}-${{ hashFiles('sdk.lock', 'sdl.lock') }}
       - name: The SDK sdk.lock pins
         run: |
           SDK="$(python tools/fetch_sdk.py)"
           echo "SDK=$SDK" >> "$GITHUB_ENV"
+      - name: The SDL sdl.lock pins
+        if: matrix.name != 'android-arm64'
+        run: python tools/fetch_sdl.py
       - name: Configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release ${{ matrix.configure }}
       - name: Build
