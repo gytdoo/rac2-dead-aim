@@ -37,8 +37,20 @@ struct GameFont {
     int image[3] = {0, 0, 0};
     int l3 = 0;  // an L3 icon in the game's own look: its L2 icon (0x16) with the 2 turned into a 3
     std::uint8_t glyph[3][kGlyphCount][4] = {};
+    // The button icons as pictures of their own (button_pictures), the sheet's neighbors not in them.
+    int icon[10] = {};         // the game's, 0x10 to 0x19
+    int disc = 0, plate = 0;   // its face button without a symbol, its shoulder button without a name
+    float disc_x = 0, disc_y = 0;  // the disc's middle in its cell (texels)
+    int letter[4] = {};        // A, B, X, Y: white, to be tinted
+    // Where each ASCII character's ink is in its 16 x 16 texels: left, right, top, bottom (ends past it).
+    std::uint8_t ink[3][128][4] = {};
 };
 GameFont g_font;
+
+// An icon's picture: its cell and a texel of nothing all round, so its edges blend into nothing.
+constexpr int kIconW = 25, kIconH = 16, kIconPad = 1;
+// The plate's texels in its cell: from, to, and the width of its side borders.
+constexpr int kPlateX0 = 3, kPlateX1 = 25, kPlateSide = 2;
 
 // The game's menu art besides its font, read the same way (OpenRAC 1.41 and newer):
 // - Its 2D models: the frames, plates, bars and arrows its pause pages are drawn with
@@ -83,6 +95,154 @@ struct GameArt {
 };
 GameArt g_art;
 
+
+// The button icons from the game's font sheet (its large face, 256 x 128): each alone, then the bare
+// disc and plate a lettered controller's are made of, and the letters.
+void button_pictures(const openrac::Mod& mod, GameFont& font, const std::vector<std::uint8_t>& sheet) {
+    using Cell = std::array<std::array<float, 4>, kIconW * kIconH>;
+    Cell cells[10];
+    for (int i = 0; i < 10; ++i) {
+        const int u = font.glyph[0][0x10 + i][0], v = font.glyph[0][0x10 + i][1];
+        // What of the cell is the icon's: a face button's disc, a shoulder's plate, a stick.
+        const bool face = i < 4, plate = i >= 4 && i < 8;
+        const int x0 = face ? 1 : plate ? kPlateX0 : 0, x1 = face ? 19 : plate ? kPlateX1 : 16;
+        const int y0 = plate ? 2 : 0, y1 = plate ? 15 : 16;
+        for (int y = 0; y < kIconH; ++y)
+            for (int x = 0; x < kIconW; ++x) {
+                const bool in = x >= x0 && x < x1 && y >= y0 && y < y1 && u + x < 256 && v + y < 128;
+                for (int k = 0; k < 4; ++k) {
+                    const int at = 4 * ((v + y) * 256 + u + std::min(x, 255 - u)) + k;
+                    cells[i][y * kIconW + x][k] = in ? sheet[at] : 0.0f;
+                }
+            }
+    }
+    const auto picture = [&mod](const Cell& cell) {
+        constexpr int w = kIconW + 2 * kIconPad, h = kIconH + 2 * kIconPad;
+        std::vector<std::uint8_t> px(w * h * 4);
+        for (int y = 0; y < h; ++y)
+            for (int x = 0; x < w; ++x) {
+                const int cx = std::clamp(x - kIconPad, 0, kIconW - 1), cy = std::clamp(y - kIconPad, 0, kIconH - 1);
+                const bool in = cx == x - kIconPad && cy == y - kIconPad;
+                for (int k = 0; k < 4; ++k) px[4 * (y * w + x) + k] = k == 3 && !in ? 0 : static_cast<std::uint8_t>(cell[cy * kIconW + cx][k]);
+            }
+        return mod.overlay_image_create(w, h, px.data(), true);
+    };
+    for (int i = 0; i < 10; ++i) font.icon[i] = picture(cells[i]);
+    // The disc: where the four symbols are, the grayest and darkest of the four; the few texels
+    // in all of them (their lower corners) by the disc's own shading, below.
+    Cell disc = cells[0];
+    const auto symbol = [](const std::array<float, 4>& c) {
+        return 4 * (std::max({c[0], c[1], c[2]}) - std::min({c[0], c[1], c[2]})) + c[0] + c[1] + c[2];
+    };
+    float sum = 0, sx = 0, sy = 0;
+    for (int y = 0; y < kIconH; ++y)
+        for (int x = 0; x < kIconW; ++x) {
+            auto& out = disc[y * kIconW + x];
+            if (std::hypot(x - 9.5f, y - 8.0f) < 7.0f) {
+                for (int i = 1; i < 4; ++i) {
+                    const auto& c = cells[i][y * kIconW + x];
+                    if (symbol(c) < symbol(out)) out = c;
+                }
+            }
+            sum += out[3], sx += out[3] * (x + 0.5f), sy += out[3] * (y + 0.5f);
+        }
+    if (sum > 0) font.disc_x = sx / sum, font.disc_y = sy / sum;
+    // Its shading over the symbols' place: a + b x + c y + d r^2, fitted to its brightness (least
+    // squares), the texels far off it left out and fitted again; those are then the shading's.
+    {
+        const auto inside = [](int x, int y) { return std::hypot(x - 9.5f, y - 8.0f) < 7.0f; };
+        const auto terms = [](int x, int y) {
+            const float u = (x - 9.5f) / 7, v = (y - 8.0f) / 7;
+            return std::array<float, 4>{1, u, v, u * u + v * v};
+        };
+        const auto light = [&disc](int x, int y) {
+            const auto& c = disc[y * kIconW + x];
+            return (c[0] + c[1] + c[2]) / 3;
+        };
+        std::array<float, 4> fit{};
+        const auto shade = [&](int x, int y) {
+            const auto t = terms(x, y);
+            return fit[0] * t[0] + fit[1] * t[1] + fit[2] * t[2] + fit[3] * t[3];
+        };
+        for (int round = 0; round < 5; ++round) {
+            const float far = round == 1 ? 40.0f : round == 2 ? 25.0f : 14.0f;
+            float m[4][5] = {};
+            for (int y = 0; y < kIconH; ++y)
+                for (int x = 2; x < 18; ++x) {
+                    if (!inside(x, y) || (round > 0 && std::fabs(light(x, y) - shade(x, y)) > far)) continue;
+                    const auto t = terms(x, y);
+                    for (int a = 0; a < 4; ++a) {
+                        for (int b = 0; b < 4; ++b) m[a][b] += t[a] * t[b];
+                        m[a][4] += t[a] * light(x, y);
+                    }
+                }
+            bool good = true;
+            for (int a = 0; a < 4 && good; ++a) {
+                if (std::fabs(m[a][a]) < 1e-4f) good = false;
+                for (int b = 0; b < 4 && good; ++b) {
+                    if (b == a) continue;
+                    const float k = m[b][a] / m[a][a];
+                    for (int c = a; c < 5; ++c) m[b][c] -= k * m[a][c];
+                }
+            }
+            if (!good) break;
+            for (int a = 0; a < 4; ++a) fit[a] = m[a][4] / m[a][a];
+        }
+        for (int y = 0; y < kIconH; ++y)
+            for (int x = 2; x < 18; ++x) {
+                if (!inside(x, y) || std::fabs(light(x, y) - shade(x, y)) <= 14.0f) continue;
+                auto& c = disc[y * kIconW + x];
+                c[0] = c[1] = c[2] = std::clamp(shade(x, y), 0.0f, 255.0f);
+            }
+    }
+    font.disc = picture(disc);
+    // The plate: L1's, its name's texels shaded on from the columns beside it.
+    Cell plate = cells[4];
+    constexpr int from = kPlateX0 + 1, to = kPlateX1 - 3;
+    for (int y = 4; y < 13; ++y)
+        for (int x = from; x <= to; ++x)
+            for (int k = 0; k < 4; ++k) {
+                const float t = static_cast<float>(x - from) / (to - from);
+                plate[y * kIconW + x][k] = cells[4][y * kIconW + from][k] * (1 - t) + cells[4][y * kIconW + to][k] * t;
+            }
+    font.plate = picture(plate);
+    // The letters, drawn by their strokes: middle at 0, from -1 (top) to 1.
+    struct Stroke {
+        float x0, y0, x1, y1;
+    };
+    const auto near_line = [](float x, float y, const Stroke& l) {
+        const float dx = l.x1 - l.x0, dy = l.y1 - l.y0;
+        const float t = std::clamp(((x - l.x0) * dx + (y - l.y0) * dy) / (dx * dx + dy * dy), 0.0f, 1.0f);
+        return std::hypot(x - l.x0 - t * dx, y - l.y0 - t * dy);
+    };
+    // Half a B's bowl: a level line out, a half circle, the line back (about y = c, r high).
+    const auto near_bowl = [&near_line](float x, float y, float left, float turn, float c, float r) {
+        const float lines = std::fmin(near_line(x, y, {left, c - r, turn, c - r}), near_line(x, y, {left, c + r, turn, c + r}));
+        return x > turn ? std::fmin(lines, std::fabs(std::hypot(x - turn, y - c) - r)) : lines;
+    };
+    constexpr int size = 96;
+    constexpr float thick = 0.2f, reach = 1.25f;  // a stroke's half width; the picture's half side
+    for (int i = 0; i < 4; ++i) {
+        std::vector<std::uint8_t> px(size * size * 4, 255);
+        for (int py = 0; py < size; ++py)
+            for (int pxx = 0; pxx < size; ++pxx) {
+                const float x = ((pxx + 0.5f) / size * 2 - 1) * reach, y = ((py + 0.5f) / size * 2 - 1) * reach;
+                constexpr float e = 1.0f - thick;  // (the strokes' middles: the ink ends at 1)
+                float d = 9;
+                if (i == 0) {
+                    d = std::min({near_line(x, y, {0, -e, -0.68f, e}), near_line(x, y, {0, -e, 0.68f, e}), near_line(x, y, {-0.42f, 0.32f, 0.42f, 0.32f})});
+                } else if (i == 1) {
+                    d = std::min({near_line(x, y, {-0.52f, -e, -0.52f, e}), near_bowl(x, y, -0.52f, 0.1f, -0.425f, 0.405f), near_bowl(x, y, -0.52f, 0.14f, 0.405f, 0.425f)});
+                } else if (i == 2) {
+                    d = std::min(near_line(x, y, {-0.62f, -e, 0.62f, e}), near_line(x, y, {0.62f, -e, -0.62f, e}));
+                } else {
+                    d = std::min({near_line(x, y, {-0.64f, -e, 0, 0.05f}), near_line(x, y, {0.64f, -e, 0, 0.05f}), near_line(x, y, {0, 0.05f, 0, e})});
+                }
+                px[4 * (py * size + pxx) + 3] = static_cast<std::uint8_t>(std::clamp((thick - d) * size / (2 * reach) + 0.5f, 0.0f, 1.0f) * 255);
+            }
+        font.letter[i] = mod.overlay_image_create(size, size, px.data(), true);
+    }
+}
 
 // An 8-bit picture and its palette (the GS's CSM1 order, 0x80 full) as an overlay picture.
 // An effect texture entry's layout (game_font_tick): its log2 sizes as bytes (v2.00's) or s16s.
@@ -282,7 +442,17 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
             given_up = true;
             return;
         }
+        for (int c = 0x21; c < 128; ++c) {
+            const int u = font.glyph[f][c][0], v = font.glyph[f][c][1];
+            int x0 = 16, x1 = 0, y0 = 16, y1 = 0;
+            for (int y = 0; y < 16 && v + y < 128; ++y)
+                for (int x = 0; x < std::min<int>(16, font.glyph[f][c][3] + 1) && u + x < 256; ++x)
+                    if (rgba[4 * ((v + y) * 256 + u + x) + 3] > 100) x0 = std::min(x0, x), x1 = std::max(x1, x + 1), y0 = std::min(y0, y), y1 = std::max(y1, y + 1);
+            const std::uint8_t box[4] = {static_cast<std::uint8_t>(x0), static_cast<std::uint8_t>(x1), static_cast<std::uint8_t>(y0), static_cast<std::uint8_t>(y1)};
+            if (x1 > x0) std::memcpy(font.ink[f][c], box, 4);
+        }
         if (f == 0) {
+            button_pictures(mod, font, rgba);
             // The game draws no L3; its L2 icon (24 x 16 texels: a plate, an L, a 2) gives one: the
             // 2's lower half (under its middle bar) mirrored across the digit makes a 3.
             const int u = font.glyph[0][0x16][0], v = font.glyph[0][0x16][1];

@@ -161,18 +161,38 @@ struct Pen {
         const float uv[8] = {u0, v0, u1, v0, u0, v1, u1, v1};
         o->image_quad(o->context, image, xy, uv, c);
     }
+    // A picture of an icon's cell (kIconW x kIconH texels, `s` true units a texel), its cell's top left
+    // at (x, y); from texel `from` to `to` of it across, `w` wide there (0: as it is).
+    void icon_cell(int image, float x, float y, float s, std::uint32_t c, float from = -kIconPad, float to = kIconW + kIconPad, float w = 0) const {
+        if (dry) return;
+        constexpr float iw = kIconW + 2 * kIconPad, ih = kIconH + 2 * kIconPad;
+        const float x0 = x + (w > 0 ? 0 : from * s * ax), x1 = x0 + (w > 0 ? w : (to - from) * s * ax), y0 = y - kIconPad * s, y1 = y0 + ih * s;
+        const float xy[8] = {x0, y0, x1, y0, x0, y1, x1, y1};
+        const float u0 = (from + kIconPad) / iw, u1 = (to + kIconPad) / iw;
+        const float uv[8] = {u0, 0, u1, 0, u0, 1, u1, 1};
+        o->image_quad(o->context, image, xy, uv, c);
+    }
     // A button's icon from the game's font (the characters 0x10 to 0x19, as its own prompts draw
     // them), `h` tall; how wide it is.
     float game_icon(float x, float y, float h, unsigned char ch) const {
-        const std::uint8_t* g = g_font.glyph[0][ch];
-        const float s = h / 16.0f, w = 24 * s * ax;
-        if (!dry) {
-            const float xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
-            const float u0 = g[0] / 256.0f, v0 = g[1] / 128.0f, u1 = (g[0] + 24) / 256.0f, v1 = (g[1] + 16) / 128.0f;
-            const float uv[8] = {u0, v0, u1, v0, u0, v1, u1, v1};
-            o->image_quad(o->context, g_font.image[0], xy, uv, 0xF0F0F0FFu);
+        const float s = h / kIconH;
+        icon_cell(g_font.icon[ch - 0x10], x, y, s, 0xF0F0F0FFu);
+        return g_font.glyph[0][ch][3] * s * ax;
+    }
+    // `t` (ASCII) with its ink's middle at (cx, cy), not its letters' spacing.
+    void text_inked(float cx, float cy, float h, std::uint32_t c, const std::string& t) const {
+        if (t.empty()) return;
+        const int f = face_for(h);
+        const float s = texel_for(f, h);
+        const auto box = [f](char ch) { return g_font.ink[f][static_cast<unsigned char>(ch) & 127]; };
+        const float left = box(t.front())[0] * s * ax;
+        const float right = width(h, t) - (g_font.glyph[f][static_cast<unsigned char>(t.back())][3] - box(t.back())[1]) * s * ax;
+        float top = 99, bottom = -99;
+        for (const char ch : t) {
+            const float up = static_cast<float>(static_cast<std::int8_t>(g_font.glyph[f][static_cast<unsigned char>(ch)][2]));
+            top = std::fmin(top, up + box(ch)[2]), bottom = std::fmax(bottom, up + box(ch)[3]);
         }
-        return g[3] * s * ax;
+        text(cx - (left + right) / 2, cy - (top + bottom) / 2 * s + kCapTop[f] * s, h, c, t);
     }
     // One character's advance in the game's font; a button token (the port draws those, as the
     // player's device has the button) by the port's measure.
@@ -320,14 +340,9 @@ int device_label(std::uint32_t bit, std::string& label) {
         if (*c != '[' && *c != ']') label += *c;
     }
 #ifdef DEAD_AIM_ICON_TEST
-    // A test build only (never shipped): an Xbox pad's names, to see the letter icons without one.
-    {
-        const char* x = bit == OPENRAC_PAD_CROSS ? "A" : bit == OPENRAC_PAD_CIRCLE ? "B" : bit == OPENRAC_PAD_SQUARE ? "X"
-                      : bit == OPENRAC_PAD_TRIANGLE ? "Y" : bit == OPENRAC_PAD_L1 ? "LB" : bit == OPENRAC_PAD_R1 ? "RB"
-                      : bit == OPENRAC_PAD_L2 ? "LT" : bit == OPENRAC_PAD_R2 ? "RT" : bit == OPENRAC_PAD_L3 ? "LS"
-                      : bit == OPENRAC_PAD_R3 ? "RS" : bit == OPENRAC_PAD_START ? "MENU" : "VIEW";
-        label = x;
-        return OPENRAC_BUTTONS_LETTERS;
+    {   // (a test build: what the port names each button, once each)
+        static std::map<std::uint32_t, std::string> told;
+        if (told[bit] != label) s.mod->info("LABEL " + std::to_string(bit) + " kind " + std::to_string(kind) + " [" + label + "]"), told[bit] = label;
     }
 #endif
     // OpenRAC's prompts name only some buttons by their keys: L2 and R2 come back as the pad's while
@@ -356,6 +371,19 @@ bool on_keys() {
     return device_label(OPENRAC_PAD_CROSS, label) == OPENRAC_BUTTONS_KEYS;
 }
 
+// The four letters' colors, A, B, X, Y: an Xbox controller's, and Nintendo's (the Super Famicom's and
+// Europe's Super Nintendo's: a Switch's own letters have none).
+const std::uint32_t* letter_colours(bool nintendo) {
+    static const std::uint32_t xbox[4] = {0x6FD63CFFu, 0xFF4A3CFFu, 0x4C9CFFFFu, 0xFFC828FFu};
+    static const std::uint32_t super[4] = {0xFF4A3CFFu, 0xFFC828FFu, 0x4C9CFFFFu, 0x6FD63CFFu};
+    return nintendo ? super : xbox;
+}
+// A Nintendo controller, by the port's name for its left shoulder: L, where an Xbox one's is LB.
+bool nintendo_pad() {
+    std::string l1;
+    return device_label(OPENRAC_PAD_L1, l1) == OPENRAC_BUTTONS_LETTERS && l1 == "L";
+}
+
 constexpr std::uint32_t kIconEdge = 0xC8D6E4FFu, kIconFill = 0x2A323CFFu;
 
 // Draws button `bit` at (x, y), `h` tall; returns how wide it is.
@@ -379,40 +407,29 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
     if (kind == OPENRAC_BUTTONS_KEYS || kind == OPENRAC_BUTTONS_LETTERS) {
         if (label.empty()) label = "?";
         const float th = h * 0.62f, tw = p.width(th, label);
-        // A letter pad (Xbox, Switch, the Steam Deck), in the game's own icons' look (its shoulder
-        // icons: a grey plate in a dark border, the name in its bold font, white in its own dark
-        // outline): its face buttons a dark disc in a light ring round the letter (grown to fit a
-        // wider one); its shoulders, triggers, sticks and the rest such a plate, as wide as their name
-        // ("LB", "RT", "L1" spilled out of a ring the height of the line). One border width all round,
-        // so the corners stay crisp.
+        // A lettered controller's (Xbox, Nintendo, the Steam Deck): the game's own face button and
+        // shoulder plate, at its size, with the controller's letter or name on it.
         if (kind == OPENRAC_BUTTONS_LETTERS) {
-            // The letters solid white, made bold (drawn twice a hair apart: the font's own bold face is an
-            // outline), in a dark outline (the game's icon letters have one baked in).
-            const Pen& bold = p;
-            const float bh = h * 0.64f, bw = bold.width(bh, label) + 0.3f * p.ax;
-            const auto outlined = [&](float cx, float ty) {
-                const float d = 0.6f;
-                for (const float ox : {-d, 0.0f, d + 0.3f}) {
-                    for (const float oy : {-d, 0.0f, d}) {
-                        if (ox != 0.0f || oy != 0.0f) bold.text_centred(cx + ox * p.ax, ty + oy, bh, 0x0E1216FFu, label);
-                    }
-                }
-                bold.text_centred(cx, ty, bh, kWhite, label);
-                bold.text_centred(cx + 0.3f * p.ax, ty, bh, kWhite, label);
-            };
+            const float k = h * 1.2f / kIconH, top = y - h * 0.1f;  // (as game_icon is drawn)
             const bool face = bit == OPENRAC_PAD_TRIANGLE || bit == OPENRAC_PAD_CIRCLE || bit == OPENRAC_PAD_CROSS || bit == OPENRAC_PAD_SQUARE;
-            if (face) {
-                const float r = std::fmax(h / 2, (bw / p.ax) / 2 + 2.4f), cx = x + r * p.ax, cy = y + h / 2;
-                p.ellipse(cx, cy, r, r, lit ? kOrange : 0xC8D2DCFFu);
-                p.ellipse(cx, cy, r - 1.1f, r - 1.1f, kIconFill);
-                outlined(cx, y + (h - bh) / 2);
-                return 2 * r * p.ax;
+            const auto at = label.size() == 1 ? std::string("ABXY").find(label[0]) : std::string::npos;
+            if (face && at != std::string::npos) {
+                p.icon_cell(g_font.disc, x, top, k, 0xF0F0F0FFu);
+                constexpr float tall = 9.0f;  // texels, as the game's symbols
+                p.sprite(g_font.letter[at], x + g_font.disc_x * k * p.ax, top + g_font.disc_y * k, tall * 1.25f * k, tall * 1.25f * k, 0,
+                         letter_colours(nintendo_pad())[at]);
+                return g_font.glyph[0][0x10][3] * k * p.ax;
             }
-            const float w = std::fmax(h * 1.5f * p.ax, bw + 8 * p.ax), inset = 0.8f;
-            p.plate(x, y, w, h, 2.2f, lit ? kOrange : 0x262C32FFu);
-            p.plate(x + inset * p.ax, y + inset, w - 2 * inset * p.ax, h - 2 * inset, 2.2f - inset, 0xA8B0B8FFu);
-            outlined(x + w / 2, y + (h - bh) / 2);
-            return w;
+            // A plate as wide as the game's, wider for a longer name; its borders keep their width.
+            const float bh = h * 0.66f, side = kPlateSide * k * p.ax;
+            const float w = std::fmax((kPlateX1 - kPlateX0) * k * p.ax, p.width(bh, label) + 5 * k * p.ax), x0 = x + kPlateX0 * k * p.ax;
+            constexpr float l = kPlateX0 + kPlateSide, e = kPlateX1 - kPlateSide;
+            p.icon_cell(g_font.plate, x0 - k * p.ax, top, k, 0xF0F0F0FFu, kPlateX0 - 1, l, side + k * p.ax);
+            p.icon_cell(g_font.plate, x0 + side, top, k, 0xF0F0F0FFu, l, e, w - 2 * side);
+            p.icon_cell(g_font.plate, x0 + w - side, top, k, 0xF0F0F0FFu, e, kPlateX1 + 1, side + k * p.ax);
+            const float cx = x0 + w / 2, cy = top + 8.4f * k;  // (the plate's middle: rows 2 to 14)
+            for (const float ox : {-0.15f, 0.15f}) p.text_inked(cx + ox * p.ax, cy, bh, kWhite, label);  // (bold)
+            return w + kPlateX0 * k * p.ax;
         }
         // A keycap: light, its key in dark.
         const float w = tw + 6 * p.ax;
