@@ -72,7 +72,7 @@ mask 18. Callers: H
 - Seeker/charged-beam style (L00_003A0F30-lock.c:121-140): axis = +0x760, 18/17 deg at 75 u (4 deg in state 29).
 - Bomb Glove (v1 0x397E60 / v2 0x399290, L00_0038F178.c:412): axis = +0x760, 22.5/45 deg, 11.1 u.
 Note the convention: vec_build_spherical_offset is (cos y cos p, sin y cos p, sin p): **+pitch = up**.
-In 3rd person +0x774 is the hero's pitch (~0), so the vertical box is centred on the horizon.
+In 3rd person +0x774 is the hero's pitch (~0), so the vertical box is centered on the horizon.
 
 Lobbed (CalculateAimedLaunchVelocity, v1 L00 0x37CEE8 / v2 0x37E328, src/game/002FDF40-g8.c:56-90; Bomb Glove,
 Decoy, Gravity Bomb, mini nuke...): target object if any; else **if L1 is held** (0x138320 & 4) the landing is
@@ -96,7 +96,7 @@ hero_update_items_frame overwrites it): M-H
 - P = crosshair point (section 4). D = normalize(P - M) (fallback camera forward).
 - hero+0x760 = (D, 0): straight shots, Blitz, seekers' launch, and the assist axis of Seeker/beam/Bomb Glove.
 - hero+0x778 = atan2(D.y, D.x), hero+0x774 = asin(D.z) (+ = up): Lancer and weapon_update_target_lock assist
-  cones now follow the crosshair, vertically too (keeps auto-aim, centred on the reticle, like UYA).
+  cones now follow the crosshair, vertically too (keeps auto-aim, centered on the reticle, like UYA).
 - Leave +0x730..+0x750 as the game wrote them (they also orient muzzle effects); the mod's strafe already turns
   the hero to the camera yaw, so lobbed weapons go the right way at max reach. Writing a pitched row0 would aim
   the lob at src + max*D (beyond P when P is near); crosshair-accurate lobbing needs the L1 branch, which can't
@@ -120,11 +120,11 @@ hero_fire_dir turned toward it by at most 80 deg (20 for the scoped Flux; a tent
 straight back from an eye 2 u above the feet, no shoulder offset (rac3-strafe-camera.md 1c). H (from names.tsv)
 
 ## 4. Crosshair placement and convergence
-- Put it at the **exact screen centre** when the camera's forward (camera matrix row0, v2 0x1B8F70) is the
-  view axis: any point on that ray projects to the centre. The game's own marker list draws a marker without
-  a world point at g_reticle_screen_params[0..1] (0x1A7348, runtime-set; presumably the centre)
-  (src/game/0026EA00-qcopy.c:99-113); the overlay API's 512x448 picture centre is (256, 224). M
-- If the mod adds a shoulder offset, the centre ray no longer passes over the hero; convergence still works.
+- Put it at the **exact screen center** when the camera's forward (camera matrix row0, v2 0x1B8F70) is the
+  view axis: any point on that ray projects to the center. The game's own marker list draws a marker without
+  a world point at g_reticle_screen_params[0..1] (0x1A7348, runtime-set; presumably the center)
+  (src/game/0026EA00-qcopy.c:99-113); the overlay API's 512x448 picture center is (256, 224). M
+- If the mod adds a shoulder offset, the center ray no longer passes over the hero; convergence still works.
 - P: cast from the camera C along f, ignore hits before t0 = dot(heroEye - C, f) (the hero/near clutter
   between camera and hero; the game's own version starts at C and skips only the hero moby), out to
   t0 + R (R = 30 like rac2/UYA guns; 75 like projectile_spawn_targeted). P = first hit, else the ray's end.

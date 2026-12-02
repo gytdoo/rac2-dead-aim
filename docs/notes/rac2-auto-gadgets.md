@@ -12,7 +12,7 @@ Sources (path roots used below):
 - **D** = `dev/reference/rac2-decomp/src`: v1.01 C. `D/us2` is the v2.00 C. Per-level addresses come from
   `config/levels/functions.tsv` (v1) and `config/us2/levels/functions.tsv` (v2, matched by fingerprint).
 - **AC** = `dev/repos/rac2-dead-aim`: our mod (`src/mod.cpp`, `src/controls.hpp`).
-- Nothing here was run in game. Joe's README says he checked his gadget behaviour in play on v1.01
+- Nothing here was run in game. Joe's README says he checked his gadget behavior in play on v1.01
   (J/README.md:67).
 
 Confidence: **H** = read in code (and in v2 C or tables where it says v2). **M** = inferred from code.
@@ -543,9 +543,9 @@ mod.on_frame(auto_gadgets_frame);   // ++tick, replay→active, canceling→rest
 
 ---
 
-## 6. Credit, licences, SDK
+## 6. Credit, licenses, SDK
 
-### 6.1 What we would adapt from Joebannerlord's Auto Gadgets (GPL-3.0-or-later, same licence as ours)
+### 6.1 What we would adapt from Joebannerlord's Auto Gadgets (GPL-3.0-or-later, same license as ours)
 
 - The phase machine and its rules: J/src/mod.cpp:24-46, 74-76, 100-225, 228-334, 347-484.
   - fresh press and swallow;

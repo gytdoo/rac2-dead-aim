@@ -227,7 +227,7 @@ Moby +0x20 states: 1 or 4 waiting; **2 intro** (auto-aims at a scripted target);
   - Damage while manned costs health; at health 0 the hero exits (:166-175).
 - **Fire**: **Circle or Square held** (0x138320 & 0xA0, v2 checked).
   - One shot per refire timer vars+0x8C = **8 ticks** (v2 0x1B1AA8), alternating muzzles.
-  - The shot goes to **where the screen centre hits**: CollLine from the camera, 2 to 120 units along the camera
+  - The shot goes to **where the screen center hits**: CollLine from the camera, 2 to 120 units along the camera
     forward. If a moby is within 1.5 of the aim point (2, 0, 2) in the turret frame, it targets that moby instead.
   - Shot speed 75/s (v2 0x1B1AA0).
   - **So aiming the camera is aiming the gun.** H
@@ -269,7 +269,7 @@ The mod's `follow_live` fix (special-situations §5.1) therefore stands the boom
 - **Fire**: in a turret, map the Fire shoulder (and the mouse Fire) to **Circle**. Snivelak also accepts Square, so
   Wrench can stay Square there. Keep Triangle raw for the exit; `opening_menu` already does.
 - **Aim, recommended: write the angles directly every tick and zero the game's own input**:
-  - Centre the left stick in the report (0x7F/0x80 is inside the dead zone, so exactly 0) and let no d-pad through.
+  - Center the left stick in the report (0x7F/0x80 is inside the dead zone, so exactly 0) and let no d-pad through.
     The game's integrators then add nothing.
   - Joba:
     - yaw += Δyaw at moby+0xF8 (wrap to ±π).
@@ -285,7 +285,7 @@ The mod's `follow_live` fix (special-situations §5.1) therefore stands the boom
     read. Shots use them too: Joba from yaw/pitch, Snivelak from the camera of the previous frame. So there is at most
     one frame of lag (M).
   - Right stick through this path: use the mod's own rate curve, so it feels like the on-foot camera.
-- **Fallback, stick emulation**: copy the right-stick bytes (2, 3) into the left-stick bytes (4, 5) and centre the
+- **Fallback, stick emulation**: copy the right-stick bytes (2, 3) into the left-stick bytes (4, 5) and center the
   right stick. For Snivelak, flip Y if "up looks up" is wanted.
   - This keeps the game's feel: Joba's 0.55 s lag; Snivelak's 1 s ramp and 360°/s turbo.
   - It is poor for mouse and gyro, because input maps to acceleration, not angle.

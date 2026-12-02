@@ -151,7 +151,7 @@ void art_page(const Pen& p) {
             yy += th * (15.0f / 10.5f);
         }
         if (track) {
-            // The slider: its track, the place set lit, the named settings marked and labelled.
+            // The slider: its track, the place set lit, the named settings marked and labeled.
             const int n = static_cast<int>(values.size()), v = std::clamp(row.current(), 0, n - 1);
             const float tx0 = x0 + 6 * ax, tw = text_w - 12 * ax, ty = iy + ih - 34;
             const auto at_ = [&](int i) { return tx0 + tw * i / static_cast<float>(n - 1); };

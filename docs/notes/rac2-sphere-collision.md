@@ -11,7 +11,7 @@ Read with rac2-spring-arm.md (CollLine, follow-state fields) and rac3-strafe-cam
 
 - **rac2 has no continuous sphere sweep** (H). The engine's one sphere primitive is **CollSphere**
   (`func_00277258`). It finds the nearest level or moby face within r of a point and returns that
-  point and the pushed-out centre. So it is an overlap test with a push-out, not a sweep. Every "sweep" in
+  point and the pushed-out center. So it is an overlap test with a push-out, not a sweep. Every "sweep" in
   rac2 samples it at points along the path: the follow camera's arm sweep (6 growing spheres), the
   16-sphere `cam_clamp_segment_by_collision`, and `CollideSweptSphere` (an end sphere plus a line).
 - UYA's true sweep `func_L01_00446E38` (rac3 src/levels/shared/L01_00446E38.c:25-86) works in two steps.
@@ -19,7 +19,7 @@ Read with rac2-spring-arm.md (CollLine, follow-state fields) and rac3-strafe-cam
   `|= 0x50`), then runs an exact swept-sphere test on each triangle. rac2's CollSphere **has the same
   list mode** (flag 0x40). So a mod can rebuild UYA's sweep: one or two game calls, plus the
   per-triangle test in C++ (§7b; that C++ code is tested).
-- Overlap and push: `CollSphere(P, mask, skip, r)` returns 1 and leaves the pushed centre at block+0x30
+- Overlap and push: `CollSphere(P, mask, skip, r)` returns 1 and leaves the pushed center at block+0x30
   (§1, §7a).
 - Recommended call, per level (same lookup as CollLine): **CollSphere = CollLine + 0x1060** in every level
   program of both discs. The results block is the same one CollLine uses.
@@ -55,7 +55,7 @@ Inputs:
   > 0. **The whole box pos ± r must lie inside the world cube (0, 1024) on every axis**, or the function
   returns 0 without testing anything (:352-361).
 
-Behaviour (:314-323, H): the level part is skipped when flags & 1. It looks up every 4-unit cell of the
+Behavior (:314-323, H): the level part is skipped when flags & 1. It looks up every 4-unit cell of the
 level collision octree (block+0x00) whose box is within r. Each cell's chunk is DMA'd to the scratchpad,
 its packed vertices are unpacked, and its triangles (quads as two triangles) are tested for the
 **closest point to pos**. Then mobys: every moby in the 16-unit moby grid cells under the box that has
@@ -74,14 +74,14 @@ Return value and outputs:
     this); for a moby primitive, minus the primitive's address.
   - **+0x20 the closest point** on the nearest face. The decomp's misnamed `g_hero_l00_position`
     (D_L00_001BF220 on v1) is this field.
-  - **+0x30 the push-out centre**: closest + unit(pos − closest) · r · ~1.00025 (the 0.9995 shrink
+  - **+0x30 the push-out center**: closest + unit(pos − closest) · r · ~1.00025 (the 0.9995 shrink
     gives a slight over-push). The decomp calls it `g_collision_position` (D_L00_001BF230 on v1).
     The game copies it back into the probe point and calls again, up to 3 times
     (L00_004239A8-g8.c:45-64; move_eye).
-  - +0x40 for a triangle: N = cross(V2−V0, V1−V0), **unnormalised** and in 1024²-scaled units. It points
+  - +0x40 for a triangle: N = cross(V2−V0, V1−V0), **unnormalized** and in 1024²-scaled units. It points
     to the face's front side: without flag 0x10, faces whose front is away from pos are ignored. For a
-    primitive: the push vector from its centre, in 1024 units. CollideSweptSphere multiplies it by
-    1/1024 and normalises it (src/game/002FC8D0.c:411-412). For the push direction, prefer
+    primitive: the push vector from its center, in 1024 units. CollideSweptSphere multiplies it by
+    1/1024 and normalizes it (src/game/002FC8D0.c:411-412). For the push direction, prefer
     unit(+0x30 − +0x20). With flag 0x10 (two-sided), the sign of +0x40 does not tell you which side
     the sphere is on.
   - +0x50/+0x60/+0x70: the triangle's vertices in world units (left stale for a primitive hit).
@@ -89,13 +89,13 @@ Return value and outputs:
 - **flags & 0x40 = list mode** (:283-310, :841-842, asm 0x2E0558-0x2E05C4). Every triangle within R
   (best is reset to R² after each hit, so they are not progressively closer) is appended to the
   **triangle list = block + 0x5280**: 64 bytes each, +0x00 V0, +0x10 V1, +0x20 V2 (world units), +0x30
-  N (unnormalised). Ignore the w words (the port writes vertex outcodes there). The return value is
+  N (unnormalized). Ignore the w words (the port writes vertex outcodes there). The return value is
   the **count of listed triangles, at most 63** (the write pointer is capped at list+0xFC0; later hits
   keep overwriting entry 63). Moby primitives are never listed, and the results block is not written.
   Moby mesh triangles **are** listed, with nothing to say they came from a moby (§3d).
-- Corner case: if pos lies exactly on a face, the push divides by zero (FLT_MAX). And if the centre is
+- Corner case: if pos lies exactly on a face, the push divides by zero (FLT_MAX). And if the center is
   already **behind** a thin face, +0x30 pushes it out on that same far side: the push cannot tell a
-  centre that went through. Guard with a CollLine from a known-clear point (the game's LOS line does
+  center that went through. Guard with a CollLine from a known-clear point (the game's LOS line does
   this job).
 
 Side effects (H from the code): block+0x10 stamp += 1. moby+0xA0 is set to the stamp on every moby
@@ -116,9 +116,9 @@ Call only on the game thread (on_frame), not from on_pad. Not verified at runtim
 
 It is a boot function, copied into every level program, like CollLine. Inside a level, call the
 **level copy** through `function_at`, the same way the mod calls CollLine. Derivation: the decomp's
-catalogue lists every place of a boot routine per level. config/us2/levels/functions.tsv (v2) and
+catalog lists every place of a boot routine per level. config/us2/levels/functions.tsv (v2) and
 config/levels/functions.tsv (v1) have a row for `func_00277258` whose 6th column is `LL:address`. The
-kCollLineV200/V101 tables came from the same files (row `func_002761F8`). In the catalogue, **on both
+kCollLineV200/V101 tables came from the same files (row `func_002761F8`). In the catalog, **on both
 discs and every level, CollSphere = CollLine + 0x1060, the moby query (§5) = CollLine + 0x2C38, and
 func_00276158 (the octree cell lookup) = CollLine − 0xA0.** On the v2 disc I checked every level L00-L26:
 the copy starts with the VU word 0x4A2004D8, and its `lui t7 / addiu t7` at **+0x04/+0x08** decode to the
@@ -213,7 +213,7 @@ collide with water, except when swimming (0xB4).
 ## 4. How the follow camera uses spheres (cost per tick)
 
 From the decomp, with v2 L00 disassembly checks. B = st+0xB0, D = st+0x18C, deficit = st+0x220.
-- **HideObstructions** (L00_004243C0-g8-dbg.c:57-58): 1 moby query (§5). Centre = midpoint of B and the
+- **HideObstructions** (L00_004243C0-g8-dbg.c:57-58): 1 moby query (§5). Center = midpoint of B and the
   current camera position. r = (D − deficit + 1.5)/2, about 3.1 at D 4.64. flags 1, skip = hero.
 - **Arm sweep** `cam_follow_sweep_probe` (L00_004240D8-g8-dbg.c:40-86; v2 0x4255E8), skipped when
   s16 st+0x23E is set. 7 steps; step 0 is not tested. The radius starts at g_cam_collision_base_radius
@@ -275,10 +275,10 @@ func_003D4D00 (`(pos, flags, skip, event, radius)`, rac3 src/frontbin/3D3CB0.c:1
   func_L00_004204A0 (v2 L00 0x4219A0) tests a point against it. `coll_find_nearby_shape_points`
   func_L00_00420388 (L00_00420388-g8-dbg.c:15-42; v2 L00 0x421888) pushes a point out of a shape: it
   writes block+0x30 (outside) and block+0x20 (on the surface). These are level-shared functions with
-  per-level copies (catalogue rows as in §2). The probe pushes the camera out of these shapes; the
+  per-level copies (catalog rows as in §2). The probe pushes the camera out of these shapes; the
   sweep and LOS ignore samples or hits inside them. A mod boom ignores them today (M: minor).
 - d. names.tsv:237-240 `coll_sphere` / `coll_capsule` / `coll_sphere_mobys` at func_L00_001F10E0 and
-  nearby are not rac2 functions. They are imported names; the catalogue has no such rows.
+  nearby are not rac2 functions. They are imported names; the catalog has no such rows.
 - e. **SDK `collision_triangles(lo, hi, out, max)`** (since 1.12; mod.hpp has a std::vector wrapper,
   available in SDK 1.20). The 1.36 docs list it as "no" for rac2. But the 1.1.1-dev ntsc2 binary has
   `rac2_collision_triangles` (0xEC2 bytes, reads 0x1BAF00 and the moby table) installed in the rac2 play
@@ -301,7 +301,7 @@ for (int i = 0; i < 3; ++i) {                       // the game resolves corners
     if (fn(q, mask, hero, r) == 0) break;           // clear
     const gaddr moby = memory.read<gaddr>(block + 0x18);     // 0 = level
     // closest = read3(block+0x20); pushed = read3(block+0x30); depth = r - |P - closest|
-    copy 16 bytes block+0x30 -> q;                   // move to the pushed centre and test again
+    copy 16 bytes block+0x30 -> q;                   // move to the pushed center and test again
 }
 ```
 mask: the game's point mask `relocate_level(0, v2 ? 0x1B17D0 : 0x1B1850)` (0x94/0xB4), or 0x36 for the
@@ -316,7 +316,7 @@ eye. To leave mobys out, stamp them first (§3d) or skip a moby hit and test aga
    split the piece and redo it.
 4. For each listed triangle (V0/V1/V2 at block+0x5280+64·i, +0x00/+0x10/+0x20), run the swept-sphere
    test below. Keep the smallest t. The first piece with a hit gives the contact:
-   centre = a + (b−a)·t, fraction overall = (piece offset + t·|b−a|)/|B−A|.
+   center = a + (b−a)·t, fraction overall = (piece offset + t·|b−a|)/|B−A|.
 5. To apply the mask's face filters yourself (with collision_triangles), skip faces with type & 0x80,
    and faces with material == (mask>>8)&0x1F when mask & 0x20. In list mode the game has already applied
    them.
@@ -394,13 +394,13 @@ otherwise d = |P − closest|, and you have contact when d ≤ r + ε, else adva
 ### 7d. For the boom jitter (thin lines on edges, branches and grazing floors)
 1. Replace the 5-ray cast with the 7b sweep. Suggested settings, following UYA: r 0.3-0.4 from the guarded
    hang point along the boom, line mask (`relocate_level(0, 0x1B17CC/0x1B184C)`), mobys stamped out.
-2. Set L = t·len. The sphere centre at contact is already r clear of the face, so only a small epsilon is
+2. Set L = t·len. The sphere center at contact is already r clear of the face, so only a small epsilon is
    needed, not the 0.35 line margin. Contact normal = n_out.
 3. Keep the instant-in / eased-out length logic. A sphere does not flicker on edges the way a line does,
    because an edge hit is continuous in t.
 4. The hang-point guard (pivot → anchor) can use the same sweep with UYA's 0.4.
 
-## 8. approach_eased analogues (H for the code)
+## 8. approach_eased analogs (H for the code)
 
 - **`math_approach_target_with_braking`** func_002AAC80 (src/game/002AAC80-smoothing.c:8-38; boot plus
   level copies, v2 L00 0x31F4B0, v1 L00 0x31E238):
@@ -434,7 +434,7 @@ otherwise d = |P − closest|, and you have contact when d ≤ r + ε, else adva
 - `*(v2 0x1B8E64)` (the probe's skip moby) is not traced.
 - Whether `mod.function("func_00277268")` equals `function_at(level copy)` at runtime (M), and whether
   collision_triangles really answers on rac2 (M, §6e).
-- L30: the addresses come from the catalogue only (CollLine + 0x1060 / + 0x2C38); not checked on the disc.
+- L30: the addresses come from the catalog only (CollLine + 0x1060 / + 0x2C38); not checked on the disc.
 - Perf: soft-float cost per call not measured.
 - The functional C is a port rewrite rated "medium" by its authors, though it passed a gate check against
   retail. A few retail details are different on purpose (leftover w words, a leftover a3 in a cache

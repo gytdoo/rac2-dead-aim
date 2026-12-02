@@ -83,7 +83,7 @@ rac2-weapon-aim.md: the Blitz does **not** fire along +0x760 (see 1).
 | random cone 18.75 / 30 deg around it | blitz :259, cannon :330 | C literal | no (code) |
 | ray length 32 / 38 u | blitz :267, cannon :337 | C literal | no |
 | wall case: gun's own rows | blitz :236, cannon :310 | +0x24EC, set in-tick at L00_002A6420.c:542 | no (it is recomputed each tick before the weapon runs) |
-| lock: straight at the target | blitz :189-192 | +0x1450 -> +0xBF8 | (vanilla behaviour) |
+| lock: straight at the target | blitz :189-192 | +0x1450 -> +0xBF8 | (vanilla behavior) |
 | mod's kAimPitchLimit 70 deg | mod.cpp aim_frame | applies to +0x760, which the Blitz rays ignore | mod constant |
 
 The Blitz does **not** read the camera, +0x774/+0x778, the torso/arm manipulator angles, or any +0x14xx field, in
@@ -98,7 +98,7 @@ third person. The torso pose moves only the rays' origin (gun joint 0) and, in t
   - attachment_update_record (L00_002A5048-qcopy.c:52-73) eases current toward target with
     math_approach_with_velocity(.., a = +0xA4, b = +0xA8). It has **no clamp**, and it **clears the targets
     (+0x60, +0x90) after every update**. H.
-  - Hero records, as the v2 data image initialises them:
+  - Hero records, as the v2 data image initializes them:
     - rec 1 (v2 0x25BE40), joint 10: torso pitch. The target is block +0x114, in radians, **+ = down**.
     - rec 2 (v2 0x25BEF0), joint 11: torso yaw. The target is block +0x1C8.
     - rec 3 (v2 0x25BFA0), joint 4: head, pitch +0x274 and yaw +0x278.
@@ -199,7 +199,7 @@ update function, then its gun class, then where it aims from (source, file:line)
   it uses the camera euler; otherwise it uses cam_offset_point_by_side_direction and the hero moby rows, plus a -25 deg
   curve. Blade class 2170, velocity at vars+0x00. The mod already rewrites it (aim_blades).
 - **Wall case, all weapons**: while +0x24EC == 1 most weapons fire along -gun+0xD0 (the raised gun). It is recomputed in
-  the tick, so the mod cannot override it (vanilla behaviour).
+  the tick, so the mod cannot override it (vanilla behavior).
 - Not aimed: Visibomb (camera-guided), Synthenoids, Zodiac, Shield Charger, Walloper (melee) and Clank Zapper (mounted
   on Clank). Not studied further.
 
@@ -223,7 +223,7 @@ write_v3(memory, kHeroWeaponBasis + 0x20, up);   memory.write<float>(kHeroWeapon
 ```
 - Write all three rows. The Blitz turns its rays about +0x740, so a left row that is not perpendicular to f (the
   mod's 80 deg yaw bend) narrows and skews the cone. It also offsets the rays by +0x750.
-- Result: the rays and the visuals both centre on the crosshair, with vanilla first-person spread. A lock (+0x1450)
+- Result: the rays and the visuals both center on the crosshair, with vanilla first-person spread. A lock (+0x1450)
   still wins, as in vanilla.
 - The same write window as the mod's lob row: after on_frame, read by the next tick's weapon update, replaced by
   hero_update_items_frame afterwards.
@@ -240,7 +240,7 @@ write_v3(memory, kHeroWeaponBasis + 0x20, up);   memory.write<float>(kHeroWeapon
 - Gun vars = *(gun+0x68): +0x00 muzzle (joint 0, rewritten each tick), +0x3C head, +0x40 full, +0x44 count, **+0x48 the
   newest entry's index**, +0x50 stream strength (springs up to 10; the vector length = strength * 0.05, about 0.5 u a
   tick), +0x60 tick count.
-- Ring: 35 entries of 0x40 bytes at `*(u32*)` **v2 L00 0x1B13EC** (sda g_lava_gun_ring_entries = gp+0x23FC; neighbours
+- Ring: 35 entries of 0x40 bytes at `*(u32*)` **v2 L00 0x1B13EC** (sda g_lava_gun_ring_entries = gp+0x23FC; neighbors
   0x1B13E8 particle slots, 0x1B13F0 beam slots). The v1 address was not determined (L: probably +0x80). Entry: +0x00
   position, **+0x10 velocity**, +0x30 life (40), +0x34 landed flag, +0x38 effect handle.
 - AppendVectorRingEntry: L00_0041ABB8-ring-g8.c:38-58. lava_gun_update_blobs moves each entry by pos += vel, sticks it on
@@ -270,7 +270,7 @@ write_v3(memory, kHeroWeaponBasis + 0x20, up);   memory.write<float>(kHeroWeapon
 ### E. Widen the mod's own clamp (straight shots)
 kAimPitchLimit = 70 deg is the only vertical limit for the +0x760 weapons. It also matters close up: a point near his
 feet needs more than 70 deg from the muzzle, so the shot passes above the crosshair. 85 deg is safe for +0x760 and for
-fix A (cos 85 = 0.087 still normalises). Keep about 70 for lob_row, which divides by the horizontal distance.
+fix A (cos 85 = 0.087 still normalizes). Keep about 70 for lob_row, which divides by the horizontal distance.
 
 ### Not possible / not useful
 - Data patching: there is no vertical-limit data on these paths (see 2).
@@ -301,7 +301,7 @@ fix A (cos 85 = 0.087 still normalises). Keep about 70 for lob_row, which divide
 ## Not determined
 - Whether some code outside the scanned L00 lui chains reads +0x730..+0x75F between the tick start and the weapon update.
   This is the risk in fix A, which is why it is gated by class.
-- The meteor (2862) and lava blob behaviour after a rewrite, the Lancer/rocket shot updates (whether anything re-steers
+- The meteor (2862) and lava blob behavior after a rewrite, the Lancer/rocket shot updates (whether anything re-steers
   them vertically), and the visual result of manipulator writes.
 - v1 addresses of the Lava Gun ring pointer and the Meteor gp constants. The decomp's sheepinator/Morphoray v2 copy was
   not matched.

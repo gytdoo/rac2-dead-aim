@@ -36,7 +36,7 @@ enum class GyroSpace {
 // What the gyro button does.
 enum class GyroButtonAction {
     Enable,  // the gyro aims only while it is held
-    Pause,   // the gyro aims except while it is held (lift it to re-centre)
+    Pause,   // the gyro aims except while it is held (lift it to re-center)
     Toggle   // each press turns the gyro on or off
 };
 

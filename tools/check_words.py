@@ -48,7 +48,7 @@ def asked():
                 want.add(text_of(lit.group(1)))
     settings = (PARTS / "settings.ipp").read_text()
     for arr in ("kLockNames", "kStyleNames", "kDistanceNames", "kAimNames", "kInvertNames", "kCrouchNames",
-                "kAutoNames", "kGameSpeedNames", "kVerticalNames"):
+                "kAutoNames", "kGameSpeedNames"):
         m = re.search(rf'{arr}\[\] = \{{([^}}]*)\}}', settings)
         for lit in re.findall(LIT, m.group(1)):
             want.add(title_case(text_of(lit)))

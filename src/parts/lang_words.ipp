@@ -27,7 +27,6 @@ constexpr Words kWords[] = {
     {"Always", "Toujours", "Immer", "Siempre", "Sempre"},
     {"All", "Tous", "Alle", "Todos", "Tutti"},
     {"Nothing", "Rien", "Nichts", "Nada", "Niente"},
-    {"Custom", "Personnalisé", "Eigene", "Personalizado", "Personalizzato"},
     {"{0} Percent", "{0} pour cent", "{0} Prozent", "{0} por ciento", "{0} percento"},
     {"Other Mod", "Autre mod", "Andere Mod", "Otro mod", "Altra mod"},
     {"Contextual Wrench mod", "Mod Contextual Wrench", "Mod Contextual Wrench", "Mod Contextual Wrench", "Mod Contextual Wrench"},

@@ -23,23 +23,23 @@ Builds on rac2-lobbed-aim-reticle.md (section B) and rac2-weapon-aim.md.
   Their world-space aim effects (lob landing markers etc.) are drawn every tick in every mode (section 4).
 
 ## 1. The marker entry, corrected field meanings (src/game/00273318-g8.c:27-62, src/game/002729A0-rc2.c:33-80)
-Call ABI: `a0 moby, a1 colour, a2 pos, a3 type, t0 arg, t1 (4, unused), f12 scale, f13 rot, f14 (90, unused)`.
+Call ABI: `a0 moby, a1 color, a2 pos, a3 type, t0 arg, t1 (4, unused), f12 scale, f13 rot, f14 (90, unused)`.
 Every weapon passes `arg = -1`, `rot = 0`, and a type in 31..39. For those types the function stores
 +0x2C = 2, +0x28 = pi/2, +0x26 = 0 (H, also v2 boot asm 0x2733B0..).
-Entry (0x30): +0x00 pos, +0x10 f32 scale (sprite = 40*scale square), +0x14 colour 0xAABBGGRR,
+Entry (0x30): +0x00 pos, +0x10 f32 scale (sprite = 40*scale square), +0x14 color 0xAABBGGRR,
 +0x18 type (effect texture), +0x1C f32 **sprite rotation in radians** (the "size" argument; 0 for every
 weapon), +0x20 moby (skipped if 0 or moby+0x20 is 0xFE/0xFD), +0x24 s16 hasPos, +0x26 s16 **copy count**
 (draw mode 0 only), +0x28 f32 **rotation step between copies** (mode 0 only), +0x2C **draw mode**
-(0 = +0x26 copies, each rotated +0x28 further; 1 = 2x2 tile set; 2 = one sprite centred on the point).
+(0 = +0x26 copies, each rotated +0x28 further; 1 = 2x2 tile set; 2 = one sprite centered on the point).
 With mode 2, only +0x10/+0x14/+0x18/+0x1C matter. H for the stores; M for "rotation" (the 5th float of
 AppendRotatedSpriteQuad, by its name).
 
 **Alpha cap**: the function caps alpha to `g_moby_marker_max_alpha` = **0x40** (v2 L00 reads gp-0x6670 =
 0x1A8980, initial value 0x40; boot 0x1A8630 = 0x40 too). It has no writer in L00 or boot code (scan: one
-reader each). So the game stores 0x400000FF / 0x400FFF0F for every weapon colour (0x60.. and 0xFF.. alike).
+reader each). So the game stores 0x400000FF / 0x400FFF0F for every weapon color (0x60.. and 0xFF.. alike).
 A mod that writes entries directly must apply the cap itself to match (M-H).
 
-So no weapon reticle rotates, spins or scales over time. The only "animations" are: colour flips
+So no weapon reticle rotates, spins or scales over time. The only "animations" are: color flips
 (cooldown), the Pulse Rifle / Vaporizer blinking overlay (section 3.7), and target markers whose scale
 follows the camera distance.
 
@@ -51,18 +51,18 @@ Class 3310 (HK-22) is the **Seeker Gun's upgraded gun** (item 24, row 67). weapo
 "red" = 0x600000FF, "green" = 0x600FFF0F (both stored as alpha 0x40). Every timer is float seconds,
 -1/60 per tick, clamped at 0 (vec_fast_helper_b, nonmatching/functional/func_002829D8.c).
 
-| weapon (item: classes) | update fn v1 / v2 L00 | game draws centre reticle when | type / scale | colour rule (state field) | target markers (already shown in 3rd person?) | verdict |
+| weapon (item: classes) | update fn v1 / v2 L00 | game draws center reticle when | type / scale | color rule (state field) | target markers (already shown in 3rd person?) | verdict |
 |---|---|---|---|---|---|---|
 | Lancer / Heavy Lancer (30: 1490 / 3077) | lancer_update 0x3A6C30 / 0x3A8060; Heavy via wrapper 0x3E4948 / 0x3E5DC8 | state 29 or +0x1500 | 38 / 1.0 | red if state+0x0C > 0 and ammo | auto-aim lock (state+0x00), searched only while +0x1500 == 0: **yes** | port |
 | Blitz Gun / Blitz Cannon (26: 1489 / 2801) | blitz_gun_update 0x3A53E8 / 0x3A6818; UpdateSpreadWeapon 0x3D1D28 / 0x3D3178 | state 29 | 33 / 1.3 | red if state+0x00 > 0 and ammo | none | port |
 | Lava Gun / Meteor Gun (29: 1481 / 3161) | 0x419C98 / 0x41B198; 0x3EA540 / 0x3EB9C0 | never | - | - | none | no reticle |
 | Plasma Coil (28: 3146) | UpdateChargedWeapon 0x3E8188 / 0x3E9608 | state 29 and gun state 1 | 38 / 1.0 | red if state+0x00 != 0 and ammo | cone target while ready: **yes** | port |
 | Plasma Storm (28: 1482) | charged_beam_weapon_update 0x3A0F30 / 0x3A2360 | state 29 and gun state 1 | 38 / 1.0 | red if state+0x00 != 0 and ammo | none | port |
-| Minirocket / Megarocket (27: 1487 / 4100) | minirocket_tube_update 0x3A48D0 / 0x3A5D00; megarocket_cannon_update 0x40F6A0 / 0x410BA0 | state 29 **and hero moby hidden** | 39 / 1.25 | red if cooldown > 0 and ammo (Mini +0x00, Mega +0x1C) | lock (75 u): **yes**, wider cone | dynamic, leave alone (the centre reticle itself is static) |
+| Minirocket / Megarocket (27: 1487 / 4100) | minirocket_tube_update 0x3A48D0 / 0x3A5D00; megarocket_cannon_update 0x40F6A0 / 0x410BA0 | state 29 **and hero moby hidden** | 39 / 1.25 | red if cooldown > 0 and ammo (Mini +0x00, Mega +0x1C) | lock (75 u): **yes**, wider cone | dynamic, leave alone (the center reticle itself is static) |
 | Seeker Gun / its upgrade HK-22 (24: 1486 / 3310) | seeker_gun_update 0x3A3F30 / 0x3A5360; hk22_update 0x3F3D70 / 0x3F51F0 | state 29 | 39 / 2.0 | red if state+0x00 > 0 and ammo | none (homing uses the L2+R2 lock, drawn by DrawTargetReticle) | **port** (no target-spawned reticle) |
 | Pulse Rifle / Vaporizer (23: 1483 / 3076) | UpdateScopedWeapon 0x3A2EE0 / 0x3A4310; vaporizer_update 0x3E3A18 / 0x3E4E98 | **+0x1500** and hero+0x2534 == 0 (Pulse: and gun state != 0) | 39 / 2.0, plus blinking 32 / 1.5 overlay | red if state+0x04 > 0 and ammo; overlay 0x400000FF | crosshair-over-target test: **aim mode only** | port, mod computes the blink |
 | Hoverbomb / Tetrabomb (25: 2651 / 3631) | hoverbomb_gun_update 0x3C3418 / 0x3C4860; tetrabomb_gun_update 0x3FE4C8 / 0x3FF9C8 | state 29 and hero+0x2534 timer expired | 31 / 1.0 | red if timer > 0 **or no ammo or gun state != 1** (Hover +0x08, Tetra +0x00) | none | port |
-| Chopper / Multi-Star (22: 2169 / 2806) | chopper_update 0x3B5BF8 / 0x3B7038 | +0x1500 or state 29 or **state 1** | 38 / 1.0 | red if state+0x0C > 0 and ammo | weapon_update_target_lock (state+0x14), only while +0x1500 == 0: **yes** | dynamic, leave alone (centre is static) |
+| Chopper / Multi-Star (22: 2169 / 2806) | chopper_update 0x3B5BF8 / 0x3B7038 | +0x1500 or state 29 or **state 1** | 38 / 1.0 | red if state+0x0C > 0 and ammo | weapon_update_target_lock (state+0x14), only while +0x1500 == 0: **yes** | dynamic, leave alone (center is static) |
 | RYNO II (44: 2663) | UpdateLockOnWeapon 0x3C8A90 / 0x3C9ED8 | **never** | - | - | one marker on every target in the cone, when hero+0x1450 == 0: **yes** | dynamic, leave alone (nothing to port) |
 | Tesla Claw (18: 177) | tesla_claw_update 0x392530 / 0x393960 | **state 1** and hero+0x2534 timer expired | 31 / 1.0 | red only if no ammo (no cooldown) | none | port |
 | Visibomb (14: 163) | visibomb_gun_update 0x38F8B8 / 0x390CB8 | never | - | - | none | no reticle |
@@ -106,22 +106,22 @@ Only the gates and the Pulse/Vaporizer target test are aim-only.
   +0x08 f32 target height, **+0x0C f32 cooldown** (= 1/rate at each shot, :247, :282; decremented every tick
   in gun state 1, :214 (first operand), and 2, :303), +0x10 s16 anim flag, +0x14 muzzle, +0x24 light,
   +0x28 light ticks, +0x30 lock candidate, +0x34 candidate delay, +0x3C sound slot. H.
-- Centre: `state 29 || +0x1500` (:188) -> type 38 (0x26), scale 1.0, red if +0x0C > 0 && ammo else green (:189). H.
+- Center: `state 29 || +0x1500` (:188) -> type 38 (0x26), scale 1.0, red if +0x0C > 0 && ammo else green (:189). H.
   Table rates 7.0 / 10.0 (Heavy): red for about 9 / 6 ticks after each shot. M.
 - Target marker (:191-194): when +0x00 != 0, at P = target+0x10 + target up row (+0xE0) * info+0x10
-  (info = private_value_0, see 3.7), type 38, colour 0xFF0FFF0F, scale = |0.9 - dist(camera pos, P) *
+  (info = private_value_0, see 3.7), type 38, color 0xFF0FFF0F, scale = |0.9 - dist(camera pos, P) *
   0.006666667 * 0.65|. The lock search (:149-187) runs only while **+0x1500 == 0** and gun state 1, axis =
   spherical(+0x778 yaw, +0x774 pitch) from the hero + up*0.75 (rac2-weapon-aim.md). While +0x1500 is set the lock
-  is cleared (:185-186). So this lock and its marker are **third-person behaviour**: already shown, and they follow the mod's
+  is cleared (:185-186). So this lock and its marker are **third-person behavior**: already shown, and they follow the mod's
   +0x774/+0x778 writes. H.
-- Verdict: **port** the centre reticle; leave the lock marker to the game. H.
+- Verdict: **port** the center reticle; leave the lock marker to the game. H.
 
 ### 3.2 Blitz Gun / Blitz Cannon (item 26; 1489, 2801)
 - blitz_gun_update v1 0x3A53E8 / v2 0x3A6818 (L00_003A53E8-g16.c:86-); UpdateSpreadWeapon v1 0x3D1D28 /
   v2 0x3D3178 (L00_003D1D28-g64.c:112-).
 - State +0x00 f32 cooldown: decremented every tick unconditionally (Blitz :114, Cannon :135); set to 1/rate
   at the shot (Blitz :283, Cannon :352 via the alias `shot_state = state`, :211). H (v2 reads +0x0 before both calls).
-- Centre: `state 29` only (:115 / :136), type 33 (0x21), scale 1.3, red if +0x00 > 0 && ammo (:117-121 / :138-142). H.
+- Center: `state 29` only (:115 / :136), type 33 (0x21), scale 1.3, red if +0x00 > 0 && ammo (:117-121 / :138-142). H.
 - No target marker (the Blitz Gun points the shot at +0xBF8 without drawing anything). Verdict: **port**. H.
 
 ### 3.3 Plasma Coil (item 28; 3146) and Plasma Storm (item 28 upgrade; 1482)
@@ -129,7 +129,7 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
 - **Coil**: UpdateChargedWeapon v1 0x3E8188 / v2 0x3E9608 (L00_003E8180-g8.c:79-; the same code in the other
   levels is L01_00397110-weapon-g8.c and L30_003E1E78-g8.c). Vars: +0x00 f32 timer (0.5 s at each shot,
   :163/:166; decremented every tick in gun state 1, :156 first operand), +0x04 handle, +0x10 charge, +0x14 angle.
-  - Centre, in gun state 1 only (case 1): `state 29` (:129-136): type 38, scale 1.0, red if +0x00 != 0 && ammo. H.
+  - Center, in gun state 1 only (case 1): `state 29` (:129-136): type 38, scale 1.0, red if +0x00 != 0 && ammo. H.
   - Target marker (:137-155), every tick in any mode: if hero+0xBF8 is 0 (it takes +0x1450 when set, :125),
     hit = cone search along **hero+0x760** (part_start_effect_in_front_of_hero(hero+0x760, 1, 10 deg, 10 deg,
     20 u, 45 deg, 45 deg), v2 0x3E99C8; M on which value is which). If timer == 0 && hit && ammo: marker at
@@ -137,9 +137,9 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
     person**, and it follows the mod's +0x760. H.
 - **Storm**: charged_beam_weapon_update v1 0x3A0F30 / v2 0x3A2360 (L00_003A0F30-eye.c:64-). State +0x00 f32
   cooldown (1/rate on fire :144/:152; decremented every tick in case 1, :130 first operand), +0x0C charge,
-  +0x10 phase angle. Centre in case 1: `state 29` (:122-129), type 38, scale 1.0, red if +0x00 != 0 && ammo.
+  +0x10 phase angle. Center in case 1: `state 29` (:122-129), type 38, scale 1.0, red if +0x00 != 0 && ammo.
   No target marker (it fires at +0xBF8). H.
-- Verdict: **port** both centre reticles. H.
+- Verdict: **port** both center reticles. H.
 
 ### 3.4 Minirocket Tube / Megarocket Cannon (item 27; 1487, 4100)
 - minirocket_tube_update v1 0x3A48D0 / v2 0x3A5D00 (L00_003A0F30-lock.c:95-); megarocket_cannon_update
@@ -148,21 +148,21 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
   +0x14 lock timer, +0x18 lock height, +0x20 candidate, +0x24 candidate delay, +0x28 aiming. H (v2 asm 0x3A5E00-0x3A5E4C).
   Mega: +0x00 target, +0x04 lock timer, +0x08 height, +0x10 candidate, +0x14 delay, +0x18 s16 aiming,
   **+0x1C f32 cooldown** (decremented every tick :166; set :315). H for +0x1C (v2 0x410CB8), M for the rest.
-- Centre: `state 29 && (*(u16*)(hero moby+0x34) & 1)` (Mini :122, Mega :139) = only once the first-person
+- Center: `state 29 && (*(u16*)(hero moby+0x34) & 1)` (Mini :122, Mega :139) = only once the first-person
   view hides Ratchet. Type 39 (0x27), scale 1.25, red if cooldown > 0 && ammo. H.
 - Lock marker (Mini :149-189, :171; Mega :169-206, :188): runs **every tick in any mode**. In aim the cone
   is 4 deg around +0x760, otherwise 18 x 17 deg (Mini) / 20 deg (Mega), 75 u, from the hero + up*0.75. A
   candidate must persist 5 ticks. Marker at target+0x10 + up*height, type 38, 0xFF0FFF0F, scale
   |0.9 - dist(camera, target pos)*0.006666667*0.65|. **Already in 3rd person.** H.
-- Verdict: **dynamic/auto-aim, leave alone** (as asked). Note that the centre reticle itself is static (39/1.25 + cooldown).
+- Verdict: **dynamic/auto-aim, leave alone** (as asked). Note that the center reticle itself is static (39/1.25 + cooldown).
 
 ### 3.5 Seeker Gun / HK-22 (item 24; 1486 and its upgrade 3310)
 - seeker_gun_update v1 0x3A3F30 / v2 0x3A5360 (L00_003A3F30-g8.c:31-82); hk22_update v1 0x3F3D70 /
-  v2 0x3F51F0 (catalogue name func_US2_L00_003F51EC; L00_003F3D70-g8.c:39-111, v2 C
+  v2 0x3F51F0 (catalog name func_US2_L00_003F51EC; L00_003F3D70-g8.c:39-111, v2 C
   src/us2/levels/shared/L00_003F51EC-g8.c, identical reticle code).
 - State +0x00 f32 cooldown: decremented every tick (Seeker :62, HK-22 :68, first operand); 1/rate at the
   shot (:79 / :106). H (v2 reads +0x0).
-- Centre: `state 29` only (:46 / :56), type 39, scale 2.0, red if +0x00 > 0 && ammo. H.
+- Center: `state 29` only (:46 / :56), type 39, scale 2.0, red if +0x00 > 0 && ammo. H.
 - No target marker. Homing takes hero+0x1450 -> +0xBF8 (:54-55 / :62-63) and the seeker's own 360 deg / 8 u search;
   the L2+R2 lock is DrawTargetReticle's. Verdict: **port**. Nothing spawns on targets here. H.
 
@@ -173,8 +173,8 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
   **+0x00 f32 timer**, +0x04/+0x06 delays, +0x08 shot index, +0x10 bomb list. The timer is decremented every
   tick (:70 / :81) and set to 1/rate when fire is pressed in gun state 1 (:99 / :111). H (v2 asm 0x3C4938,
   0x3FFAC4).
-- Centre: `state 29` and the +0x2534 delay has expired (:72-80 / :83-91), type 31 (0x1F), scale 1.0,
-  colour **red if timer > 0 || ammo == 0 || gun state (+0x20) != 1** (gun state 2 = launch delay, 3 = a bomb
+- Center: `state 29` and the +0x2534 delay has expired (:72-80 / :83-91), type 31 (0x1F), scale 1.0,
+  color **red if timer > 0 || ammo == 0 || gun state (+0x20) != 1** (gun state 2 = launch delay, 3 = a bomb
   is alive/steered), else green. H.
 - No target marker. Verdict: **port**. H.
 
@@ -189,8 +189,8 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
   which follows every shot in any mode. Maintained in 3rd person. H.
 - Gate: **+0x1500** (not state 29) (Pulse :135 also needs gun state != 0) and **hero+0x2534 == 0** (the
   40-tick zoom-in delay) (Pulse :154, Vapor :164). H.
-- Centre: type 39, scale 2.0, red if reload > 0 && ammo (Pulse :162, Vapor :170-172). H.
-- **Blinking overlay**, queued *before* the centre reticle:
+- Center: type 39, scale 2.0, red if reload > 0 && ammo (Pulse :162, Vapor :170-172). H.
+- **Blinking overlay**, queued *before* the center reticle:
   1. Target test, only inside the +0x1500 block and only on ticks where `g_frame_l00_counter & 4`
      (4 ticks of 8; v2 dump gp 0x1B1948): clear target/locked; CollLine(camera pos, camera pos +
      128*camera fwd, mask 0x10, skip the hero moby) (v2: pos 0x1B8D40, fwd 0x1B8F70, result moby 0x1BF198).
@@ -199,16 +199,16 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
      && *(s16*)(*(m+0x24) + 0x46) == 5). info = private_value_0(m) = (m+0x34 & 0x20) ? *(u32*)*(m+0x68) : 0
      (src/game/002AA800.c:268-272). (Pulse :136-153, Vapor :147-163.) H.
   2. If locked: blink++ ; blink > 20 -> 0. If reload <= 0 && ammo && blink >= 11: marker type 32 (0x20),
-     scale 1.5, colour 0x400000FF (red), at the centre (Pulse :155-161, Vapor :165-169). It shows for 10 ticks
+     scale 1.5, color 0x400000FF (red), at the center (Pulse :155-161, Vapor :165-169). It shows for 10 ticks
      of every 21 while the crosshair rests on a target and the gun is ready. H.
 - **None of the target logic runs in 3rd person.** The mod must do the ray test and the counter itself.
-  Verdict: **port** (centre + overlay). H.
+  Verdict: **port** (center + overlay). H.
 
 ### 3.8 Chopper / Multi-Star (item 22; 2169, 2806)
 - chopper_update v1 0x3B5BF8 / v2 0x3B7038 (L00_003B5BF8-dbg.c:48-126). State: +0x00 shot slot data,
   **+0x0C f32 cooldown** (decremented in gun state 1, :97 first operand; 1/rate at :101/:116), +0x10 secondary
   delay, +0x14 locked target, +0x18 candidate, +0x1C s16 acquire delay (4), +0x1E s16 relock hold-off (2).
-- Centre (:58-63): `+0x1500 || state 29 || state 1`, type 38, scale 1.0, red if +0x0C > 0 && ammo. H (v2 0x3B707C-0x3B7098).
+- Center (:58-63): `+0x1500 || state 29 || state 1`, type 38, scale 1.0, red if +0x0C > 0 && ammo. H (v2 0x3B707C-0x3B7098).
 - Lock: weapon_update_target_lock v1 0x3B6158 / v2 0x3B7598 (L00_003B6158.c:22-54), first in the update (:57).
   Search only when +0x1500 == 0 (field `blocked`), gun state 1, not +0x24EC, and the hold-off ended; cleared
   while +0x1500 is set. Axis spherical(+0x778, +0x774), 10 deg (17.5 deg for the Oozla swamp-monster arms),
@@ -218,14 +218,14 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
 ### 3.9 RYNO II (item 44; 2663)
 - UpdateLockOnWeapon v1 0x3C8A90 / v2 0x3C9ED8 (L00_003C6298-charge-g8.c:108-). Vars +0x00 f32 cooldown (:128,
   :259), +0x10 target.
-- **No centre reticle in any mode.** Every tick: SelectBestTargetInCone(gun pos, +0x760, 25 x 25 deg, up
+- **No center reticle in any mode.** Every tick: SelectBestTargetInCone(gun pos, +0x760, 25 x 25 deg, up
   to 32 targets, 48 u) (:156); if hero+0x1450 == 0, one marker per target (:162-176), type 38, 0xFF0FFF0F,
   distance scale. **Already in 3rd person**, following the mod's +0x760. Verdict: **dynamic, leave alone.** H.
 
 ### 3.10 Tesla Claw (item 18; 177)
 - tesla_claw_update v1 0x392530 / v2 0x393960 (L00_00392530.c:48-). Gate (:64-67): **hero state == 1** (it never
   turns 1 into 29) and the +0x2534 delay expired. Type 31, scale 1.0, **red only if ammo == 0**, else green.
-  There is no cooldown. H (v2 0x393A10-0x393A24). (The boot copy, v1 0x309718 / v2 0x30A528 (catalogue name func_US2_0030A510), calls a stub for
+  There is no cooldown. H (v2 0x393A10-0x393A24). (The boot copy, v1 0x309718 / v2 0x30A528 (catalog name func_US2_0030A510), calls a stub for
   ammo and would always be red, but the level copy is the one the class dispatch uses.)
 - Verdict: **port**. H.
 
@@ -258,10 +258,10 @@ constant 0xFF917267. H.
 
 ## 5. Mod recipe (per frame, after the game tick, held gun = *(hero+0x1220), class = gun+0xAA)
 - Skip unless the class is one of: 1490/3077, 1489/2801, 3146, 1482, 1486/3310, 1483/3076, 2651/3631, 177
-  (plus 1487/4100 and 2169/2806 only if the centre reticle is wanted; RYNO has none).
-- st = *(gun+0x68); ammo = ammo[item] != 0 (or capacity 0). Colour per the table, then **alpha = 0x40**.
-- Pulse/Vaporizer: first queue the overlay {type 32, scale 1.5, colour 0x400000FF} when 3.7 says so.
-- Entry: +0x10 scale, +0x14 colour, +0x18 type, +0x1C 0.0, +0x20 gun, +0x24 0, +0x26 0, +0x28 pi/2,
+  (plus 1487/4100 and 2169/2806 only if the center reticle is wanted; RYNO has none).
+- st = *(gun+0x68); ammo = ammo[item] != 0 (or capacity 0). Color per the table, then **alpha = 0x40**.
+- Pulse/Vaporizer: first queue the overlay {type 32, scale 1.5, color 0x400000FF} when 3.7 says so.
+- Entry: +0x10 scale, +0x14 color, +0x18 type, +0x1C 0.0, +0x20 gun, +0x24 0, +0x26 0, +0x28 pi/2,
   +0x2C 2; count++ (skip when count >= 6, game mode 2, or when the game itself queued an entry for the gun
   this frame (aim mode)). The target markers are queued by the game in 3rd person and share the 6 slots.
 - Vanilla rule for "red": cooldown > 0 **and** ammo (empty = green) for every weapon except

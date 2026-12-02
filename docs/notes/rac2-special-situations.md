@@ -92,7 +92,7 @@ Spiderbot/Visibomb, Thermanator and Gravity Bomb. Planet names are directory nam
 | 18 | Damosel | Giant Clank pad; train; **Hypnomatic robot** (form 4, states 0x8D-0x94) H; path camera class 3 |
 | 19 | Grelbin | glider, Mining Vehicle, Infiltrator; Hypnomatic robot (Receiver Bot class 0xEE1, `L19_002CAAB0-fn.c:1659`) H |
 | 20 | Yeedil | Hypnomatic robot / vehicle modes (`SetYeedilHeroVehicleMode`) H; boss camera; Infiltrator |
-| 22 | Dobbo Orbit | **Giant Clank** (form 2, states 0x56-0x5F); `g_planet_radius` from a gravity centre (`levels/shared/L22_003A15D0-g8.c:257`) H; planetoid/space setting L |
+| 22 | Dobbo Orbit | **Giant Clank** (form 2, states 0x56-0x5F); `g_planet_radius` from a gravity center (`levels/shared/L22_003A15D0-g8.c:257`) H; planetoid/space setting L |
 | 23 | Damosel Orbit | Giant Clank, as 22; mothership boss H |
 | 24 | Ship Shack | shop/showroom (ship attachments) L |
 | 25 | Wupash Nebula | **ship combat** H |
@@ -107,13 +107,13 @@ More placements by moby class (cls, M):
 
 **Custom gravity (spheres, gravity walkways), H for the mechanism:**
 - The level header can carry a sphere entry. It sets **0x1A8FF0 = 1** (the decomp's "g_hero_locked_flag" is a
-  misnomer) and the centre (`levels/shared/L00_002FC7A0-00300618-g8.c:391-399`). Which levels have one is level
+  misnomer) and the center (`levels/shared/L00_002FC7A0-00300618-g8.c:391-399`). Which levels have one is level
   data, not code.
 - Per tick, the hero ground step rewrites the hero gravity vector **hero+0x2C0 (0x18A0E0, points down)** from the
   mode byte hero+0x22C3 (M offset):
   - 0: flat, (0, 0, -1)
   - 1: point/axis mode (0x1A8FF4)
-  - 2: centre at hero+0xB0, sign from hero+0xBC
+  - 2: center at hero+0xB0, sign from hero+0xBC
   - Code: `levels/shared/L00_002AFBC0-ground-g8.c:201-223`, `game/002AFFD8.c:21-36`.
 - I could not tell which arena or level is "the planetoid with the switches". Detecting by the up vector
   (section 3a) covers every case.
@@ -199,7 +199,7 @@ How to detect the rest (H unless marked):
   `us2/game/00272378-qcopy.c:34-35`):
   - raw up = -normalize(hero+0x2C0), stored at block+0x1D0 (v2 0x1B8DD0 / v1 0x1B8E50).
   - **U = block+0x1C0 (v2 0x1B8DC0 / v1 0x1B8E40)**: spring-damped toward the raw up per component (k 0.015,
-    c 0.2) and renormalised, so it lags about 0.5 s.
+    c 0.2) and renormalized, so it lags about 0.5 s.
 - The whole follow camera is built from U: pivot B = P + U·h, the eye, the tilt axis (rac2-spring-arm.md).
   Exception: the pivot z is smoothed along world z (`00271B90.c:52`).
 - Detection: `U.z < 0.999`. Also useful: hero+0x2C0 != (0, 0, -1), or 0x1A8FF0 != 0 as a level-wide hint (M that it
@@ -238,7 +238,7 @@ presets (`game/00270838-g8.c:50-63`). All entries below are H except where marke
 | turret 0x31 (Joba, Snivelak) | Snivelak has `cam_update_turret_follow`; the class was not determined | owns if class 0 | **yes** (group 9) |
 | Clank (form 1) | 0 follow, distance 3, height 1 (`main-g8.c:193-200`) M | owns | yes, to match the pad going Off |
 | Giant Clank (form 2) | 0 follow, orbit rewritten and snapped every tick (`main-g8.c:201-249`) M | `busy == 2` → stands aside | yes (already) |
-| death 20 / respawn 24 | 0 follow; game death camera behaviour not traced | owns | yes |
+| death 20 / respawn 24 | 0 follow; game death camera behavior not traced | owns | yes |
 | camera blend after a switch | block+0x290 (s16) = 1/2 blend, 3 snapshot (`00272378-qcopy.c:37-44`) | ignored | yes, while it is != 0 |
 | first person on | block overwritten from hero+0x14D0/+0x14E0 | handled | (already) |
 | cutscene | game mode 2/6; scripted class | play_status | yes (already, plus class != 0 once fixed) |

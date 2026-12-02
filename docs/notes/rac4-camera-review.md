@@ -119,7 +119,7 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 ### 1.5 The boom, collision, easing (fps_cam_place 0x562E40; H unless marked)
 1. **Eye guard only when the eye is low**: if eye height < 1.15 (crouch, Clank height) and eye != pivot,
    sweep a 0.4 sphere (func_00474818, mask 0x10004) from pivot to eye; on a hit the arm starts from the hit
-   sphere's centre (0x562EC0-0x562F7C). With the normal 2.0 eye **there is no eye guard** (UYA always did one).
+   sphere's center (0x562EC0-0x562F7C). With the normal 2.0 eye **there is no eye guard** (UYA always did one).
 2. Offset length 0 (first person): camera = eye.
 3. Flag 4 in +0xE0: boom collapses with approach_eased 0.0222 / 0.0444 / 1.333 (0x562FA0-0x562FD8).
 4. Probe = eye + boom direction x (length + 0.5). CollLine (func_00441088) from the (guarded) eye, mask 4, skip
@@ -152,7 +152,7 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 - Recovery: the S-curve ease out, 0.00556 u/f^2 up to 0.333 u/f: from 0 to 6 u in about 52 frames (0.9 s).
 - Movement uses the camera yaw (1.1), so a squeeze cannot turn his run.
 
-### 1.7 Auto-follow, recentring, lag (H)
+### 1.7 Auto-follow, recentering, lag (H)
 - **None.** fps_cam_update changes yaw only from: the stick, the target turn assist (1.2), target tracking
   (1.8), and the frame of a moving basis (+0xE8/+0xEC/+0xF0: the facing is kept in a platform's or gravity
   basis's frame, so a turning platform carries the view; 0x5622C0-0x562358 and 0x562B5C-0x562C18). In swing
@@ -250,7 +250,7 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
   "stuck short" after a pillar passes.
 - **Deadlocked**: 1.5 step 7: L < current snaps, L > current eases (0.00556, 0.333). Nothing else.
 - **Ours**: 30-tick minimum ring (`kWantHold`, mod.cpp:2484-2490), 6 clear ticks (`kBoomClearTicks`), a slack
-  of 0.15 (`kBoomSlack`), a 0.08 s in-ease unless "behind a face" (`kBoomInSeconds`, the extra centre line
+  of 0.15 (`kBoomSlack`), a 0.08 s in-ease unless "behind a face" (`kBoomInSeconds`, the extra center line
   for `boom_inside`, mod.cpp:2409-2423, 2493-2497).
 - **Change**: in = snap always. Out = the existing approach_eased branch (mod.cpp:2499-2509) with no slack and
   no clear count. Keep a short hold only if testing shows flicker: a 6-8 tick minimum instead of 30. The
@@ -321,7 +321,7 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 1. **Hysteresis stack** (R4): `kWantHold` ring of 30, `kBoomClearTicks`, `kBoomSlack`, `kBoomInSeconds`,
    `boom_inside` and its extra CollLine. Deadlocked: snap in, S-curve out, nothing else.
 2. **Five-line fallback** (mod.cpp:2425-2436, `kBoomRadius`): only runs when `sphere_sweep` fails. If
-   `coll_for_level` works on every level, delete it; if not, one centre line (Deadlocked uses exactly one line
+   `coll_for_level` works on every level, delete it; if not, one center line (Deadlocked uses exactly one line
    and a 0.5 margin) is enough as the fallback.
 3. **Three hang-point mechanisms**: `anchor_room` (sweep, with a level_line fallback), `anchor_push`
    (push_out + LOS), both eased. Deadlocked: one 0.4 sweep from pivot to eye, and only for a low eye. With R2
@@ -371,7 +371,7 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 ### Recommendation for preview and press
 1. **Preview**: choose the node ourselves the Deadlocked way, but by the **camera** yaw (Deadlocked's facing =
    camera): horizontal off-angle h from the camera's flat forward, from the hero position; accept h <= 30 deg
-   (35 if testing wants a little slack, not more: the score already prefers the centred node), no vertical
+   (35 if testing wants a little slack, not more: the score already prefers the centered node), no vertical
    limit, range vars+0x20 or 30, xy >= 4, skip flags as the game, score d x (1 + h) + 10 if byte +0x31 == 0,
    and the exclusion cuboid. LOS **from hero + 0.5 z, mask 2**, exactly as the game's: case 13 re-runs the
    game's own finder with that origin, so a higher origin in the preview would show nodes the press then

@@ -91,7 +91,7 @@ Each on_frame while a CALV weapon is held (and no lock target):
 For Mini-Nuke / Gravity Bomb only, simpler and exact: row0 = normalize(P-S) and write the max global
 = |P-S| (L00 addresses above; per-level addresses unknown), restoring 12 when not aiming.
 Effects: the game's own landing marker (state+0x10) moves to P; auto-aim (+0x760 cone, +0x1450 lock) still
-wins when it finds a target (centred on the crosshair, since the mod writes +0x760). Error ~ one tick of hero
+wins when it finds a target (centered on the crosshair, since the mod writes +0x760). Error ~ one tick of hero
 motion. Verify once: log +0x730 inside a rac2.weapon.take_ammo hook (Nuke/Gravity Bomb) — it should be the
 mod's value.
 
@@ -109,24 +109,24 @@ formula of A4 step 2 and write the velocity once. Exact, but the game's landing 
   (0x1A7348 both discs: block 0x1A7340 = W, H, W/2, H/2, GS offsets; written by gfx_init_view_context /
   gfx_configure_projection / SetPalMode, src/game/00274128.c:754,790,883), then clears the list. H
 - hud_add_moby_marker (boot v1 0x273318 / v2 0x273328, src/game/00273318-g8.c:27):
-  a0 moby, a1 colour (0xAABBGGRR, A 0x80 = opaque), a2 world pos (0 = screen centre), a3 type (effect texture
+  a0 moby, a1 color (0xAABBGGRR, A 0x80 = opaque), a2 world pos (0 = screen center), a3 type (effect texture
   index), t0 -1, t1 4, f12 scale, f13 angle 0, f14 90. Ignored when game mode 0x1A8BB0 == 2 or 6 entries
   queued. List: v1 0x1B7600 / v2 0x1B7580, 6 x 0x30, count +0x120. Entries with moby 0 or moby+0x20 = 0xFE/0xFD
   are skipped. H
 - Condition: per weapon, in its update: state 29 (most weapons turn state 1 into 29 via hero_l00_set_action),
   or +0x1500 too (Chopper L00_003B5BF8-dbg.c:57-63, Lancer L00_003A6C30-g8.c:188). No global flag. H
-- Look: one sprite, 64x64 effect texture `type`, drawn 40*scale px square at the centre. Type 38 scale 1.0
+- Look: one sprite, 64x64 effect texture `type`, drawn 40*scale px square at the center. Type 38 scale 1.0
   (Chopper, Lancer, lock weapons); 39 scale 1.25 (minirocket/megarocket) or 2.0 (scoped, seeker); 33 scale 1.3
-  (blitz, spread); 31 (tesla, hoverbomb). Colour 0x600FFF0F green ready, 0x600000FF red while cooling. H
+  (blitz, spread); 31 (tesla, hoverbomb). Color 0x600FFF0F green ready, 0x600000FF red while cooling. H
   Texture image: not determined (needs extracting effect textures 31-39).
-- Screen: NTSC 512x416 frame (SetupFS_AA_buffer(0x200,0x1A0)), centre (256,208); PAL 512x448. M
+- Screen: NTSC 512x416 frame (SetupFS_AA_buffer(0x200,0x1A0)), center (256,208); PAL 512x448. M
 - Mod recipe (M-H): each on_frame while a weapon is held and the hero is not in 29/+0x1500, call
   hud_add_moby_marker(gun = *(hero+0x1220), 0x600FFF0F, 0, 38, -1, 4; 1.0, 0, 90), or write an entry
-  (+0x10 f32 scale 1.0, +0x14 colour, +0x18 type 38, +0x1C 0, +0x20 moby, +0x24 s16 has-pos 0, +0x26 0,
+  (+0x10 f32 scale 1.0, +0x14 color, +0x18 type 38, +0x1C 0, +0x20 moby, +0x24 s16 has-pos 0, +0x26 0,
   +0x28 f32 pi/2, +0x2C mode 2) and bump the count; skip if count >= 6, mode == 2, or an entry for the same
   moby without a point already exists (the list is not cleared while the render layer is off: pause/menus).
   Takes one of 6 shared slots (a weapon's lock markers can be dropped). Don't call the draw functions from
   on_frame (DMA packet outside RenderFrame); don't force state 29 / +0x1500.
-- Rect fallback: ~40 px square at the centre of a 512x416 picture, green (15,255,15) ~75% alpha; shape is a
+- Rect fallback: ~40 px square at the center of a 512x416 picture, green (15,255,15) ~75% alpha; shape is a
   guess until the texture is seen. Note the overlay API's picture is 512x448 per the earlier note: map by
   proportion.

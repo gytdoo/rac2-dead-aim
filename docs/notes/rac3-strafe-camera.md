@@ -68,7 +68,7 @@ State: yaw +0x40, yaw speed +0x44, pitch +0x60 (**positive = looking down**), pi
 - Water: eye kept >= 0.75 above the water height in swim states (:269-271). H
 - **Pivot** for the eye test: hero.pos + up * 0.7 (00512E68.c:63-67). H
 - **Boom**: camera = eye - forward * L, L = fps_offset_length (6). It points straight back along the view axis, so the
-  eye point (2 u above the feet) is exactly at screen centre; Ratchet sits below centre. No lateral/shoulder offset in
+  eye point (2 u above the feet) is exactly at screen center; Ratchet sits below center. No lateral/shoulder offset in
   lock-strafe (offset y,z = 0; only character 2 uses another length D_L01_001DBD5C). H
 - Reticle aim point = hit of a 30 u ray from the camera along forward, or its end (fps_aim_pos, names.tsv:117; guns
   bend shots to it up to 80 deg, names.tsv:1463). H
@@ -77,9 +77,9 @@ State: yaw +0x40, yaw speed +0x44, pitch +0x60 (**positive = looking down**), pi
 
 ### 2a. Lock-strafe: fps_cam_place (L01_00412FE0.c:381-455) = a real spring arm, computed from scratch each frame. H
 1. **Eye guard**: if eye != pivot, sphere-sweep (func_L01_00446E38(from, to, radius, mask, skip); returns fraction,
-   sphere centre at contact in 0x1EAA00+0x30) from pivot to eye, radius D_001D6530 (= 0.4 per names.tsv:1230), mask 0x84,
+   sphere center at contact in 0x1EAA00+0x30) from pivot to eye, radius D_001D6530 (= 0.4 per names.tsv:1230), mask 0x84,
    skipping the hero (+0xBC = hero+0x25C0, set by fps_cam_init in func_L01_004DF840.c:66). On a hit the arm origin
-   becomes the sphere centre (:402-410). Keeps the arm's start out of low ceilings.
+   becomes the sphere center (:402-410). Keeps the arm's start out of low ceilings.
 2. If offset length is 0 (first person): camera = eye, done (:411-414).
 3. Desired length: probe = eye_orig + back * (6 + 0.5). coll_line(eye_guarded -> probe, mask 4, skip hero)
    (func_003D3CB0, names.tsv:668: hit point 0x1EAAA0 (=0x1EAA20 PAL)). On a hit:
@@ -93,7 +93,7 @@ State: yaw +0x40, yaw speed +0x44, pitch +0x60 (**positive = looking down**), pi
      (**0.00556 u/f^2, 0.333 u/f NTSC**) (:437-442). From 1.8 to 6 u that is ~55 frames (~0.9 s), smooth S-curve.
    - flag 4 in +0xE0 instead eases to 0 (0.032/0.064/1.6 PAL; going first person) (:415-417). Who sets it: not traced.
 5. camera = eye_orig + back * current. Final **0.2 u sphere sweep** (D_001D6534, names.tsv:1230) over the last 1 u,
-   from eye_guarded + back*(current-1) to camera, mask 0x104; on a hit camera = sphere centre (:443-451).
+   from eye_guarded + back*(current-1) to camera, mask 0x104; on a hit camera = sphere center (:443-451).
 6. Matrix times an extra euler (+0xD0, normally zero) (:452-453).
 - **Direction is never changed by collision.** Yaw/pitch are pure player input; collision only shortens the boom.
   There is no stored camera position, so fast pitch cannot tunnel: the cast starts at the eye every frame.

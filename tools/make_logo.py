@@ -138,7 +138,7 @@ def poly_paths(geom):
 
 
 def emblem(tx=0, ty=0, two_tone=True):
-    """The emblem in a 1000x760 box (centre x 500), moved by tx, ty, built as Deadlocked's mark is:
+    """The emblem in a 1000x760 box (center x 500), moved by tx, ty, built as Deadlocked's mark is:
     a rim round the outline, a light ground inside, and on it dark pieces, each apart from the next
     and from the rim by the same light gap: the diamond in the middle holding the crosshair; under
     it the chevron body, notched round the diamond's point, with the glowing V set inside it (dark

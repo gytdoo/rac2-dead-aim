@@ -7,17 +7,17 @@ changes there. Offsets are from the hero block at 0x189E20 (the mod's `kHero`). 
 
 ## 1. The gravity
 
-- A level header can carry a sphere entry: an int flag, then the centre's x, y, z
+- A level header can carry a sphere entry: an int flag, then the center's x, y, z
   (`levels/shared/L00_002FC7A0-00300618-g8.c:391-399`). Its w is forced to 1.0, so gravity points
-  at the centre and he walks on the outside. No radius is stored. H.
-- At hero init the centre is copied to hero+0xB0, which stays put while the level's own global
+  at the center and he walks on the outside. No radius is stored. H.
+- At hero init the center is copied to hero+0xB0, which stays put while the level's own global
   moves between levels: read it from the hero (`L00_002A3B80.c:146-147`). H.
-- The mode byte hero+0x22C3 is written each tick: 0 down, 1 a strip's axis, 2 about the centre.
+- The mode byte hero+0x22C3 is written each tick: 0 down, 1 a strip's axis, 2 about the center.
   Mode 2 is set exactly when the sphere flag is on and the axis flag off (`L00_002D3400.c:79-89`). H.
 - Hero+0x2C0 is his gravity, downward: (0, 0, -1) on level ground. His matrix's third row,
   hero+0x20, is his up, and in mode 2 it leans with the gravity (`hero_update_lean_reference`,
   `L00_002B91C0.c:144-159`). M.
-- Measured on the Jamming Array (level 26, USA v1.01): the centre is (500, 200, 500), the radius
+- Measured on the Jamming Array (level 26, USA v1.01): the center is (500, 200, 500), the radius
   about 30, and Ratchet starts about 31 degrees off its top, at (499.9, 215.4, 526.0).
 
 ## 2. The game's first person
@@ -40,7 +40,7 @@ changes there. Offsets are from the hero block at 0x189E20 (the mod's `kHero`). 
   tick it turns a shot's velocity as the local up turned since the last tick, keeping its speed. So
   a shot keeps its angle to the surface: a level one follows the curve and one fired upward keeps
   climbing. H.
-- It steers the Lancer and Heavy Lancer, the Gravity Bomb (which also falls toward the centre), the
+- It steers the Lancer and Heavy Lancer, the Gravity Bomb (which also falls toward the center), the
   Seeker, Hoverbomb, Mini-Nuke, Visibomb, Lava Gun, mini-turrets and others. The Vaporizer's bolt is
   not steered and flies straight. H.
 - The first shot's direction: in first person a ray from the camera, pitch included, clamped to 20

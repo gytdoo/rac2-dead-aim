@@ -11,7 +11,7 @@ In the aim state (29, also 1) Ratchet **cannot move**: those states share the st
 speed only fall and clears the velocity, and the decider has no exit from 29 except releasing L1. The aim camera
 reads the **left** stick first, then the right. GC has no strafe-aim state, but it does have the **first-person
 mode**, the menu toggle. When it is on, the left stick walks (strafing, relative to the view), the right stick
-looks, shots go to the screen centre, Ratchet is hidden and the held gun is drawn as a view model. That is exactly
+looks, shots go to the screen center, Ratchet is hidden and the held gun is drawn as a view model. That is exactly
 "aim with movement". A mod can switch it on and off at will: it is a plain s32 read every tick, with no unlock
 check, and the camera cuts at once both ways. **Recommendation: (a) turn the first-person mode on while the
 aim button is held.** The mod hands the direction over both ways, and must not pass L1/L2 to the game while it
@@ -56,7 +56,7 @@ So no code path in state 29 turns the stick into motion.
 - pitch input = -left Y, else -right Y, else bits 0x1000/0x4000. It is flipped by the invert option (v1 0x1A7BA4 /
   v2 0x1A7BAC, also seen in v2 asm 0x427E58), and zeroed while the camera blends in with +0x22A0 == 2.
 - Eased with a spring (0.03 / 0.4) and turned at up to 0.02618 rad/tick (90 deg/s) (v2 gp 0x1B156C..0x1B1574).
-So the left stick has priority and the right stick only looks while the left one is centred. Swapping or zeroing
+So the left stick has priority and the right stick only looks while the left one is centered. Swapping or zeroing
 the left stick in the report changes which stick looks, but it never makes Ratchet walk: the walk input is the same
 left-stick floats, copied to +0x1FB0 every tick (`L00_002B36E0-hero.c:71-90`), and 1b ignores it.
 
@@ -79,7 +79,7 @@ gate (L1 and +0x1500 == 0).
   0x2D37E8, L00 copy 0x34D058); the menu text draw; UpdateAranosVerticalLift (the L00 tutorial lift skips its
   scripted camera pose when on, `L00_003CD8E0-lift-g8.c:133`); save_reset_slot_ids (v2 boot 0x29C418) writes 0
   after a memory-card load or operation (`src/game/0029B628-rc2.c:41`, callers `00298838.c:262`, `00298F00.c:871`).
-- Not in the save data (M): its neighbours are the frame-rate globals, and the save block starts at 0x1A79F0.
+- Not in the save data (M): its neighbors are the frame-rate globals, and the save block starts at 0x1A79F0.
 - The hero code has **no unlock check**: the unlock only decides whether the menu offers it (that path was not
   traced). Writing 0/1 to the whole word is safe.
 
@@ -154,12 +154,12 @@ The functions are present in all 27 levels (`config/levels/functions.tsv`, Updat
 - Lobbed weapons: L1 is not held and +0x730 holds the camera rows, so they fly **along the view at maximum
   reach** (CalculateAimedLaunchVelocity, rac2-weapon-aim.md). A mod cannot change this: +0x730 is written
   inside UpdateHeroHeldObject just before the gun's update reads it. M
-- Centre reticles: only the weapons gated on **+0x1500** draw one: Lancer/Heavy Lancer, Pulse Rifle/Vaporizer,
+- Center reticles: only the weapons gated on **+0x1500** draw one: Lancer/Heavy Lancer, Pulse Rifle/Vaporizer,
   Chopper/Multi-Star. The **state 29** gated ones (Blitz, Seeker/HK-22, Plasma Coil/Storm, Hover/Tetrabomb,
   Mini/Megarocket) and the **state 1** one (Tesla Claw) draw **nothing**, because first person never enters 1 or
   29. Sources: rac2-weapon-reticles.md table; Blitz checked at `L00_003A53E8-g16.c:112-121`. H. The mod's
   `first_person_crosshair` already queues them when `first_person_on`. Mini/Megarocket are "left to game" there,
-  so in first person they have no centre reticle unless ported.
+  so in first person they have no center reticle unless ported.
 - The Pulse Rifle scope works (+0x1500): R1 zooms in, R2 out (`L00_003A2EE0-g8.c:197-225`). In first person R1
   also crouches (state 4, eye 0.75). M
 
@@ -200,7 +200,7 @@ The functions are present in all 27 levels (`config/levels/functions.tsv`, Updat
 ## 3. Options for "aim with movement"
 
 ### (a) First-person mode while the aim button is held. Feasibility H, feel good (recommended)
-The game's own FPS: strafing, jumping, crouching (eye 0.75), shots to the centre, view model, aim friction, all
+The game's own FPS: strafing, jumping, crouching (eye 0.75), shots to the center, view model, aim friction, all
 levels.
 
 Recipe:
@@ -309,7 +309,7 @@ Recipe:
   - Ratchet covers part of the view;
   - near walls the boom pulls into his head, and he cannot be hidden in third person (the game clears +0x34 bit 0
     every tick, `L00_002A6DD0.c:115`);
-  - weapon auto-aim cones stay active (the mod already centres them on the crosshair).
+  - weapon auto-aim cones stay active (the mod already centers them on the crosshair).
 
 ### UYA patterns worth copying (rac3 config/names.tsv)
 - hero_camera_update (names.tsv:1589): in follow mode it "keeps fps_cam in step with the follow camera", so a

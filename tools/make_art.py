@@ -4,9 +4,9 @@ rasterised to runs of cells.
 
 Each part is a mask drawn at SS times the cell size. Parts get a bevel (a light rim on the edges that
 face up, a dark rim on those that face down), the body a soft glow and a top-to-bottom tone, the
-buttons a highlight; the topmost layer at a cell names its colour slot. Every row of cells becomes
+buttons a highlight; the topmost layer at a cell names its color slot. Every row of cells becomes
 runs (x, length, slot), written as a C++ header that the mod draws with one overlay rectangle a run,
-recolouring the part under the menu's cursor.
+recoloring the part under the menu's cursor.
 
 Usage: make_art.py OUT_HEADER [PREVIEW_PNG]
 """
@@ -19,7 +19,7 @@ CELL = 0.5          # picture units (true length) a cell
 W, H = 460, 320     # cells: 230 x 160 units
 SS = 4              # supersampling
 
-# Colour slots. The parts the menu lights have their own fill slot; the rest are shared looks.
+# Color slots. The parts the menu lights have their own fill slot; the rest are shared looks.
 SLOTS = [
     "none",
     # the body
@@ -236,7 +236,7 @@ for ang in (0, 90, 180, 270):
     draw(mk).polygon([P(dx + x * ca - y * sa, dy + x * sa + y * ca) for x, y in tri], fill=255)
 add("mark", mk)
 
-# The face buttons: raised discs in a well, their symbols in their colours.
+# The face buttons: raised discs in a well, their symbols in their colors.
 fx, fy, sp = 60, -12, 11.6
 face = {"triangle": (0, -sp), "circle": (sp, 0), "cross": (0, sp), "square": (-sp, 0)}
 for name, (ox, oy) in face.items():
@@ -353,7 +353,7 @@ def camel(name):
     return "".join(p.capitalize() for p in name.split("_"))
 
 
-# The preview's colours (the mod's are in draw_dualsense).
+# The preview's colors (the mod's are in draw_dualsense).
 PREVIEW = {
     "glow": (16, 60, 74), "edge": (143, 224, 255), "body_top": (18, 62, 76), "body_mid": (16, 57, 70), "body_low": (14, 51, 63),
     "rim_light": (60, 140, 165), "rim_dark": (8, 30, 40), "touchpad": (22, 74, 90), "touch_rim": (100, 190, 220),
@@ -382,7 +382,7 @@ def main():
         f.write(f"constexpr std::uint16_t kPadRowStart[{len(row_start)}] = {{\n")
         for i in range(0, len(row_start), 16):
             f.write("    " + " ".join(f"{v}," for v in row_start[i:i + 16]) + "\n")
-        f.write("};\n\n// The parts' centres, in cells.\n")
+        f.write("};\n\n// The parts' centers, in cells.\n")
         for name, (x, y) in an.items():
             f.write(f"constexpr float k{camel(name)}X = {x:.1f}f, k{camel(name)}Y = {y:.1f}f;\n")
         f.write("\n}  // namespace art\n")

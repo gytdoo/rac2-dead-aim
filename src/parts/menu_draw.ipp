@@ -90,7 +90,7 @@ struct Pen {
     // small one under 9, else the large; its texels' size so that its capitals are as tall.
     int face_for(float h) const { return face >= 0 ? face : h < 9.0f ? 1 : 0; }
     static float texel_for(int face, float h) { return h * 0.875f / kCapHeight[face]; }
-    // The game's 2D model `id` in the box (x, y, w, h), in colour `c` (0xRRGGBBAA): at its own
+    // The game's 2D model `id` in the box (x, y, w, h), in color `c` (0xRRGGBBAA): at its own
     // proportions along its short side and stretched only through its middle along the long one (the
     // part from `caps` to 1 - `caps`), so its bevels, points and corners keep their shape.
     // With `unit` (its height in true units at its own proportions) it is nine-sliced instead: its
@@ -137,7 +137,7 @@ struct Pen {
             o->image_quad(o->context, g_art.white, xy, uv, c);
         }
     }
-    // A picture of the mod's centred on (cx, cy), w by h true units (it keeps its shape), turned
+    // A picture of the mod's centered on (cx, cy), w by h true units (it keeps its shape), turned
     // `angle` radians counter-clockwise, tinted.
     void sprite(int image, float cx, float cy, float w, float h, float angle, std::uint32_t c) const {
         if (dry || image == 0 || !game_font) return;
@@ -260,7 +260,7 @@ struct Pen {
     void text(float x, float y, float h, std::uint32_t c, const std::string& t) const {
         if (!dry && game_font) game_text(x, y, h, c, t);
     }
-    void text_centred(float cx, float y, float h, std::uint32_t c, const std::string& t) const { text(cx - width(h, t) / 2, y, h, c, t); }
+    void text_centered(float cx, float y, float h, std::uint32_t c, const std::string& t) const { text(cx - width(h, t) / 2, y, h, c, t); }
     // A filled ellipse: radii in true units (rx is scaled by ax), drawn in rows.
     void ellipse(float cx, float cy, float rx, float ry, std::uint32_t c) const {
         constexpr float step = 0.5f;
@@ -310,7 +310,7 @@ constexpr std::uint32_t kWhite = 0xFFFFFFFFu, kOrange = 0xFFB040FFu;
 
 // ---- Buttons as the player's device has them (button_label, 1.31) ----
 // A PlayStation pad's buttons are drawn as the game draws them in its Help > Controls page and its
-// prompts (a dark tab with its name for a shoulder, a dark disc with its coloured symbol for a face
+// prompts (a dark tab with its name for a shoulder, a dark disc with its colored symbol for a face
 // button); a lettered pad's as a disc with its letter; the keyboard's as a keycap with the key.
 // OpenRAC's name for a bind ("ShiftLeft", "KeyR", "MouseForward") as a keycap shows it.
 std::string key_name(std::string bind) {
@@ -359,15 +359,9 @@ int device_label(std::uint32_t bit, std::string& label) {
     return kind;
 }
 
-// Whether the player plays on the keyboard (OpenRAC names the buttons by their keys).
-bool on_keys() {
-    std::string label;
-    return device_label(OPENRAC_PAD_CROSS, label) == OPENRAC_BUTTONS_KEYS;
-}
-
 // The four letters' colors, A, B, X, Y: an Xbox controller's, and Nintendo's (the Super Famicom's and
 // Europe's Super Nintendo's: a Switch's own letters have none).
-const std::uint32_t* letter_colours(bool nintendo) {
+const std::uint32_t* letter_colors(bool nintendo) {
     static const std::uint32_t xbox[4] = {0x6FD63CFFu, 0xFF4A3CFFu, 0x4C9CFFFFu, 0xFFC828FFu};
     static const std::uint32_t super[4] = {0xFF4A3CFFu, 0xFFC828FFu, 0x4C9CFFFFu, 0x6FD63CFFu};
     return nintendo ? super : xbox;
@@ -411,7 +405,7 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
                 p.icon_cell(g_font.disc, x, top, k, 0xF0F0F0FFu);
                 constexpr float tall = 9.0f;  // texels, as the game's symbols
                 p.sprite(g_font.letter[at], x + g_font.disc_x * k * p.ax, top + g_font.disc_y * k, tall * 1.25f * k, tall * 1.25f * k, 0,
-                         letter_colours(nintendo_pad())[at]);
+                         letter_colors(nintendo_pad())[at]);
                 return g_font.glyph[0][0x10][3] * k * p.ax;
             }
             // A plate as wide as the game's, wider for a longer name; its borders keep their width.
@@ -438,7 +432,7 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
         const float w = h * 1.7f * p.ax, th = h * 0.62f;
         p.plate(x, y, w, h, 2.5f, edge);
         p.plate(x + 0.9f * p.ax, y + 0.9f, w - 1.8f * p.ax, h - 1.8f, 2.0f, kIconFill);
-        p.text_centred(x + w / 2, y + (h - th) / 2, th, kWhite, name);
+        p.text_centered(x + w / 2, y + (h - th) / 2, th, kWhite, name);
         return w;
     }
     const bool face = bit == OPENRAC_PAD_TRIANGLE || bit == OPENRAC_PAD_CIRCLE || bit == OPENRAC_PAD_CROSS || bit == OPENRAC_PAD_SQUARE;
@@ -472,16 +466,16 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
     return w;
 }
 
-// The game's own menu colours, as its pause pages' elements carry them (0xRRGGBBAA; the GS's 0x80
+// The game's own menu colors, as its pause pages' elements carry them (0xRRGGBBAA; the GS's 0x80
 // alpha full): the panels' deep fill, the edges, the bright accents, the cursor's near white, the
-// orange of its help texts' words (text colour 12), its texts.
+// orange of its help texts' words (text color 12), its texts.
 constexpr std::uint32_t kArtDeep = 0x001724C0u, kArtEdge = 0x70C0F0AAu, kArtBright = 0x8DDEFFFFu,
                         kArtSelect = 0xEDFEFFE0u, kArtOrange = 0xC08040FFu, kArtText = 0xF0F0F0FFu, kArtTextDim = 0xB4C2CEFFu,
                         kArtLit = 0x1E5C7CE0u;
 constexpr std::uint32_t kArtTextOff = 0x5C6874A0u;  // a setting that does nothing as things are set: dim, as the game's locked entries
 
 // The DualSense art (tools/make_art.py: our own drawing, as runs of cells), its middle at
-// (cx, cy), `k` true units a design unit; `lit` the parts lit (a bit a slot). Its parts' centres come
+// (cx, cy), `k` true units a design unit; `lit` the parts lit (a bit a slot). Its parts' centers come
 // back for the leader lines.
 struct ArtAnchors {
     float x[art::kSlotCount] = {}, y[art::kSlotCount] = {};
@@ -489,36 +483,36 @@ struct ArtAnchors {
 ArtAnchors draw_dualsense(const Pen& p, float cx, float cy, float k, std::uint32_t lit) {
     const float cell = art::kCell * k;
     const float ox = cx - art::kPadW * cell * p.ax / 2, oy = cy - art::kPadH * cell / 2;
-    std::uint32_t colour[art::kSlotCount] = {};
+    std::uint32_t color[art::kSlotCount] = {};
     // Flat dark slate, as the game's Help > Controls draws its controller.
-    colour[art::kGlow] = 0x00000000u;
-    colour[art::kEdge] = 0x1E242BFFu;
-    colour[art::kBodyTop] = 0x48515CFFu;
-    colour[art::kBodyMid] = 0x424A54FFu;
-    colour[art::kBodyLow] = 0x3B424BFFu;
-    colour[art::kRimLight] = 0x5E6874FFu;
-    colour[art::kRimDark] = 0x2A3037FFu;
-    colour[art::kTouchpad] = 0x4E5762FFu;
-    colour[art::kTouchRim] = 0x2A3037FFu;
-    colour[art::kLightbar] = 0x8CC4F0FFu;
-    colour[art::kPartEdge] = 0x22282FFFu;
-    colour[art::kPartLight] = 0x6A7480FFu;
-    colour[art::kPartDark] = 0x22282EFFu;
-    colour[art::kWell] = 0x2C333AFFu;
-    colour[art::kCapRing] = 0x2A3037FFu;
-    colour[art::kSymTriangle] = 0x48D08CFFu;
-    colour[art::kSymCircle] = 0xE84A5AFFu;
-    colour[art::kSymCross] = 0x7C9CF0FFu;
-    colour[art::kSymSquare] = 0xE07CC0FFu;
-    colour[art::kMark] = 0x9AA6B2FFu;
+    color[art::kGlow] = 0x00000000u;
+    color[art::kEdge] = 0x1E242BFFu;
+    color[art::kBodyTop] = 0x48515CFFu;
+    color[art::kBodyMid] = 0x424A54FFu;
+    color[art::kBodyLow] = 0x3B424BFFu;
+    color[art::kRimLight] = 0x5E6874FFu;
+    color[art::kRimDark] = 0x2A3037FFu;
+    color[art::kTouchpad] = 0x4E5762FFu;
+    color[art::kTouchRim] = 0x2A3037FFu;
+    color[art::kLightbar] = 0x8CC4F0FFu;
+    color[art::kPartEdge] = 0x22282FFFu;
+    color[art::kPartLight] = 0x6A7480FFu;
+    color[art::kPartDark] = 0x22282EFFu;
+    color[art::kWell] = 0x2C333AFFu;
+    color[art::kCapRing] = 0x2A3037FFu;
+    color[art::kSymTriangle] = 0x48D08CFFu;
+    color[art::kSymCircle] = 0xE84A5AFFu;
+    color[art::kSymCross] = 0x7C9CF0FFu;
+    color[art::kSymSquare] = 0xE07CC0FFu;
+    color[art::kMark] = 0x9AA6B2FFu;
     for (int sl : {art::kL1, art::kL2, art::kR1, art::kR2, art::kDpad, art::kTriangle, art::kCircle, art::kCross, art::kSquare,
                    art::kLstick, art::kRstick, art::kPs, art::kSmall}) {
-        colour[sl] = (lit >> sl) & 1 ? 0xD08A20FFu : 0x353C45FFu;
+        color[sl] = (lit >> sl) & 1 ? 0xD08A20FFu : 0x353C45FFu;
     }
     for (int y = 0; y < art::kPadH; ++y) {
         for (int i = art::kPadRowStart[y]; i < art::kPadRowStart[y + 1]; ++i) {
             const art::Run& r = art::kPadRuns[i];
-            p.rect(ox + r.x * cell * p.ax, oy + y * cell, r.len * cell * p.ax + 0.05f, cell + 0.05f, colour[r.slot]);
+            p.rect(ox + r.x * cell * p.ax, oy + y * cell, r.len * cell * p.ax + 0.05f, cell + 0.05f, color[r.slot]);
         }
     }
     ArtAnchors a;
@@ -641,16 +635,16 @@ void art_leader(const Pen& p, float x0, float y0, float px, float py) {
 // a 16:9 window): its ring 1.078 times the 40 units a scale, its side ticks reaching 34.8 where the
 // top and bottom ones reach 32.
 // One of the game's reticles (its effect texture `type`, 31 to 39) at the size the game draws it
-// (`scale`: its scale of 40 units, as the marker list has it), in the game's colour; false when the
+// (`scale`: its scale of 40 units, as the marker list has it), in the game's color; false when the
 // game's picture of it was not read.
 constexpr std::uint32_t kPreviewGreen = 0x20FF20C0u, kPreviewRed = 0xFF2418C0u;
-bool reticle_picture(const Pen& p, float ccx, float ccy, int type, float scale, std::uint32_t colour) {
+bool reticle_picture(const Pen& p, float ccx, float ccy, int type, float scale, std::uint32_t color) {
     if (type < 31 || type > 39 || g_art.reticle[type - 31] == 0) return false;
     const float size = 40.0f * 1.078f * scale;
     // Added to the picture, as a glow: it reads over anything (a red one over a red enemy too).
     const bool add = openrac::overlay_has_set_blend(p.o) && !p.dry;
     if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ADD);
-    p.sprite(g_art.reticle[type - 31], ccx, ccy, size, size, 0, colour);
+    p.sprite(g_art.reticle[type - 31], ccx, ccy, size, size, 0, color);
     if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ALPHA);
     return true;
 }

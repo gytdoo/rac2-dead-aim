@@ -496,7 +496,7 @@ inline const unsigned char kHeaderPng[11743] = {
     0x45, 0x4E, 0x44, 0xAE, 0x42, 0x60, 0x82,
 };
 
-constexpr int kHeaderEmblemW = 138, kHeaderWordX = 150;
+constexpr int kHeaderEmblemW = 138;
 // The wordmark in two, on header-size canvases: its letters, and its scan line (its middle at
 // row kHeaderScanY, from x kHeaderScanL to kHeaderScanR).
 constexpr int kHeaderScanY = 54, kHeaderScanL = 150, kHeaderScanR = 454;

@@ -143,8 +143,6 @@ void restore_defaults() {
     read_config(*s.mod);
 }
 
-bool on_keys();  // (menu_draw.ipp)
-
 // A row another mod has taken: dim and unchangeable, its value that mod's name, its help what the
 // button or setting does there now.
 void taken_by(Row& row, const char* mod_name, std::string what) {

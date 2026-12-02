@@ -222,7 +222,7 @@ bool crosshair_point(const openrac::Mod& mod, const openrac::Memory& memory, gad
 
 // Each weapon's own first-person reticle, ported to third person (docs/notes/rac2-weapon-reticles.md):
 // what its update queues on the HUD marker list while he aims (hud_add_moby_marker, no world point:
-// drawn at the screen's centre, where the shot goes), with its colour rule read from the same
+// drawn at the screen's center, where the shot goes), with its color rule read from the same
 // fields the game reads (its cooldowns are kept in third person too). The Pulse Rifle and Vaporizer
 // also blink a red overlay while the crosshair rests on a target: that test runs only in the game's
 // aim mode, so the mod runs it along its own crosshair line. Weapons whose markers spawn on targets
@@ -255,13 +255,13 @@ constexpr ReticleRule kReticles[] = {
     {2651, 31, 1.0f, 0x08, RedWhen::BombOut, false, false, -1},   // Hoverbomb Gun
     {3631, 31, 1.0f, 0x00, RedWhen::BombOut, false, false, -1},   // Tetrabomb Gun
     {177, 31, 1.0f, 0x00, RedWhen::AmmoOut, false, false, -1},    // Tesla Claw
-    // Locking weapons: the centre reticle until they lock a target (their lock marker shows then).
+    // Locking weapons: the center reticle until they lock a target (their lock marker shows then).
     {2169, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x14},   // Chopper
     {2806, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x14},   // Multi-Star
     {1487, 39, 1.25f, 0x00, RedWhen::Cooldown, false, false, 0x10, true, false},  // Minirocket (targets in first person)
     {4100, 39, 1.25f, 0x1C, RedWhen::Cooldown, false, false, 0x00, true, false},  // Megarocket (the same)
 };
-// The game's colours (0xAABBGGRR), at the alpha it caps every marker to (g_moby_marker_max_alpha).
+// The game's colors (0xAABBGGRR), at the alpha it caps every marker to (g_moby_marker_max_alpha).
 constexpr std::uint32_t kReticleGreen = 0x400FFF0Fu, kReticleRed = 0x400000FFu;
 constexpr BootData kAmmoTable{0x00139688};  // s32 an item (the boot's; PAL's 0x80 on)
 
@@ -310,7 +310,7 @@ bool crosshair_on_target(const openrac::Mod& mod, const openrac::Memory& memory,
     return moby_kind(memory, m) == 5;
 }
 
-// The centre reticles' size (Crosshair Size). The game queues and draws its own first-person
+// The center reticles' size (Crosshair Size). The game queues and draws its own first-person
 // reticle inside its frame, out of every hook's reach, so in first person the mod queues the
 // weapon's reticle itself, at the size, and fills the list's other slots with empty entries (no
 // moby: never drawn): hud_add_moby_marker refuses a seventh, so the weapon's own full-size one is
@@ -333,7 +333,7 @@ float reticle_base(std::int32_t type, float game_scale) {
     }
 }
 
-void queue_marker(const openrac::Memory& memory, gaddr list, gaddr gun, std::int32_t type, float scale, std::uint32_t colour,
+void queue_marker(const openrac::Memory& memory, gaddr list, gaddr gun, std::int32_t type, float scale, std::uint32_t color,
                   const V3* at = nullptr) {
     if (at == nullptr) scale = reticle_base(type, scale) * s.crosshair_size;  // a target's marker keeps its own size
     const std::int32_t count = memory.read<std::int32_t>(list + kMarkerCount);
@@ -341,7 +341,7 @@ void queue_marker(const openrac::Memory& memory, gaddr list, gaddr gun, std::int
     const gaddr e = list + static_cast<gaddr>(count) * kMarkerSize;
     for (gaddr o = 0; o < kMarkerSize; o += 4) memory.write<std::uint32_t>(e + o, 0);
     memory.write<float>(e + 0x10, scale);
-    memory.write<std::uint32_t>(e + 0x14, colour);
+    memory.write<std::uint32_t>(e + 0x14, color);
     memory.write<std::int32_t>(e + 0x18, type);
     memory.write<float>(e + 0x1C, 0.0f);
     memory.write<gaddr>(e + 0x20, gun);
@@ -513,7 +513,7 @@ bool aim_follow_now(const openrac::Mod& mod, const openrac::Memory& memory, gadd
     return is_weapon(memory.read<std::int32_t>(kHeroItem));
 }
 
-// Under the game's own gravity (a strip's axis, as Joba's arena drum; a planetoid's centre) a
+// Under the game's own gravity (a strip's axis, as Joba's arena drum; a planetoid's center) a
 // flying shot is turned each tick as the up under it turns (part_steer_effect_direction, its up from
 // cam_compute_view_direction): it keeps its angle to the ground. So a shot sent straight at a point
 // round the curve climbs away from it and passes over. The direction that the turning carries to
@@ -522,21 +522,21 @@ bool aim_follow_now(const openrac::Mod& mod, const openrac::Memory& memory, gadd
 // g_origin_vector, a point of a strip's axis: the same address on both discs (the boot code that
 // builds it, vec_compute_flat_direction_from_point, matched instruction for instruction).
 constexpr ByDisc kGravityAxis{0x001A8CB0, 0x001A8CB0, 0x001A8D60};
-// The centre the up turns about (on a strip: its axis at the muzzle's height), checked against his
+// The center the up turns about (on a strip: its axis at the muzzle's height), checked against his
 // own up, which lies along the line to it: false when it does not.
-bool gravity_centre(const openrac::Mod& mod, const openrac::Memory& memory, int mode, V3& centre) {
+bool gravity_center(const openrac::Mod& mod, const openrac::Memory& memory, int mode, V3& center) {
     const V3 hero = read_v3(memory, kHeroPosition), up = hero_up(memory);
-    if (mode == 2) centre = read_v3(memory, kHero + 0xB0);
-    else if (mode == 1) centre = read_v3(memory, boot_global(mod, kGravityAxis));
+    if (mode == 2) center = read_v3(memory, kHero + 0xB0);
+    else if (mode == 1) center = read_v3(memory, boot_global(mod, kGravityAxis));
     else return false;
-    V3 h = vec::sub(centre, hero);
+    V3 h = vec::sub(center, hero);
     if (mode == 1) h.z = 0.0f;
     const float hl = length(h);
     if (!(hl > 1.0f && hl < 2000.0f)) return false;
     return std::fabs(vec::dot(h, up)) / hl > 0.97f;
 }
-V3 curved_aim(V3 muzzle, V3 at, V3 centre, bool strip) {
-    V3 m = vec::sub(muzzle, centre), a = vec::sub(at, centre);
+V3 curved_aim(V3 muzzle, V3 at, V3 center, bool strip) {
+    V3 m = vec::sub(muzzle, center), a = vec::sub(at, center);
     float along = 0.0f;
     if (strip) {
         along = a.z - m.z;
@@ -662,8 +662,8 @@ void aim_frame() {
     if (in_ram(gun)) muzzle = read_v3(memory, gun + 0x10);
     V3 d{at.x - muzzle.x, at.y - muzzle.y, at.z - muzzle.z};
     if (const int gravity = memory.read<std::uint8_t>(kHeroGravityMode); gravity == 1 || gravity == 2) {
-        V3 centre;
-        if (gravity_centre(mod, memory, gravity, centre)) d = curved_aim(muzzle, at, centre, gravity == 1);
+        V3 center;
+        if (gravity_center(mod, memory, gravity, center)) d = curved_aim(muzzle, at, center, gravity == 1);
     }
     const float dl = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
     if (dl < 0.5f) return;

@@ -117,9 +117,9 @@ for name, img in parts.items():
     crisp[name] = c
 
 
-def png_bytes(img, colours=256):
+def png_bytes(img, colors=256):
     # A palette with its alpha: a small file.
-    q = img.quantize(colours, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
+    q = img.quantize(colors, method=Image.Quantize.FASTOCTREE, dither=Image.Dither.NONE)
     buf = io.BytesIO()
     q.save(buf, "PNG", optimize=True)
     return buf.getvalue()
@@ -134,7 +134,7 @@ data = png_bytes(out)
 text = ["// Made by tools/make_header.py from docs/images/emblem.png and wordmark.png (and make_logo's emblem",
         "// for the glows): do not edit.", "#pragma once", "",
         f"// {out.width} x {out.height}: the emblem (x 0 to {ew}), then the wordmark (from x {ew + gap}).", *array("kHeaderPng", data),
-        f"constexpr int kHeaderEmblemW = {ew}, kHeaderWordX = {ew + gap};",
+        f"constexpr int kHeaderEmblemW = {ew};",
         "// The wordmark in two, on header-size canvases: its letters, and its scan line (its middle at",
         "// row kHeaderScanY, from x kHeaderScanL to kHeaderScanR).",
         f"constexpr int kHeaderScanY = {scan_y}, kHeaderScanL = {scan_l}, kHeaderScanR = {scan_r};",

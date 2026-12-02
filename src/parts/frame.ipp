@@ -3,7 +3,7 @@
 // Control, turrets, the mouse's and gyro's turn, and the camera placed.
 
 // Aim with movement: Going Commando's own first-person mode while the aim button is held (it walks
-// with the left stick, looks with the right, fires at the centre: docs/notes/rac2-aim-movement.md).
+// with the left stick, looks with the right, fires at the center: docs/notes/rac2-aim-movement.md).
 // In: the view put where the camera looked, the mode's word set (the player's own setting kept).
 // Out: the setting put back, the gun back in his hand at once, the boom behind him along the view,
 // close, easing out. If the game does not take it (a state that allows no first person), the aim

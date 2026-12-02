@@ -1018,7 +1018,7 @@ constexpr std::uint16_t kPadRowStart[321] = {
     5629,
 };
 
-// The parts' centres, in cells.
+// The parts' centers, in cells.
 constexpr float kL1X = 99.4f, kL1Y = 67.5f;
 constexpr float kL2X = 98.5f, kL2Y = 58.2f;
 constexpr float kR1X = 359.7f, kR1Y = 67.5f;
@@ -1030,7 +1030,5 @@ constexpr float kCrossX = 349.7f, kCrossY = 158.7f;
 constexpr float kSquareX = 326.7f, kSquareY = 135.3f;
 constexpr float kLstickX = 177.6f, kLstickY = 184.9f;
 constexpr float kRstickX = 281.6f, kRstickY = 184.9f;
-constexpr float kTouchpadX = 229.6f, kTouchpadY = 101.3f;
-constexpr float kPsX = 229.5f, kPsY = 177.5f;
 
 }  // namespace art

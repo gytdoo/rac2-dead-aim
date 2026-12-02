@@ -54,7 +54,6 @@ constexpr std::uint8_t kTriangle = 0x10;
 constexpr std::uint8_t kCircle = 0x20;
 constexpr std::uint8_t kCross = 0x40;
 constexpr std::uint8_t kSquare = 0x80;
-constexpr std::uint8_t kShoulders = kL1 | kL2 | kR1 | kR2;
 
 // Pressure bytes.
 constexpr int kTrianglePressure = 10;

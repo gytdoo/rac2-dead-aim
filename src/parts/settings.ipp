@@ -27,7 +27,6 @@ constexpr float kStandardLookDown = 0.1104f;  // tan(6.3 degrees): Going Command
 // tilt over its top turn: Deadlocked 2 over 3 degrees a tick, Up Your Arsenal 2 over 1.5), or the
 // player's own.
 constexpr const char* kVerticalValues[] = {"deadlocked", "uya", "custom"};
-constexpr const char* kVerticalNames[] = {"Deadlocked", "Up Your Arsenal", "Custom"};
 constexpr float kVerticalShare[] = {0.0349f / 0.05236f, 0.0349f / 0.02618f};
 constexpr int kVerticalCustomLowest = 3, kVerticalCustomHighest = 20;  // tenths: 30 to 200 percent
 // Invert Camera: the game's own Options > Camera rows (Up/Down movement, Left/Right movement; 1 is its
@@ -171,7 +170,7 @@ struct State {
     gaddr camera = 0;
     std::uint32_t camera_loads = 0xFFFFFFFF;
     bool modern = true;        // camera_style: the boom camera for every input (the gun aims where it looks)
-    // The centre reticle's size, first and third person (not the target markers); 0 none of the
+    // The center reticle's size, first and third person (not the target markers); 0 none of the
     // mod's (crosshair_shown).
     float crosshair_size = 0.3f;
     bool crosshair_first_person = true;  // off (size 0): the game's first-person reticle kept, or none at all
@@ -197,7 +196,7 @@ struct State {
     gaddr assist_target = 0;        // the enemy it has
     V3 assist_rel{0, 0, 0};         // where that enemy was from him last tick
     std::uint32_t assist_loads = 0xFFFFFFFF;  // the level's moby arrays that enemy is of
-    bool left_live = false;         // the left stick off centre (the assist's tracking runs while a stick moves)
+    bool left_live = false;         // the left stick off center (the assist's tracking runs while a stick moves)
     std::uint32_t frame_no = 0;     // frames of the mod's own (frame()), to tell consecutive ticks
     V3 hero_seen{0, 0, 0};          // where he was last frame (seen every frame, the boom's or not)
     std::uint32_t hero_seen_frame = 0;
@@ -261,12 +260,12 @@ struct State {
     gaddr ground_moby = 0;  // the moby he stands on, or stood on up to 2 s ago (a jump off it)
     int ground_moby_ticks = 0;
     float boom_inside = 0;     // this tick, the nearest level face along the boom, with no margin
-    bool stick_live = false;   // the right stick off centre in the last report (the game's, when it has it)
+    bool stick_live = false;   // the right stick off center in the last report (the game's, when it has it)
 };
 
 State s;
 
-// Crosshair not Off: the centre crosshairs are the mod's, in third person, and sized in first.
+// Crosshair not Off: the center crosshairs are the mod's, in third person, and sized in first.
 bool crosshair_shown() { return s.crosshair_size >= 0.05f; }
 
 // The menu's page (see "The menu" below): which is shown, and the drawn page's tab, cursor and the

@@ -25,8 +25,8 @@ Conventions:
 
 | # | what the game does | detect from memory | what the mod should do |
 |---|---|---|---|
-| 1 Grelbin leviathan | A camera **override slot** (priority 5) while a leviathan attacks: distance 10, height 0.1, tilt input 0. So the stock camera goes far, low and level. Still the follow camera, class 0. | `sel = *(s32*)R(0x1B1804)` >= 0; slot = R(0x1BB970) + sel*0x40. Here slot+0x00 = 10, +0x04 = 0.1, +0x0C = 0. | Stand aside while the selected slot forces a tilt (+0x0C >= 0), sets steer/lock flags, or asks for height < ~1 or distance > 6. Or honour it: take the lift from the game. Do not hang the boom from h = 0.1. |
-| 2 Joba arena (Arachnoid) | The arena's override in states 8/9: distance 8, height 2, look height 2 for the Arachnoid. Steers toward the arena centre in the boss-less wave. **Cylindrical gravity** once Ratchet is above z = 480: his up becomes horizontal, toward the arena's vertical axis. | `*(u32*)0x1A8FF0 != 0 && *(u32*)0x1A8FF4 != 0` (same address in every level and both discs). Or U.z < 0.95. Or the override slot as in 1. | Stand the boom aside under custom gravity. If you keep it: sweep with the point mask, not the line mask; add the game's probe-mask clearance; use a larger minimum length. |
+| 1 Grelbin leviathan | A camera **override slot** (priority 5) while a leviathan attacks: distance 10, height 0.1, tilt input 0. So the stock camera goes far, low and level. Still the follow camera, class 0. | `sel = *(s32*)R(0x1B1804)` >= 0; slot = R(0x1BB970) + sel*0x40. Here slot+0x00 = 10, +0x04 = 0.1, +0x0C = 0. | Stand aside while the selected slot forces a tilt (+0x0C >= 0), sets steer/lock flags, or asks for height < ~1 or distance > 6. Or honor it: take the lift from the game. Do not hang the boom from h = 0.1. |
+| 2 Joba arena (Arachnoid) | The arena's override in states 8/9: distance 8, height 2, look height 2 for the Arachnoid. Steers toward the arena center in the boss-less wave. **Cylindrical gravity** once Ratchet is above z = 480: his up becomes horizontal, toward the arena's vertical axis. | `*(u32*)0x1A8FF0 != 0 && *(u32*)0x1A8FF4 != 0` (same address in every level and both discs). Or U.z < 0.95. Or the override slot as in 1. | Stand the boom aside under custom gravity. If you keep it: sweep with the point mask, not the line mask; add the game's probe-mask clearance; use a larger minimum length. |
 | 3 tight spaces | Goal length is never under **1.5**. The eye follows the goal by springs and gets a 0.25 floor/ceiling push. The hero is never faded by distance. No camera code moves the hero: the stick is camera-relative every tick. Re-aims hit the goal (up to ~0.5 rad/tick in corridors), not the eye. | n/a | kBoomMin 0.3 lets the eye into Ratchet's head and ears. Use ~1.0-1.5, and raise the lift rather than shortening below it. A > 0.5 rad jump of post-tick st+0x170 is always a snap, never a wall re-aim. |
 | 4 Clank / Glider | Clank: follow camera with distance 3, height 1, look height 1 and sweep scale 0.6. Prison zones use overrides of distance 2, height 3; Endako uses class-5 trigger poses. Glider: hero state 0x31 with +0x1830 = glider. Follow camera, with distance 4 (k 1) or 7 (override), stiff pivots and an **auto-steer behind the glider 2 s after the right stick was last moved** (up to 6 deg/tick). | form +0x22B4 == 1; vehicle +0x1830, class 0x905 (Glider); state 0x31. | The mod already stands aside (form/vehicle). Anything that turns the orbit in the glider must reset slot+0x30 = slot+0x32 each tick it turns, or the game steers it back. |
 
@@ -141,7 +141,7 @@ What that does to the stock camera, per tick (H for the writes, M for the pictur
   the goal orbit levels out (rac2-follow-camera-tilt.md).
 - Then the probe sphere (r 0.95) lifts the goal off the floor.
 
-The result is the "pans out" shot: a long, low, level camera about a metre off the ground, looking slightly up at the
+The result is the "pans out" shot: a long, low, level camera about a meter off the ground, looking slightly up at the
 boss. The look target height is still st+0x110 above P (unchanged here), and build_view aims at it with a smoothed h
 (`L00_004224D0-follow-g8.c:69-72`).
 
@@ -167,7 +167,7 @@ What the mod should do:
   - Use the game's own special-distance threshold: distance outside [4.64, 6.0] triggers the snap flag.
 - Hand back the way the mod already does (`s.boom_owned = false`; the end-of-tick resets restore st+0x10, st+0x23E
   and the masks). Keep only yaw turning, with turn_camera about U.
-- Alternative "honour" path:
+- Alternative "honor" path:
   - While +0x0C >= 0, set the boom's lift to the game's: el = asin(tan(0.698·G)) with G from the tilt, which is 0
     here, so level.
   - Never hang the arm lower than ~1.0 above P. Use max(h, 1.0), or the game's B = st+0xB0 plus the probe's 0.95
@@ -189,7 +189,7 @@ kind 5, with fields +0x00 distance, +0x04 height, +0x08 look height:
 | a boss is set (st+0x180), **Arachnoid 0xB3A** | 8 | 2 | 2 | none |
 | boss 0xD4A | 8 | 4 | 3 | none |
 | boss 0xD4B, or boss slot set without a boss | 8 | 4 | 1 | none |
-| state 9, no boss | 9 | 4 | 3 | **cam_set_strength_and_steer_target(arena centre, 10 deg/tick; 0.5 deg after 500 ticks)** while hero z > centre z + 16 (`:419-427`) |
+| state 9, no boss | 9 | 4 | 3 | **cam_set_strength_and_steer_target(arena center, 10 deg/tick; 0.5 deg after 500 ticks)** while hero z > center z + 16 (`:419-427`) |
 | state 8, no boss | 8 | 4 | 1 | none |
 
 There is no tilt and no stick mask. The intro and outro use SetCamera5Pose from g_arena_camera_table (class 5) and
@@ -236,7 +236,7 @@ cam_set_mode_state(2) (`L11_0043E1A0-main-g64.c:388-429`). `follow_live` already
     `levels/shared/L00_002ACA08-flags.c:79-101`. The material is sticky: it is kept after he leaves.
   - The game's own arm sweep uses the **point mask** (0x1B17D0: 0x94, or 0xB4 in water), which has no material
     exclusion. Its probe uses 0x14/0x34.
-  - If the arena wall is 0x80-flagged or of the excluded material, the boom's sphere and centre line both pass
+  - If the arena wall is 0x80-flagged or of the excluded material, the boom's sphere and center line both pass
     through it while the game's probe would not. That puts the camera inside the wall. Which of the two applies is
     level data I could not read (L).
 - Smaller contributors:
@@ -310,7 +310,7 @@ Fix:
   | arm sweep (cam_push_point_out_of_walls) | goal re-aimed at the pushed sample. The push is at most 0.75·(0.25 … 0.95), larger at the far samples; samples sit 0.35-3.6 from B. At the first sample, about 0.19 / 0.35, up to **~0.5 rad**; grazing a far sample, 0.05-0.2 rad (M) |
   | probe at the 1.5 minimum | up to atan(0.95/1.5) ≈ **0.56 rad** (M) |
   | moby steering (5 classes: Saur-Beast, Yeti, vendor, …) | ±1 deg |
-  | auto-steers | up to st+0x1D4 (6 deg for the overrides, 10 deg for the Joba centre) |
+  | auto-steers | up to st+0x1D4 (6 deg for the overrides, 10 deg for the Joba center) |
   | LOS blocked 30 ticks | cam_reset_default snap; the mod's st+0x23E = 1 disables it |
 
   - The **smoothed orbit st+0x170**, which the boom reads, moves only through the springs: k 0.015, c 0.2. With the
@@ -398,7 +398,7 @@ Fix:
 
    Make mod_camera_here false (or only boom_tick's game_has_it true) while it holds. This covers the Grelbin
    leviathan, the Joba platform and the vehicle trackers. Pure distance/height zones (Aranos prison 2/3, the Joba
-   guide 8/2/2) keep the boom, which honours D and h already.
+   guide 8/2/2) keep the boom, which honors D and h already.
 2. **Custom gravity gate** (H). Stand aside when `*(u32*)0x1A8FF0 != 0` or `camera_up().z < 0.95`. This covers the
    Joba wall and the spheres.
 3. **Sweep mask** (H that the game's sweep uses it). Use the point mask (v2 0x1B17D0 / v1 0x1B1850) for

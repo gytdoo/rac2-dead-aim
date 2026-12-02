@@ -106,7 +106,7 @@ struct Scene {
             p.rect(x, y, w, h, 0x3E78B0FFu);
             p.rect(x, y, w, std::clamp(horizon - y, 0.0f, h) * 0.5f, 0x2A5C98FFu);
         }
-        // The floor: dark glass near, fading into the sky's own horizon colour far off, so it meets
+        // The floor: dark glass near, fading into the sky's own horizon color far off, so it meets
         // every level's sky.
         const float top = std::clamp(horizon, y, y + h);
         if (top < y + h) {
@@ -266,10 +266,10 @@ struct Scene {
             ring3d(at.x, at.y, pad * 0.62f, 0.12f, alpha_lit(0x28), 32, cut);
         }
         if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ALPHA);
-        // Its body: one solid shape (its parts the same colour, so where they overlap is not
+        // Its body: one solid shape (its parts the same color, so where they overlap is not
         // brighter), as bright as it flickers; a faint figure (far off) see-through instead.
         const float strength = (c & 0xFFu) / 232.0f, k = std::clamp(flick, 0.0f, 1.0f);
-        const auto body_colour = [&](std::uint32_t rgb, float lift) {
+        const auto body_color = [&](std::uint32_t rgb, float lift) {
             std::uint32_t out = 0;
             for (int sh = 8; sh <= 24; sh += 8) {
                 const float v = static_cast<float>((rgb >> sh) & 0xFF) * (0.62f + 0.3f * k) + lift * 255.0f;
@@ -281,7 +281,7 @@ struct Scene {
             if (!under(part, q)) continue;
             // Near the rising line, brighter: being drawn in.
             const bool fresh = rising && (q.ball ? q.a.z : std::fmax(q.a.z, q.b.z)) > cut - 0.12f;
-            const std::uint32_t body = body_colour(c, fresh ? 0.35f : 0.0f);
+            const std::uint32_t body = body_color(c, fresh ? 0.35f : 0.0f);
             if (q.ball) {
                 cap(q.a, q.thick, body);
             } else {
@@ -680,7 +680,7 @@ void scene_camera_style(const Pen& p, float x, float y, float w, float h) {
 // (docs/notes/rac2-weapon-reticles.md): its effect texture and scale, its fire rate (red for 1/rate
 // after a shot), whether the mod sizes it in first person (else the game's own there), and what more
 // it shows: the Pulse Rifle's red overlay while it rests on a target (10 ticks of every 21), a lock's
-// marker on its target (third person: the centre reticle gone while it holds one), the Hoverbomb's
+// marker on its target (third person: the center reticle gone while it holds one), the Hoverbomb's
 // red while its bomb is out.
 struct PreviewGun {
     int type;
@@ -754,7 +754,7 @@ void scene_crosshair(const Pen& p, float x, float y, float w, float h, float t) 
     const V3 chest = vec::add(target, {0, 0, 1.0f});
     if (locked && sc.to_box(chest, lx, ly))
         reticle_picture(p, lx, ly, 38, std::fabs(0.9f - length(vec::sub(chest, eye)) * 0.006666667f * 0.65f), kPreviewGreen);
-    // The centre reticle's scale: <= 0 none.
+    // The center reticle's scale: <= 0 none.
     float scale = 0, overlay = 0;
     if (!fp) {
         if (crosshair_shown() && !locked) scale = reticle_base(gun.type, gun.scale) * size, overlay = 1.5f * size;

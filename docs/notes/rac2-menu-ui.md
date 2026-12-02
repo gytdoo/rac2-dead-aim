@@ -34,15 +34,15 @@ Printable aliases (same cells): `&` 0x26 = Cross, `#` 0x23 = Square, `@` 0x40 = 
 No glyph for D-pad, Start, Select (the game spells START/SELECT).
 
 How text_draw_line (0x0027F2A8 v1.01) draws:
-- bytes < 0x20 with a glyph (0x10..0x19): a 24x16 quad, coloured with the grey average of the
-  line colour (alpha kept): the icon keeps its own colours. This is the game's own path.
+- bytes < 0x20 with a glyph (0x10..0x19): a 24x16 quad, colored with the gray average of the
+  line color (alpha kept): the icon keeps its own colors. This is the game's own path.
 - printable aliases (& # @ ^, 0xF8..): drawn as letters, a 16x16 quad tinted by the line's
-  colour: the 24-px cell is cut to its left 16 px and tinted. Prefer 0x10..0x19.
-- 0x08..0x0F: inline colour codes (they are not glyphs), applied only while
-  g_textColorCodeEnabled (ntsc2 0x001B15E8) != 0. Slot 0 is the line's own colour (reset).
+  color: the 24-px cell is cut to its left 16 px and tinted. Prefer 0x10..0x19.
+- 0x08..0x0F: inline color codes (they are not glyphs), applied only while
+  g_textColorCodeEnabled (ntsc2 0x001B15E8) != 0. Slot 0 is the line's own color (reset).
   The table at 0x001A89B0 (disc values, GS ABGR, 0x80 = 1.0):
   \x08 reset, \x09 blue (70,70,E0), \x0A green (40,A0,40), \x0B purple (A0,60,A0),
-  \x0C orange (C0,80,40), \x0D..\x0F black. So '\n' (0x0A) and '\t' (0x09) are colour
+  \x0C orange (C0,80,40), \x0D..\x0F black. So '\n' (0x0A) and '\t' (0x09) are color
   switches, not breaks.
 - bytes with advance 0 are skipped silently: % * = [ \ ] _ ` { | } ~ and 0x7F, and
   0x01..0x07, 0x1A..0x1F.
@@ -50,7 +50,7 @@ How text_draw_line (0x0027F2A8 v1.01) draws:
 
 ## Port 1.1.0 text conversion (options_menu::game_text, 0xE3F8C0)
 
-ASCII bytes < 0x80 go through unchanged (icons, colour codes, & # @ ^). 2-byte UTF-8 is mapped
+ASCII bytes < 0x80 go through unchanged (icons, color codes, & # @ ^). 2-byte UTF-8 is mapped
 through kCodes (0x7B4D30) to the game's 0x80..0xAF: á à â ä é è ê ë í ì î ï ó ò ô ö ú ù û ü,
 the same in capitals, Ñ ñ Ç ç ß ¡ ¿. Other 2-byte characters are dropped. 3-byte UTF-8
 (… – — → • ©...) is NOT handled: its raw bytes come out as accent marks and wrong letters.
@@ -60,18 +60,18 @@ the same in capitals, Ñ ñ Ç ç ß ¡ ¿. Other 2-byte characters are dropped.
 Used for the title page (ui_main_item) and the pause page (ui_pause_item); both are a copy of
 the Camera options page with the port drawing the panel. It calls the game's own
 text_draw_centered (us2 0x002801B8 = font 1, 0x00280250 = font 2), so everything is the
-game's font and goes through text_draw_line above. Everything is centred at x = 256.
+game's font and goes through text_draw_line above. Everything is centered at x = 256.
 
 - Title: written into the page's title box (game_text'd, up to 63 bytes kept).
 - Rows: view holds up to 12 items. 1..8 rows: 20 px apart from y = 112, font 1.
   9..12 rows: squeezed into 160 px (13..17 px apart), font 2. All rows drawn, no scrolling window.
-- A choice is ONE centred line "Label: Value" (snprintf "%s: %s"); a button or text line is just
+- A choice is ONE centered line "Label: Value" (snprintf "%s: %s"); a button or text line is just
   its label. No label-left / value-right columns on rac2.
-- Row colours (GS ABGR): cursor row 0x80F0F0F0 (bright white), other rows 0x70808080,
+- Row colors (GS ABGR): cursor row 0x80F0F0F0 (bright white), other rows 0x70808080,
   OPENRAC_UI_TEXT rows 0x70B0B0A0 (same as the footer), DISABLED rows 0x40505050 (dim, half
-  transparent). Inline colour codes replace the RGB from that point on, so they also hide the
+  transparent). Inline color codes replace the RGB from that point on, so they also hide the
   cursor's highlight for that part of the line.
-- Footer: up to 3 lines at y = 300, 316, 332, font 2, colour 0x70B0B0A0. With no footer the
+- Footer: up to 3 lines at y = 300, 316, 332, font 2, color 0x70B0B0A0. With no footer the
   port shows "\x10 Select   \x12 Back".
 - Question (ui_confirm): the question is one line at y = 152 (newlines turned into spaces),
   footer "\x10 Yes   \x12 No".

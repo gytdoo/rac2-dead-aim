@@ -169,9 +169,8 @@ constexpr int kFadeAlpha = 0x14;
 constexpr float kStuckLength = 2.0f;
 constexpr float kAnchorOutSeconds = 0.5f;
 constexpr float kRoomInSeconds = 0.05f;  // the hang point lowered under a roof: eased, not snapped
-constexpr float kPlatFloorBelow = 0.1f;
+constexpr float kPlatFloorBelow = 0.1f;  // a jump from a moby keeps its floor while he is no lower than this under it
 constexpr float kSettleGap = 0.25f;    // the eye this far under its height on landing higher: still coming up
-constexpr float kSettleProbe = 0.5f;   // the line down to the camera starts this far over his floor  // a jump from a moby keeps its floor while he is no lower than this under it
 constexpr float kMobyRoom = 0.5f;          // the camera kept this far short of a moby it touches (Deadlocked's 0.5)
 constexpr float kMobyTouch = 0.51f;        // the moby query round the camera (Deadlocked's 0.51)
 constexpr float kFloorMet = 0.4f;     // the moby he stands on is his floor where the boom meets it this high (or lower)
@@ -889,8 +888,6 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
                 if (i == 0) s.boom_inside = std::fmin(s.boom_inside, along);
             }
         }
-        // Room behind the camera's spot, past the usual length, for putting it behind a moby.
-        const float level_room = std::fmin(want, reach - kBoomMargin);
         s.last_want = want;
         want = std::clamp(want, kBoomMin, distance);
         // Mobys (crates, enemies, platforms, a ship overhead): Deadlocked's rule (fps_cam_place;
@@ -935,7 +932,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         // The top of the moby he stands on is a floor past its rim too (Oozla's tractor-beam platforms, a
         // lift, a crate): the camera, looking up, slides in toward him as over open ground, instead of
         // hanging out at its length under the rim until the boom met the top and it jumped in by
-        // metres (and back out a degree lower). Kept through a jump from it while he is over it; eased
+        // meters (and back out a degree lower). Kept through a jump from it while he is over it; eased
         // in, not at once (past the rim there is no face to be seen through; landing on one while
         // looking up, the camera comes up smoothly). Where the boom meets the top itself, the floor
         // rule above holds it as before.

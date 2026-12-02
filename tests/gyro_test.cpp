@@ -12,13 +12,6 @@ namespace {
 
 int failures = 0;
 
-void check(bool ok, const char* what) {
-    if (!ok) {
-        std::printf("FAIL: %s\n", what);
-        ++failures;
-    }
-}
-
 // The ported tests' CHECK: the condition itself as what failed, and its line.
 void check_at(bool ok, const char* what, int line) {
     if (!ok) {
@@ -29,7 +22,6 @@ void check_at(bool ok, const char* what, int line) {
 #define CHECK(cond) check_at((cond), #cond, __LINE__)
 
 constexpr float kPi = 3.14159265358979323846f;
-constexpr float kRadiansPerDegree = kPi / 180.0f;
 
 }  // namespace
 

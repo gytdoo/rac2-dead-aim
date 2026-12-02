@@ -14,7 +14,7 @@
 // ---------------------------------------------------------------------------------------------
 // The game's own font (OpenRAC 1.41 and newer, which draws pictures of a mod's in its overlay).
 // Going Commando keeps its three fonts as effect textures 1 to 3 (256 x 128, 8 bits a texel, one
-// palette of 256 colours in the GS's CSM1 order, 0x80 full) in its effect bank in main memory,
+// palette of 256 colors in the GS's CSM1 order, 0x80 full) in its effect bank in main memory,
 // uploaded to the GS when each is first used (GetEffectTextureDescriptor, 0x0027C878: its table of
 // 16 bytes a texture, +8 the texels' and +0xA the palette's offset in the bank in 16-byte units,
 // +0xC and +0xE the width's and height's log2; the bank's address in a word), and each font's
@@ -59,11 +59,11 @@ constexpr int kPlateX0 = 3, kPlateX1 = 25, kPlateSide = 2;
 //   quads, bones, textures; +0x10 its vertices, +0x14 its quads, +0x24 packed. A packed vertex is a
 //   word: x in bits 0 to 13 (times 4), y in bits 12 to 27 (up), a bone in the top 4 (none: -1); a quad
 //   is four vertex indices, drawn as a strip (0, 1, 3, 2), or a texture's switch (bytes 1 to 3 0xFF).
-//   Each is drawn in one colour, as the game does (the element's colour); a page is several of them.
+//   Each is drawn in one color, as the game does (the element's color); a page is several of them.
 // - Its HUD pictures (GetIconFrame, 0x0028E588): sheets by key in an element table (8 bytes: key,
 //   frames, first texture; 0xFFFF ends it), a pair table (s16 palette, s16 image a texture) and the
 //   images' and palettes' entries (8 bytes: the data's address, the top bit while not loaded; +6, +7
-//   the log2 of the width and height), 8 bits a texel and 256 colours as the fonts'.
+//   the log2 of the width and height), 8 bits a texel and 256 colors as the fonts'.
 // Only models with no bones or textures are taken; anything unexpected and the text pages are shown
 // instead.
 constexpr ByDisc kResidentBase = {0x001A8CFC, 0x001A8D04, 0x001A8DAC};
@@ -87,7 +87,7 @@ struct GameArt {
     int streak = 0;            // a soft level bar: the header laser's tail, the opening's edges, the glint
     int letters = 0, scan = 0;  // the wordmark's letters, and its scan line, on header-size canvases
     int sky = 0, sky_level = -2;          // the level's own sky (its 360-degree picture in the player's data), and which
-    std::uint32_t horizon = 0x2A3E58FFu;  // its colour along the horizon (the floor fades into it)
+    std::uint32_t horizon = 0x2A3E58FFu;  // its color along the horizon (the floor fades into it)
     std::vector<GameShape> shapes;  // by the model's id
     // The HUD markers' reticles: effect textures 31 to 39 (docs/notes/rac2-weapon-reticles.md), for
     // the Crosshair preview; 0 where not read.
@@ -253,14 +253,14 @@ int fx_size_log2(const openrac::Memory& memory, gaddr entry, bool height) {
 }
 
 int picture_8bit(const openrac::Mod& mod, const openrac::Memory& memory, gaddr texels, gaddr palette, int w, int h) {
-    std::uint8_t colour[256][4];
+    std::uint8_t color[256][4];
     for (int i = 0; i < 256; ++i) {
         const int j = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1);
         for (int k = 0; k < 4; ++k)
-            colour[i][k] = static_cast<std::uint8_t>(std::min(255, memory.read<std::uint8_t>(palette + static_cast<gaddr>(4 * j + k)) * 2));
+            color[i][k] = static_cast<std::uint8_t>(std::min(255, memory.read<std::uint8_t>(palette + static_cast<gaddr>(4 * j + k)) * 2));
     }
     std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w) * h * 4);
-    for (int t = 0; t < w * h; ++t) std::memcpy(&rgba[4 * static_cast<std::size_t>(t)], colour[memory.read<std::uint8_t>(texels + static_cast<gaddr>(t))], 4);
+    for (int t = 0; t < w * h; ++t) std::memcpy(&rgba[4 * static_cast<std::size_t>(t)], color[memory.read<std::uint8_t>(texels + static_cast<gaddr>(t))], 4);
     return mod.overlay_image_create(w, h, rgba.data(), true);
 }
 
@@ -377,7 +377,7 @@ void load_level_sky(const openrac::Mod& mod, int level) {
                     static_cast<std::uint8_t>((at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1)) / 4);
             }
     stbi_image_free(rgba);
-    // Its horizon's colour: the band just under the middle, averaged.
+    // Its horizon's color: the band just under the middle, averaged.
     std::uint64_t sum[3] = {0, 0, 0};
     std::uint64_t count = 0;
     for (int y = hh / 2; y < hh / 2 + std::max(1, hh / 32); ++y)
@@ -416,11 +416,11 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
         if (f > 0 && pal != palette_at) return;
         palette_at = pal;
     }
-    std::uint8_t colour[256][4];
+    std::uint8_t color[256][4];
     for (int i = 0; i < 256; ++i) {
         const int j = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1);  // CSM1
         const gaddr at = bank + palette_at * 16u + static_cast<gaddr>(4 * j);
-        for (int k = 0; k < 4; ++k) colour[i][k] = static_cast<std::uint8_t>(std::min(255, memory.read<std::uint8_t>(at + k) * 2));
+        for (int k = 0; k < 4; ++k) color[i][k] = static_cast<std::uint8_t>(std::min(255, memory.read<std::uint8_t>(at + k) * 2));
     }
     GameFont font;
     for (int f = 0; f < 3; ++f) {
@@ -436,7 +436,7 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
     std::vector<std::uint8_t> rgba(256 * 128 * 4);
     for (int f = 0; f < 3; ++f) {
         const gaddr texels = bank + memory.read<std::uint16_t>(table + static_cast<gaddr>(16 * (f + 1) + 8)) * 16u;
-        for (int t = 0; t < 256 * 128; ++t) std::memcpy(&rgba[4 * t], colour[memory.read<std::uint8_t>(texels + static_cast<gaddr>(t))], 4);
+        for (int t = 0; t < 256 * 128; ++t) std::memcpy(&rgba[4 * t], color[memory.read<std::uint8_t>(texels + static_cast<gaddr>(t))], 4);
         font.image[f] = mod.overlay_image_create(256, 128, rgba.data(), true);
         if (font.image[f] == 0) {
             given_up = true;

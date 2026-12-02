@@ -54,7 +54,7 @@ Where we differ from UYA's hero view in ways a player sees:
   matrix, angles and position (func_00384D88 at `382380.c:1200`; names.tsv:440, 447).
 - Mode 0 follow update (camera_follow_update, `rac3:src/levels/shared/L01_003E5700.c:1714-1773`):
   orbit speed from the option; the platform carry (its z rate-limited); camera_platform_ride; camera_follow_params
-  (asm only: per-state overrides and "the sharp-turn recentring", names.tsv:1114); camera_follow_motion;
+  (asm only: per-state overrides and "the sharp-turn recentering", names.tsv:1114); camera_follow_motion;
   then arm_drag -> stick input -> manual input -> camera_obstacles -> camera_place -> camera_orient
   (`L01_003E5700.c:1636-1645`); camera_end_of_frame (springs D, h, look height; resets the per-frame overrides;
   `L01_003E5700.c:444-532`).
@@ -105,7 +105,7 @@ Layout: `rac3:include/structs/camera.h:122-217` (CameraFollow).
     classes it steers round by 1 deg a frame.
 - Hysteresis in one line: **instant in, a long hold, a slow cosine out, no out while the player turns.**
 
-### 1.4 Auto-follow and recentring
+### 1.4 Auto-follow and recentering
 - **Lazy follow** is the arm drag (1.2). It needs movement; it does not happen while standing. H.
 - **Virtual stick steer** (camera_steer_to, `L01_003E5700.c:1187-1222`): the arm's angle off the wanted direction,
   x = angle / 90 deg, gives a virtual right stick 2x - x^2 (signed), times the turn speed (+0x1F4). So the steer
@@ -119,8 +119,8 @@ Layout: `rac3:include/structs/camera.h:122-217` (CameraFollow).
 - **Volumes**: "steer" every frame, or "steer when idle" once the right stick rested 120 frames (any push > 0.01
   restarts the count), at 6 deg a frame by default (`rac3:src/levels/shared/L01_003F29F8.c:207-217`). H. Same as
   rac2's override slots.
-- **Sharp-turn recentring**: in camera_follow_params, which is assembly only. Not read. L.
-- No general "recentre after N seconds idle" was found. The hero view has no auto camera at all (the hero turns to
+- **Sharp-turn recentering**: in camera_follow_params, which is assembly only. Not read. L.
+- No general "recenter after N seconds idle" was found. The hero view has no auto camera at all (the hero turns to
   the camera instead: hero_strafe_turn, rac3-strafe-camera.md 3.7).
 
 ### 1.5 Lag and lead
@@ -190,7 +190,7 @@ camera_vertical_modes and camera_follow_vertical (`rac3:src/levels/shared/L01_00
   category-5 moby on a 30 u ray, w = 1; else the best in-sight one within 30 u and 15 deg x zoom,
   w = (cos off - cos 15) / (1 - cos 15)) H:
   - **friction**: yaw speed cap x (1 - 0.5 w), pitch x (1 - 0.6 w) (`:231-252`);
-  - **tracking**: while any stick (right or left) is off centre, yaw += -(target's relative motion . left / dist) x
+  - **tracking**: while any stick (right or left) is off center, yaw += -(target's relative motion . left / dist) x
     0.666 w (clamped +-0.0314 PAL / 0.0262 NTSC) and pitch += (... . up / dist) x 0.85 w with a distance fall-off
     (`:278-307`);
   - **flick**: a push past 0.85 toward a target's side is kept for 6 frames after release and the turn stops exactly
@@ -355,7 +355,7 @@ lock-strafe.)
 Modern one straight away, not the stock lazy camera until the first tilt.)
 - UYA: hand-back is continuous; the next camera starts from the last pose (1.11).
 - Change: in boom_tick, drop `if (pitch == 0.0f) return;` once the boom has been owned in this level (or always), and
-  adopt yaw, lift and length from the game's smoothed orbit as it does now. Keep the start-of-level behaviour if it is
+  adopt yaw, lift and length from the game's smoothed orbit as it does now. Keep the start-of-level behavior if it is
   wanted.
 - Effort: small. Risk: low (adoption already exists; check the first tick after a scripted camera for a pop).
 
@@ -389,7 +389,7 @@ crosshair and follows it a little while he moves.)
 - UYA: 1.10. Only with a target, so never felt in empty spaces.
 - Change: in modern_stick, w = 1 when crosshair_on_target (mod.cpp:2819) is true with a weapon in hand, else 0 (or a
   15 deg cone fall-off); scale the yaw and pitch targets by (1 - 0.5 w) and (1 - 0.6 w). Tracking (yaw += the
-  target's lateral motion / dist x 0.666, clamped 0.026 rad/tick) only while a stick is off centre. Skip the flick.
+  target's lateral motion / dist x 0.666, clamped 0.026 rad/tick) only while a stick is off center. Skip the flick.
 - Effort: small (friction) / medium (tracking). Risk: low; cost one more line cast a tick (aim_frame casts one already).
 
 **R7. Soft follow on rails and swings.** (Player sees: on a curving rail or a chain of swings the camera turns with
@@ -442,7 +442,7 @@ What we do that UYA does not:
   and by the player's report.
 - **A smooth pull-in (0.08 s) unless the camera is behind a face.** UYA always pulls in at once. Smoother; good.
 - **The crosshair ray starts at Ratchet's depth.** UYA's starts at the camera. Better in third person; good.
-- **Auto-aim cones kept and centred on the crosshair.** UYA's lock-strafe turns auto-aim off and uses camera friction.
+- **Auto-aim cones kept and centered on the crosshair.** UYA's lock-strafe turns auto-aim off and uses camera friction.
   Fine for a pad; R6 adds UYA's friction on top.
 - **The heading kept as a world vector for planetoids.** UYA turns fps_cam through the gravity basis; same aim. Good.
 - **hold_direction taking back the game's turns.** UYA does not need it because its view is its own; R1 option 1
@@ -545,7 +545,7 @@ or starting state 43/35 ourselves) is possible but invasive; not first.
    name it).
 4. Ratchet's run and back-up speeds in rac2 (to size the anchor's lag: 13 ticks x speed).
 5. Who sets rac2's aim-blend flag (st+0x136) in lock-strafe; with it on, build_view aims at the lagged point.
-6. UYA's camera_follow_params (assembly): the sharp-turn recentring and the strafe aim blend.
+6. UYA's camera_follow_params (assembly): the sharp-turn recentering and the strafe aim blend.
 7. UYA's pad dead zones (fps_cam has none of its own); hero state type 20.
 8. Whether alpha 0 on the hero moby draws nothing in rac2 (for a full fade).
 9. Where the anchor really is: the code gives follow point + 2.0 (rac2's default height), the player's measure gives
