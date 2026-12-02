@@ -54,8 +54,6 @@ ran on v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00 a
 - **PAL runs the game 50 times a second** (the USA discs 60), as the disc shipped. Dead Aim's camera,
   stick turning, eases and timings are scaled to match, so they feel the same in real time on
   every disc. The game's own speeds and timings are PAL's.
-- **The PAL disc's Options page** is shorter than the USA discs', so Dead Aim's row sits higher in
-  it.
 - **Languages**: on development builds (OpenRAC 1.35 and newer say which language the game is in),
   the page follows the PAL disc's language: English, French, German, Spanish or Italian. The text
   pages of older builds, and the launcher's settings list, stay English.
