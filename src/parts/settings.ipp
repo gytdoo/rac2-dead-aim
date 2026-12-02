@@ -148,6 +148,7 @@ struct State {
     // The centre reticle's size, first and third person (not the target markers); 0 none of the
     // mod's (crosshair_shown).
     float crosshair_size = 0.3f;
+    bool crosshair_first_person = true;  // off (size 0): the game's first-person reticle kept, or none at all
     std::vector<gaddr> blades;  // the Multi-Star's blades seen so far
     int blink = 0;  // the Pulse Rifle / Vaporizer overlay's counter (0..20)
     bool stick_owned = false;  // the mod reads the right stick in third person (the game sees it at rest)
@@ -407,6 +408,7 @@ void read_config(const openrac::Mod& mod) {
     const bool modern = index_of(kStyleValues, mod.setting<std::string>("camera_style"), 0) == 0;
     if (modern != s.modern) set_modern(modern);
     s.crosshair_size = std::clamp(static_cast<float>(mod.setting<double>("crosshair_size")), 0.0f, 1.5f);
+    s.crosshair_first_person = mod.setting<bool>("crosshair_first_person");
     s.aim_move = index_of(kAimValues, mod.setting<std::string>("aim_control"), 0) == 0;
     s.camera_speed = index_of(kCameraSpeedValues, mod.setting<std::string>("camera_speed"), 3);
     s.vertical = index_of(kVerticalValues, mod.setting<std::string>("vertical_sensitivity"), 0);

@@ -401,7 +401,15 @@
       "max": 1.5,
       "step": 0.1,
       "section": "Camera",
-      "description": "Modern camera: the size of the weapon's crosshair in third and first person (target markers keep theirs). Off: no crosshair in third person; first person keeps the game's own reticle."
+      "description": "Modern camera: the size of the weapon's crosshair in third and first person (target markers keep theirs). 0: none in third person (First-person crosshair says whether first person keeps the game's own)."
+    },
+    {
+      "key": "crosshair_first_person",
+      "name": "First-person crosshair",
+      "type": "bool",
+      "default": true,
+      "section": "Camera",
+      "description": "With the crosshair off (size 0): on, first person keeps the game's own reticle, as it shipped; off, there is no crosshair at all. The Dead Aim page sets both with its Crosshair slider."
     },
     {
       "key": "camera_speed",

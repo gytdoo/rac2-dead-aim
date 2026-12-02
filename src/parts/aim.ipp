@@ -462,6 +462,19 @@ void first_person_crosshair(const openrac::Mod& mod, const openrac::Memory& memo
     }
 }
 
+// Crosshair Off (not only in third person): in first person the game's own reticle refused too
+// (the marker list filled before it queues one, as first_person_crosshair does after its own).
+void no_first_person_crosshair(const openrac::Mod& mod, const openrac::Memory& memory) {
+    if (!(aiming_now(mod, memory) || first_person_on(mod, memory))) return;
+    const gaddr list = marker_list(mod, memory);
+    if (list == 0 || memory.read<std::int32_t>(list + kMarkerCount) != 0) return;
+    for (std::int32_t n = 0; n < kMarkersMax; ++n) {
+        const gaddr e = list + static_cast<gaddr>(n) * kMarkerSize;
+        for (gaddr o = 0; o < kMarkerSize; o += 4) memory.write<std::uint32_t>(e + o, 0);  // no moby: skipped
+        memory.write<std::int32_t>(list + kMarkerCount, n + 1);
+    }
+}
+
 // The Multi-Star's blade (class 2170; docs/notes/rac2-lobbed-aim-reticle.md, L00_0041CB80-g8.c)
 // moves by its velocity (vars +0x00) each tick, no gravity. Thrown in third person it starts flat
 // along his body, steering toward an aim point (vars +0x40, his facing * 64) only when not strafing
@@ -630,6 +643,8 @@ void aim_frame() {
     if (crosshair_shown()) {
         const gaddr cam = find_camera(mod);
         if (cam != 0) first_person_crosshair(mod, memory, cam);
+    } else if (!s.crosshair_first_person) {
+        no_first_person_crosshair(mod, memory);
     }
     robot_aim(mod, memory);
     gaddr camera = 0;

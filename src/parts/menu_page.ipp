@@ -152,6 +152,9 @@ void art_page(const Pen& p) {
             for (int i = 0; i < n; ++i) {
                 if (std::any_of(values[i].begin(), values[i].end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)); })) continue;
                 p.rect(at_(i) - 0.5f * ax, ty - 3, 1.0f * ax, 11, i == v ? kArtOrange : kArtBright);
+                // Under the tick its name, short; "Off in Third Person" (a step from Crosshair's "Off")
+                // only the tick: the value over the slider names it.
+                if (values[i] == "Off in Third Person") continue;
                 const std::string mark = values[i] == "Up Your Arsenal" ? "UYA" : values[i];
                 const float mw = art_width(p, 1, 8.5f, mark);
                 art_text(p, 1, std::clamp(at_(i) - mw / 2, x0, x0 + text_w - mw), ty + 11, 8.5f, i == v ? kArtOrange : kArtTextDim, mark);

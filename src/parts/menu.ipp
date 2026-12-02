@@ -129,6 +129,7 @@ void restore_defaults() {
     save_setting("camera_distance", std::string("deadlocked"));
     save_setting("aim_control", std::string("free"));
     save_setting("crosshair_size", 0.3);
+    save_setting("crosshair_first_person", true);
     save_setting("camera_speed", std::string("normal"));
     save_setting("vertical_sensitivity", std::string("deadlocked"));
     save_setting("vertical_sensitivity_custom", 0.7);
@@ -295,22 +296,27 @@ std::vector<Row> camera_rows() {
         save_setting("aim_control", std::string(kAimValues[i]));
     };
     rows.push_back(aim);
-    // The crosshair's size in tenths, Off (0) to 150 percent (15).
+    // The crosshair: Off (none at all), Off in Third Person (the game's own first-person reticle
+    // kept, as it shipped), then its size in tenths, 10 to 150 percent.
     Row crosshair;
     crosshair.label = "Crosshair";
     crosshair.slider = true;
-    crosshair.help = crosshair_shown() ? "The center crosshair's size, in first and third person."
-                                       : "The game's own first-person reticle only.";
+    crosshair.help = "Change the size of the crosshair, or turn it off in third person or altogether.";
     crosshair.choices = [] {
-        std::vector<std::string> v{"Off"};
+        std::vector<std::string> v{"Off", "Off in Third Person"};
         for (int p = 10; p <= 150; p += 10) v.push_back(std::to_string(p) + " Percent");
         return v;
     };
-    crosshair.current = [] { return std::clamp(static_cast<int>(std::lround(s.crosshair_size * 10.0f)), 0, 15); };
+    crosshair.current = [] {
+        if (!crosshair_shown()) return s.crosshair_first_person ? 1 : 0;
+        return std::clamp(1 + static_cast<int>(std::lround(s.crosshair_size * 10.0f)), 2, 16);
+    };
     crosshair.set = [](int i) {
-        const double size = i / 10.0;
+        const double size = i < 2 ? 0.0 : (i - 1) / 10.0;
         s.crosshair_size = static_cast<float>(size);
+        s.crosshair_first_person = i != 0;
         save_setting("crosshair_size", size);
+        save_setting("crosshair_first_person", s.crosshair_first_person);
     };
     rows.push_back(crosshair);
     Row speed;
