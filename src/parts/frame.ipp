@@ -238,7 +238,14 @@ void frame() {
     const gyro::GyroOptions gyro_options = openrac_input() ? kbm_gyro_options() : own_gyro_options();  // (older OpenRAC)
     if (!gyro_options.enabled) g_gyro.close();
     Look gyro_turn;
-    const bool gyro_read = gyro_options.enabled && g_gyro.poll(mod, gyro_options, gyro_turn.yaw, gyro_turn.pitch);
+    bool gyro_read = gyro_options.enabled && g_gyro.poll(mod, gyro_options, gyro_turn.yaw, gyro_turn.pitch);
+    // No controller of the reader's (Windows, macOS; one it does not know): the gyro's turn as OpenRAC
+    // turned the camera by it, read off the camera each tick there is one.
+    Look port_turn;
+    const bool port_read = port_look_take(memory, port_turn.yaw, port_turn.pitch);
+    const bool mouse_moved = input.mouse_dx() != 0.0f || input.mouse_dy() != 0.0f;
+    g_port_look.mouse_still = mouse_moved ? 0 : g_port_look.mouse_still + 1;
+    if (!gyro_read && gyro_options.enabled && port_read && g_port_look.mouse_still > 2) gyro_turn = port_turn, gyro_read = true;
     // Out of play, or with no follow camera to be seen, the mod's hold on the pad's right stick and
     // the turret's Fire let go.
     const auto let_go = [] {
@@ -308,30 +315,9 @@ void frame() {
     // not aiming.
     const bool aiming_for_gyro = s.aim_held || fp || aiming || s.fp_active;
     // (With Steam Deck Pack, its mouse is already the right stick: none of it again here.)
-    Look look = others().steam_deck ? Look{}
+    const Look look = others().steam_deck ? Look{}
                       : openrac_input()   ? builtin_look(input, mod_view, aiming_for_gyro, gyro_read, gyro_turn)
                                           : own_look(input, gyro_read, gyro_turn);  // (older OpenRAC)
-    {   // PROTOTYPE: the port's own turn, beside the reader's
-        static const bool use_new = [] { const char* e = std::getenv("DEAD_AIM_LOOK"); return e == nullptr || std::string(e) != "old"; }();
-        static float n[2], o[2], most = 0, drift = 0; static int at = 0, ticks = 0, turns = 0;
-        Look port;
-        const bool fresh = port_look_take(memory, port.yaw, port.pitch);
-        if (fresh) ++ticks;
-        n[0] += port.yaw, n[1] += port.pitch, o[0] += look.yaw, o[1] += look.pitch;
-        most = std::fmax(most, std::fabs(port.yaw - look.yaw)), drift = std::fmax(drift, std::fabs(port.pitch - look.pitch));
-        if (look.yaw != 0 || look.pitch != 0 || port.yaw != 0 || port.pitch != 0) ++turns;
-        if (++at >= 60) {
-            if (turns > 0) {
-                char line[240];
-                std::snprintf(line, sizeof line, "LOOK %s measured %d/60 | yaw new %7.2f old %7.2f | pitch new %7.2f old %7.2f deg | worst tick %.2f %.2f | view %.0f",
-                              fp ? "first-person" : boom_view ? "boom" : turret_aim_on ? "turret" : "other", ticks, n[0] / kDeg, o[0] / kDeg, n[1] / kDeg, o[1] / kDeg,
-                              most / kDeg, drift / kDeg, std::asin(std::clamp(read_v3(memory, camera).z, -1.0f, 1.0f)) / kDeg);
-                mod.info(line);
-            }
-            n[0] = n[1] = o[0] = o[1] = most = drift = 0, at = ticks = turns = 0;
-        }
-        if (use_new && boom_view && fresh && !others().steam_deck) look = port;
-    }
     const float yaw = stick_yaw + track_yaw + look.yaw, pitch = stick_pitch + track_pitch + look.pitch;
     const bool moved = yaw != 0.0f || pitch != 0.0f;
     // The game's own cameras (Standard's, Clank's, the robot's, the Glider's, a vehicle's, the aim

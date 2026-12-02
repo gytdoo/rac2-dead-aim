@@ -28,6 +28,9 @@ public:
     bool poll(openrac::Mod& mod, const gyro::GyroOptions& options, float& yaw, float& pitch) {
         yaw = pitch = 0.0f;
 #if DEAD_AIM_GYRO_READER
+#ifdef DEAD_AIM_TEST_NO_READER
+        return false;  // (a test build: as on Windows and macOS)
+#endif
         const auto now = std::chrono::steady_clock::now();
         if (now - last_scan_ >= std::chrono::seconds(2)) {
             last_scan_ = now;

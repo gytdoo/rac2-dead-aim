@@ -20,6 +20,11 @@
 // OpenRAC writes the tilt it holds as the camera's target (+0x1C8) each tick, its speed (+0x1CC) 0;
 // the game's own easing, from the 0 and 0 the mod leaves there, ends with the two alike. Only a tick
 // with OpenRAC's tilt there, changed, was tilted by the mouse or gyro.
+// The fallback for a controller the mod's own reader (gyro_reader.ipp) does not have, so for all of
+// them on Windows and macOS: OpenRAC drops the mouse and gyro while the right stick is past 30
+// percent (it reads the pad before any mod), where the reader has the gyro and the stick at once.
+// The mouse is always the mod's own reading; a tick it moved in has both in one turn, so the gyro
+// rests while the mouse moves.
 struct PortLook {
     gaddr state = 0;       // the camera's data the reference is of, 0 none
     V3 eye{0, 0, 0};       // the eye's offset as the stick read ended
@@ -28,6 +33,7 @@ struct PortLook {
     std::int32_t locks = 0;
     bool released = false;  // the tilt lock on this tick
     float kept = 0;         // the eye's rise OpenRAC's own tilt stands for (radians), while it holds one
+    int mouse_still = 0;    // ticks since the mouse last moved
     int still = 0;          // ticks with no tilt of its
     gaddr range = 0;        // the tilt range, widened now
     float range_was = 0;
