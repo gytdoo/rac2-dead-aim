@@ -323,11 +323,6 @@ public:
         yaw_ = pitch_ = 0.0f;
     }
 
-    void peek(float& yaw, float& pitch) const {
-        yaw = yaw_;
-        pitch = pitch_;
-    }
-
     // A new controller, or none: all learnt state starts over.
     void reset() {
         const GyroOptions options = options_;

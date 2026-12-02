@@ -237,6 +237,8 @@ void frame() {
     const gyro::GyroOptions gyro_options = openrac_input() ? kbm_gyro_options() : own_gyro_options();  // (older OpenRAC)
     Look gyro_turn;
     bool gyro_read = gyro_poll(mod, gyro_options, gyro_turn.yaw, gyro_turn.pitch);
+    // Another window in front, or OpenRAC's own menu up: no turn, as OpenRAC's gyro has none then.
+    if (!input.focused() || input.raw().overlay) gyro_turn = {};
     // No motion from the reader for a while, not a tick's gap (Android): the gyro's turn as OpenRAC
     // turned the camera by it, read off the camera each tick there is one.
     Look port_turn;

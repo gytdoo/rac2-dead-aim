@@ -70,7 +70,7 @@ ran on v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00 a
 
 - **Dead Aim's gyro** is in every desktop build. The Windows build's controller code has been tried
   under Wine with a DualSense, the macOS build's not at all. Android's has none, and no Gyro tab:
-  OpenRAC's Android app has no gyro yet, on any build.
+  there Dead Aim uses the turn of the OpenRAC app's own gyro, where it has one (not tested).
 - **On Android** OpenRAC gives screen touches as the mouse, so Dead Aim leaves the mouse to
   OpenRAC's touch buttons and camera: no Mouse tab, and a touch is never a click.
 - **OpenRAC's settings** changed mid-game reach Dead Aim at once on Linux. Elsewhere it uses them

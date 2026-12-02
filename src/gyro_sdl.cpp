@@ -9,6 +9,8 @@
 #include <SDL3/SDL.h>
 
 #include <atomic>
+#include <chrono>
+#include <cstdlib>
 #include <mutex>
 #include <thread>
 #include <utility>
@@ -19,6 +21,9 @@
 namespace gyro {
 
 namespace {
+
+constexpr Uint64 kLeftAlone = 2000;  // ms
+constexpr std::chrono::milliseconds kTickGap{100};
 
 SDL_GamepadButton sdl_button(Button b) {
     switch (b) {
@@ -52,12 +57,14 @@ struct SdlReader::Inside {
     mutable std::mutex lock;  // all below
     GyroAim aim;
     bool wanted = false, motion = false;
+    std::chrono::steady_clock::time_point polled;
     std::string name;
     std::vector<std::string> news;
 
     // The thread's own.
     std::vector<Pad> pads;
     SDL_JoystickID active = 0;
+    Uint64 used = 0;  // SDL_GetTicks() when the active one was last pressed or taken up
     bool told_motion = false, told_settled = false;
 
     void tell(std::string text) {
@@ -111,12 +118,34 @@ struct SdlReader::Inside {
     void use(SDL_JoystickID id) {
         if (id == active) return;
         active = id;
+        used = SDL_GetTicks();
         told_motion = told_settled = false;
         const Pad* p = id != 0 ? find(id) : nullptr;
         const char* n = p != nullptr ? SDL_GetGamepadName(p->pad) : nullptr;
         const std::lock_guard<std::mutex> hold(lock);
         aim.reset();
         name = p == nullptr ? "" : n != nullptr ? n : "a controller";
+    }
+
+    // A controller pressed: the one in use, or it takes over from one left alone for a while (as
+    // OpenRAC's player 1 changes hands), not from one being played on.
+    void pressed(SDL_JoystickID id) {
+        if (find(id) == nullptr) return;
+        const Pad* p = find(active);
+        if (id == active) {
+            used = SDL_GetTicks();
+        } else if (p == nullptr || (SDL_GetTicks() - used > kLeftAlone && !held(p->pad))) {
+            use(id);
+        }
+    }
+    static bool held(SDL_Gamepad* g) {
+        for (int a = 0; a < SDL_GAMEPAD_AXIS_COUNT; ++a) {
+            if (std::abs(static_cast<int>(SDL_GetGamepadAxis(g, static_cast<SDL_GamepadAxis>(a)))) > 8000) return true;
+        }
+        for (int b = 0; b < SDL_GAMEPAD_BUTTON_COUNT; ++b) {
+            if (SDL_GetGamepadButton(g, static_cast<SDL_GamepadButton>(b))) return true;
+        }
+        return false;
     }
 
     void drop(SDL_JoystickID id) {
@@ -170,7 +199,7 @@ struct SdlReader::Inside {
         for (const char* off : {SDL_HINT_JOYSTICK_RAWINPUT, SDL_HINT_JOYSTICK_WGI, SDL_HINT_JOYSTICK_GAMEINPUT,
                                 SDL_HINT_JOYSTICK_DIRECTINPUT, SDL_HINT_XINPUT_ENABLED, SDL_HINT_JOYSTICK_MFI,
                                 SDL_HINT_JOYSTICK_IOKIT, SDL_HINT_JOYSTICK_HIDAPI_XBOX, SDL_HINT_JOYSTICK_HIDAPI_GIP,
-                                SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE, SDL_HINT_JOYSTICK_HIDAPI_LG4FF}) {
+                                SDL_HINT_JOYSTICK_HIDAPI_PS3, SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE, SDL_HINT_JOYSTICK_HIDAPI_LG4FF}) {
             SDL_SetHint(off, "0");
         }
         if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
@@ -183,9 +212,9 @@ struct SdlReader::Inside {
                 switch (e.type) {
                     case SDL_EVENT_GAMEPAD_ADDED: open(e.gdevice.which); break;
                     case SDL_EVENT_GAMEPAD_REMOVED: drop(e.gdevice.which); break;
-                    // The controller in use: the one last pressed (OpenRAC aims with player 1's).
-                    case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
-                        if (find(e.gbutton.which) != nullptr) use(e.gbutton.which);
+                    case SDL_EVENT_GAMEPAD_BUTTON_DOWN: pressed(e.gbutton.which); break;
+                    case SDL_EVENT_GAMEPAD_AXIS_MOTION:
+                        if (e.gaxis.which == active && std::abs(static_cast<int>(e.gaxis.value)) > 8000) used = SDL_GetTicks();
                         break;
                     case SDL_EVENT_GAMEPAD_SENSOR_UPDATE: sensor(e.gsensor); break;
                     default: break;
@@ -216,6 +245,11 @@ bool SdlReader::poll(const GyroOptions& options, float& yaw, float& pitch) {
     in_->wanted = true;
     in_->aim.set_options(options);
     in_->aim.take(yaw, pitch);
+    // After a while without a tick (OpenRAC's menu up, the game held up), what gathered meanwhile is
+    // no turn of the view.
+    const auto now = std::chrono::steady_clock::now();
+    if (now - in_->polled > kTickGap) yaw = pitch = 0.0f;
+    in_->polled = now;
     const bool motion = in_->motion;
     in_->motion = false;
     return motion;

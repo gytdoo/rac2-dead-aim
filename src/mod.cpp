@@ -14,8 +14,8 @@
 // game's own look on OpenRAC 1.41 and newer, text pages elsewhere.
 //
 // The mod is one translation unit: this file and its parts in src/parts, included below in order
-// inside its namespace (each part uses what the ones before it define). controls.hpp, gyro*.hpp and
-// wrench_toss.hpp are its self-contained pieces, with their own tests.
+// inside its namespace (each part uses what the ones before it define). controls.hpp, gyro_aim.hpp and
+// wrench_toss.hpp are its self-contained pieces, with their own tests; gyro_sdl.cpp is the gyro reader.
 //
 // The on-foot check and the weapon list follow Joebannerlord's Contextual Wrench and Fire
 // (GPL-3.0-or-later); the follow camera's turn follows the Keyboard and mouse mod in openrac-mods

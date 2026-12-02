@@ -63,10 +63,11 @@ if(NOT ANDROID)
   set(beside "${CMAKE_CURRENT_SOURCE_DIR}/src/sdl")
   set_target_properties(SDL3-static PROPERTIES POSITION_INDEPENDENT_CODE ON C_VISIBILITY_PRESET hidden
                         DISABLE_PRECOMPILE_HEADERS ON)
+  target_compile_definitions(SDL3-static PRIVATE SDL_DECLSPEC=)  # (else its functions are marked to be exported)
   target_compile_options(SDL3-static PRIVATE
     "$<IF:$<C_COMPILER_ID:MSVC>,/FI${beside}/beside.h,SHELL:-include ${beside}/beside.h>")
   set_source_files_properties("${sdl}/src/joystick/hidapi/SDL_hidapi_ps4.c" "${sdl}/src/joystick/hidapi/SDL_hidapi_ps5.c"
-    TARGET_DIRECTORY SDL3-static PROPERTIES COMPILE_DEFINITIONS SDL_HIDAPI_SendRumbleAndUnlock=DeadAim_QuietSend)
+    TARGET_DIRECTORY SDL3-static PROPERTIES COMPILE_DEFINITIONS "SDL_HIDAPI_SendRumbleAndUnlock=DeadAim_QuietSend;SDL_HIDAPI_SendRumble=DeadAim_QuietRumble")
   target_sources(rac2_dead_aim PRIVATE src/gyro_sdl.cpp src/sdl/beside.c)
   target_link_libraries(rac2_dead_aim PRIVATE SDL3-static)
   # Only what the reader uses of it is kept.

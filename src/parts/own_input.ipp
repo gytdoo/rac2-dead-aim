@@ -18,7 +18,7 @@ struct OwnInput {
     float mouse_speed = 1.0f;
     bool invert_y = false;
     bool gyro_camera = false;
-    float gyro_speed = 1.0f;
+    float gyro_speed = 2.0f;
     gyro::GyroSpace gyro_space = gyro::GyroSpace::Player;  // which of the controller's turns turn the camera
     bool gyro_invert_x = false, gyro_invert_y = false;
     // The cursor held in play.

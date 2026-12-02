@@ -21,8 +21,9 @@
 // the game's own easing, from the 0 and 0 the mod leaves there, ends with the two alike. Only a tick
 // with OpenRAC's tilt there, changed, was tilted by the mouse or gyro.
 //
-// The fallback where the mod's own reader (gyro_reader.ipp) gives no motion, as on Android: OpenRAC drops the mouse and gyro while the right stick is past 30
-// percent (it reads the pad before any mod), where the reader has the gyro and the stick at once.
+// The fallback where the mod's own reader (gyro_reader.ipp) gives no motion, as on Android: OpenRAC
+// drops the mouse and gyro while the right stick is past 30 percent (it reads the pad before any
+// mod), where the reader has the gyro and the stick at once.
 // The mouse is always the mod's own reading; a tick it moved in has both in one turn, so the gyro
 // rests while the mouse moves.
 struct PortLook {

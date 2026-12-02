@@ -119,12 +119,12 @@ the gadget already in hand, Fire does what the game's Circle does.
   settings (change them with **`** or **Start + Select**), and applies them where the Modern camera
   turns itself.
 - **The gyro**: OpenRAC doesn't share its gyro with mods, so the mod reads the controller itself,
-  with the same SDL as OpenRAC and a port of OpenRAC's own gyro filter. It follows the controller in
-  use. On Linux it needs read access to it (Steam's `steam-devices` rules give it).
+  with the same SDL as OpenRAC and a port of OpenRAC's own gyro filter. With several controllers, it
+  follows the one in use. On Linux it needs read access to it (Steam's `steam-devices` rules give it).
 - **Older builds** (the 1.1.0 release): the mod's own mouse buttons, mouse camera and gyro, in the
   Mouse and Gyro tabs.
 - **Which controllers** have been tested is in [docs/versions.md](docs/versions.md#controllers-and-gyro).
-  OpenRAC's Android app has no gyro yet.
+  On Android the gyro is the OpenRAC app's own, where it has one (not tested).
 - **On Android** the mod leaves the mouse alone, as OpenRAC's touch controls use it: no Mouse tab.
 
 </details>

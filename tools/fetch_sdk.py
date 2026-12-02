@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import http.client
 import json
 import shutil
 import sys
@@ -39,7 +40,7 @@ def download(url: str) -> bytes:
     for attempt in range(len(RETRY_WAITS) + 1):
         try:
             return urllib.request.urlopen(url, timeout=60).read()
-        except (urllib.error.URLError, OSError) as e:  # (HTTPError is a URLError)
+        except (urllib.error.URLError, http.client.HTTPException, OSError) as e:  # (HTTPError is a URLError; one cut short, an HTTPException)
             if attempt == len(RETRY_WAITS):
                 print(f"fetch_sdk: {url} could not be downloaded: {e}", file=sys.stderr)
                 raise SystemExit(1)

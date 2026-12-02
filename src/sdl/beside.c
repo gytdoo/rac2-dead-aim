@@ -12,6 +12,12 @@ int DeadAim_QuietSend(struct SDL_HIDAPI_Device* device, const Uint8* data, int s
     SDL_HIDAPI_UnlockRumble();
     return size;
 }
+// (The DualShock 4's effects go this other way, whose sender takes the lock itself.)
+int DeadAim_QuietRumble(struct SDL_HIDAPI_Device* device, const Uint8* data, int size) {
+    (void)device;
+    (void)data;
+    return size;
+}
 
 #if defined(_WIN32)
 #undef GetModuleHandleA
