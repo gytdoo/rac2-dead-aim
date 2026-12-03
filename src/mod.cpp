@@ -24,7 +24,7 @@
 #include "controls.hpp"
 
 // The mod's version: the one it declares (OPENRAC_MOD_CPP, below) and the one its page's header shows.
-#define DEAD_AIM_VERSION "0.3.0"
+#define DEAD_AIM_VERSION "0.3.1"
 
 #include "art_dualsense.hpp"
 #include "gyro_aim.hpp"
