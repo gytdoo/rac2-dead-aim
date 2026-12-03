@@ -51,7 +51,7 @@ between the two should work; they aren't tested.
 Every supported disc gets every feature, the new menu page included. Most of the automated testing
 ran on v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00 and PAL.
 
-- **PAL runs the game 50 times a second** (the USA discs 60), as the disc shipped. Dead Aim's camera,
+- **PAL runs at 50 fps** (the USA discs at 60), as the disc shipped. Dead Aim's camera,
   stick turning, eases and timings are scaled to match, so they feel the same in real time on
   every disc. The game's own speeds and timings are PAL's.
 - **Languages**: on development builds (OpenRAC 1.35 and newer say which language the game is in),

@@ -56,8 +56,8 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 | The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game) under an animated logo, with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9, the left stick moves through it and changes values as in the game's own menus, its button icons follow the controller in use (PlayStation, or a letter pad's: Xbox, Switch, Steam Deck), and it speaks the game's language (English, French, German, Spanish or Italian on the PAL disc). Older builds, the 1.1.0 release included, show the same settings as text pages. |
 
 <p align="center">
-<img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/standard-and-modern.jpg" width="70%" alt="The same place with the Standard and the Modern camera"><br>
-<sub>The Standard camera, and the Modern one looking up from the same place.</sub>
+<img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/modern-and-standard.jpg" width="70%" alt="The Modern and the Standard camera side by side"><br>
+<sub>The Modern camera beside the Standard one, from the showcase video.</sub>
 </p>
 
 <p align="center">
