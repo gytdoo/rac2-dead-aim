@@ -109,7 +109,7 @@ Consequences:
   spring arm: it copies every probe/sweep/turn push of the goal into the eye in the same tick
   (that is the fight). turn_limit: restore 0.0305433 or set 0 while owning (0 = no tilt rotation).
 - Probe/constrain/sweep shorten or re-aim the GOAL only; the game's eye safety is just the 0.25
-  vertical push. Do not rely on them; neutralise the sweep with st+0x23E = 1.
+  vertical push. Do not rely on them; neutralize the sweep with st+0x23E = 1.
 - The game itself casts its LOS from B (st+0xB0); the eye hangs from A (st+0xC0 + U*h). A lags B
   (pivot springs) in jumps/falls; B is the collision-maintained point.
 

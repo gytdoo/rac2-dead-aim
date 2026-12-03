@@ -6,8 +6,9 @@ How Going Commando's camera, aiming, reticles, collision and hero states work, a
 [Deadlocked](https://github.com/OpenRAC/rac4-decomp) ones), written while the mod was made.
 The source's comments point at them.
 
-- Addresses are given for the USA v1.01 and v2.00 discs (v1 / v2). Confidence is marked H (read in
-  the C and checked in the disassembly), M (read or inferred from the C) or L (a guess).
+- Addresses are given for the USA v1.01 and v2.00 discs (v1 / v2); PAL's are in the source only
+  (`src/parts/game.ipp`). Confidence is marked H (read in the C and checked in the disassembly), M
+  (read or inferred from the C) or L (a guess).
 - Where a note ends with fixes or plans for the mod, they describe the code as it was when the note
   was written. The source is the authority on what the mod does now.
 

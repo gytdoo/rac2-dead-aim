@@ -8,8 +8,8 @@
 
 // The three discs: USA v1.01 (OpenRAC's "ntsc"), USA v2.00 ("ntsc2") and PAL ("pal"). Set at load.
 // The PAL addresses are carried from v1.01's by the code that uses them (each use in v1.01's code
-// read in the same instruction of the same function on PAL: dev/tools/disc_map.py, which gives
-// v2.00's known ones back exactly).
+// read in the same instruction of the same function on PAL, a mapping that gives v2.00's known ones
+// back exactly).
 bool g_v200 = false, g_pal = false;
 
 // A global at its address on each disc.
@@ -152,9 +152,5 @@ constexpr float kPi = 3.14159265f;
 constexpr float kDeg = kPi / 180.0f;
 constexpr int kRightStickX = 2, kRightStickY = 3;
 
-// An angle brought into -pi..pi.
-float wrap_pi(float a) {
-    while (a > kPi) a -= 2 * kPi;
-    while (a < -kPi) a += 2 * kPi;
-    return a;
-}
+// An angle brought into -pi..pi (0 for one that is no number).
+float wrap_pi(float a) { return std::isfinite(a) ? std::remainder(a, 2 * kPi) : 0.0f; }

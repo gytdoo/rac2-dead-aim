@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Dead Aim for Going Commando:
 //   - lock-strafe (off, with a weapon in hand, always), and L1, L2, R1, R2 and L3 each set to jump,
-//     fire, crouch, swing the wrench, or hold or toggle the strafe or the aim;
+//     fire, crouch, swing or throw the wrench, open Quick Select, or hold or toggle the strafe or the aim;
 //   - the Modern camera: a free camera for the stick, the mouse and the gyro, kept out of walls by a
 //     sphere swept along its arm, at Deadlocked's position or Going Commando's; the weapons aim
 //     where it looks, and Aim switches to first person on the move;
 //   - each weapon's own crosshair in third person at one size, Up Your Arsenal's and Deadlocked's
 //     camera speeds and aim assist for the right stick, and the game's own camera inversion;
-//   - Deadlocked's crouch (the long jump and the wrench tossed on the run);
+//   - Deadlocked's crouch (the long jump and the wrench tossed without stopping);
 //   - Auto Gadgets: Fire at a gadget's target uses the gadget, then the weapon is back;
 //   - on OpenRAC builds without their own keyboard, mouse and gyro, the mod's own (older OpenRAC).
 // A page of the pause menu's Options (Dead Aim) sets them all, as the launcher does: drawn in the
-// game's own look on OpenRAC 1.41 and newer, text pages elsewhere.
+// game's own look on development builds (mod interface 1.41 and newer), text pages elsewhere.
 //
 // The mod is one translation unit: this file and its parts in src/parts, included below in order
 // inside its namespace (each part uses what the ones before it define). controls.hpp, gyro_aim.hpp and
@@ -19,7 +19,7 @@
 //
 // The on-foot check and the weapon list follow Joebannerlord's Contextual Wrench and Fire
 // (GPL-3.0-or-later); the follow camera's turn follows the Keyboard and mouse mod in openrac-mods
-// (GPL), which turns Ratchet & Clank's follow camera the same way. Auto Gadgets is adapted from
+// (GPL-3.0), which turns Ratchet & Clank's follow camera the same way. Auto Gadgets is adapted from
 // Joebannerlord's Auto Gadgets (GPL-3.0-or-later) and glawks' Auto Swingshot (MIT; see its part).
 #include "controls.hpp"
 
@@ -108,6 +108,9 @@ void load(openrac::Mod& mod) {
                              + std::string(mod.version()));
     }
     s.mod = &mod;
+#if DEAD_AIM_GYRO_READER
+    g_gyro.start_again();
+#endif
     g_v200 = mod.version() == "ntsc2";
     g_pal = mod.version() == "pal";
     g_boot_shift = g_pal ? 0x80 : 0;
@@ -127,12 +130,11 @@ void load(openrac::Mod& mod) {
     if (mod.api().api_minor >= 21 && mod.hook_entry<openrac::rac2::FollowCamera_ReadStick>() != nullptr) try {
         mod.hook<openrac::rac2::FollowCamera_ReadStick>([](auto original, std::uint32_t camera, std::uint32_t turn, std::uint32_t tilt) {
             original(camera, turn, tilt);
-            if (g_view_hook) view_hook_after(camera);
+            view_hook_after(camera);
             port_look_after(camera);
         });
-        g_view_hook = true;
     } catch (const openrac::Error&) {
-        g_view_hook = false;
+        // (No hook after all: as on the 1.1.0 release.)
     }
     mod.on_frame(auto_frame);
     mod.on_frame(frame);

@@ -69,18 +69,6 @@ constexpr PerLevel kCollLine{
      0x2F98B0, 0x2F0940, 0x2E2198, 0x2E9780, 0x2E6590, 0x2F7A30, 0x2D7E50, 0x2DFD50, 0x2F94D8, 0x2DC578,
      0x2F2CE0, 0, 0x2E4E50, 0x2E9530, 0x2DDC30, 0x2F1D30, 0x2DF3B0, 0, 0, 0,
      0x2E5B48}};
-// v2.00's collision blocks, for a CollLine whose first words do not give it.
-constexpr gaddr kCollBlockV200[kLevels] = {
-    0x1BF180, 0x1BF900, 0x1C0940, 0x1BFDC0, 0x1BFB00, 0x1BFA80, 0x1BFC80, 0x1BF5C0, 0x1BFF40, 0x1BFDC0,
-    0x1BFA40, 0x1C0D80, 0x1C01C0, 0x1BFC80, 0x1BF8C0, 0x1BFB80, 0x1BFEC0, 0x1C0000, 0x1BFB80, 0x1BFE00,
-    0x1C0380, 0, 0x1C0040, 0x1C0A00, 0x1BEA80, 0x1BF5C0, 0x1BEF40, 0, 0, 0,
-    0};
-// PAL's (from each level's CollLine in the PAL disc's programs: its lui / addiu at +0x14, +0x18).
-constexpr gaddr kCollBlockPal[kLevels] = {
-    0x1BF240, 0x1BF940, 0x1C0A00, 0x1BFE00, 0x1BFB80, 0x1BFB00, 0x1BFD00, 0x1BF680, 0x1BFF80, 0x1BFE80,
-    0x1BFAC0, 0x1C0E00, 0x1C0280, 0x1BFD00, 0x1BF900, 0x1BFC40, 0x1BFF40, 0x1C0080, 0x1BFC40, 0x1BFEC0,
-    0x1C0440, 0, 0x1C0100, 0x1C0AC0, 0x1BEB00, 0x1BF640, 0x1BF000, 0, 0, 0,
-    0x1C0200};
 constexpr ByDisc kCamLineMask{0x1B184C, 0x1B17CC, 0x1B184C};  // the camera's line mask (level 0's program)
 // The mask the game's own camera sweeps its arm with (its "point" mask; the line mask above skips
 // some faces, which let the boom through a wall: docs/notes/rac2-camera-situations-2.md).
@@ -96,15 +84,14 @@ gaddr level_function(const openrac::Mod& mod, const PerLevel& table) {
 // The level program's CollLine, or 0.
 gaddr coll_line_function(const openrac::Mod& mod) { return level_function(mod, kCollLine); }
 
-// The level program's collision block, from CollLine's own first words (lui / addiu at +0x14, +0x18).
+// The level program's collision block, from CollLine's own first words (lui / addiu at +0x14, +0x18:
+// there in every level of all three discs), or 0.
 gaddr collision_block(const openrac::Mod& mod, const openrac::Memory& memory) {
     const gaddr at = coll_line_function(mod);
     if (at == 0) return 0;
     const std::uint32_t hi = memory.read<std::uint32_t>(at + 0x14), lo = memory.read<std::uint32_t>(at + 0x18);
-    if ((hi >> 26) == 0x0F && (lo >> 26) == 0x09) {
-        return ((hi & 0xFFFFu) << 16) + static_cast<gaddr>(static_cast<std::int32_t>(static_cast<std::int16_t>(lo & 0xFFFFu)));
-    }
-    return g_v200 ? kCollBlockV200[mod.play_status().level] : g_pal ? kCollBlockPal[mod.play_status().level] : 0;
+    if ((hi >> 26) != 0x0F || (lo >> 26) != 0x09) return 0;
+    return ((hi & 0xFFFFu) << 16) + static_cast<gaddr>(static_cast<std::int32_t>(static_cast<std::int16_t>(lo & 0xFFFFu)));
 }
 
 // The level program's collision result (+0x18..+0x7F), kept round a call of the game's that runs

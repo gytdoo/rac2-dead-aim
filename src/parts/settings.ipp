@@ -6,7 +6,7 @@
 // Settings
 // ---------------------------------------------------------------------------------------------
 
-// Each choice setting's values and names, as the manifest has them (the menu capitalises each word
+// Each choice setting's values and names, as the manifest has them (the menu capitalizes each word
 // of a name), in the manifest's order.
 enum class Lock { Off = 0, Weapon = 1, Always = 2 };
 constexpr const char* kLockValues[] = {"off", "weapon", "always"};
@@ -14,14 +14,14 @@ constexpr const char* kLockNames[] = {"Off", "With weapon", "Always"};
 
 constexpr const char* kStyleValues[] = {"modern", "classic"};
 constexpr const char* kStyleNames[] = {"Modern", "Standard"};  // ("classic" kept as the value: saved settings)
-// Camera Distance (Modern): Deadlocked's and Up Your Arsenal's boom, 6 from the eye (hero_camera_set,
+// Position (Modern): Deadlocked's and Up Your Arsenal's boom, 6 from the eye (hero_camera_set,
 // docs/notes/rac4-camera-review.md 1.1; rac3-strafe-camera.md 1), or the game's own follow distance.
 constexpr const char* kDistanceValues[] = {"deadlocked", "standard"};
 constexpr const char* kDistanceNames[] = {"Deadlocked/UYA", "Going Commando"};
 constexpr float kDeadlockedDistance = 6.0f;
 constexpr float kStandardLookDown = 0.1104f;  // tan(6.3 degrees): Going Commando's camera's look down
 
-// Camera Speed: the game's own (Options > Camera), or Deadlocked's speeds by name: its own range
+// Turn Speed: the game's own (Options > Camera), or Deadlocked's speeds by name: its own range
 // (its option 0..64, x lerp(0.25, 1.25, option / 64); "Normal" its default, 50).
 // Vertical Sensitivity: the vertical speed as a share of the horizontal, each game's (its stick's top
 // tilt over its top turn: Deadlocked 2 over 3 degrees a tick, Up Your Arsenal 2 over 1.5), or the
@@ -188,9 +188,9 @@ struct State {
     float vertical_custom = 0.7f; // Custom Sensitivity: the vertical speed as a share of the horizontal
     int quick_ticks = 0;            // ticks the stick has been held right over (Deadlocked's quick turn)
     int assist_style = kAssistDeadlocked;  // Aim Assist: a step of kAssistSteps (0 off), Deadlocked's by default
-    int camera_invert = 3;          // Invert Camera for a new game (kInvertValues): Both (up looks up, left looks left)
+    int camera_invert = 3;          // Invert Settings for a new game (kInvertValues): Both (up looks up, left looks left)
     bool invert_pending = true;     // at the title (or the start): the next game's first tick of play is looked at
-    int distance_style = 0;         // Camera Distance: 0 Deadlocked's, 1 the game's own
+    int distance_style = 0;         // Position: 0 Deadlocked's, 1 the game's own
     std::uint32_t boom_wrote = 0;   // the tick the boom last wrote the camera (hold_springs)
     float close_drop = 0.0f;        // the hang point lowered toward his eyes, coming in close
     bool springs_held = false;      // the game's eye springs stilled (hold_springs)
@@ -205,7 +205,7 @@ struct State {
     V3 hero_seen{0, 0, 0};          // where he was last frame (seen every frame, the boom's or not)
     std::uint32_t hero_seen_frame = 0;
     V3 hero_step{0, 0, 0};          // how far he went in the last tick
-    int fp_ease = 0;                // Free Movement's ease in: ticks so far (0 none)
+    int fp_ease = 0;                // Aim Movement's ease in: ticks so far (0 none)
     float fp_ease_from = 0;         // the boom's length when it began
     bool boom_owned = false;
     float boom_lift = 0, boom_length = 0;
@@ -213,21 +213,21 @@ struct State {
     bool aim_held = false;  // the player's Aim button this tick
     bool boom_fresh = false;
     float boom_yaw = 0, boom_turn = 0, boom_yaw_written = 0;  // in the up's frame (the world's on level ground)
+    float builtin_turn = 0, builtin_turn_before = 0;  // the turn of OpenRAC's own mouse and gyro, this tick and the last
     // The boom's heading and the one last written, as directions in the world: carried along the
     // ground as the up turns (a planetoid's), so the frame's own turning never turns the view.
     V3 boom_heading{1, 0, 0}, boom_heading_written{1, 0, 0};
     V3 boom_up{0, 0, 1};  // the up the headings were last taken in
     std::uint8_t page_buttons = 0;
     bool aim_input = false;  // the game's aim button held in the last report
-    // Aim with movement (Modern, Aim Control: Free Movement): first person while the aim button is held.
+    // Aim with movement (Modern, Aim Movement: On): first person while the aim button is held.
     bool aim_move = true;
     bool fp_want = false;      // the aim button held, on foot (from the pad)
     bool fp_active = false;    // the mod turned first person on
     bool tp_active = false;    // the mod turned the player's own first person off (Aim held)
-    int faded = 0x80;          // the alpha the boom last gave Ratchet (0x80 his own; -1 not known, new mobys)
-    std::uint32_t faded_loads = 0xFFFFFFFF;  // the level's moby arrays it was given to
-    gaddr backpack = 0;        // Clank on his back (faded with him), found once a level
-    std::uint32_t backpack_loads = 0xFFFFFFFF;
+    int faded = 0x80;          // the alpha the boom last gave Ratchet (0x80 his own)
+    gaddr backpack = 0;        // Clank on his back (faded with him), 0 not found
+    std::uint32_t backpack_seek = 0;  // the tick he may be looked for again
     bool in_turret = false;    // manning a turret (frame), for the pad's Fire
     float last_want = 1e9f;    // the room behind him the boom found last tick
     V3 fp_up{0, 0, 1};         // the up the game's first person was turned about last tick (first_person_carry)
@@ -274,10 +274,10 @@ bool crosshair_shown() { return s.crosshair_size >= 0.05f; }
 
 // The menu's page (see "The menu" below): which is shown, and the drawn page's tab, cursor and the
 // presses it takes in its next frame.
-float g_page_opened = -100.0f;  // art_clock() when the drawn page came up: its header's coming in
-float art_clock();
+double g_page_opened = -100.0;  // art_clock() when the drawn page came up: its header's coming in
+double art_clock();
 int g_shown = -2;       // the page shown (-1 the hub or the drawn page, a tab's text page, -2 none)
-bool g_fancy = false;   // the page can be drawn: OpenRAC 1.41 and newer, its menu overlay taken
+bool g_fancy = false;   // the page can be drawn: mod interface 1.41 and newer, its menu overlay taken
 bool g_drawn = false;   // this showing of the page is drawn, else the text pages (decided as it opens)
 int g_tab = 0;          // the tab shown on it
 int g_cursor = 0;       // the row under the game's cursor

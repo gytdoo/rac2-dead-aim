@@ -3,7 +3,7 @@
 // and menu art and the level's sky, read from the running game for the page.
 
 // ---------------------------------------------------------------------------------------------
-// The drawn page (OpenRAC 1.41 and newer): Options > Dead Aim opens one page with tabs (L1 / R1),
+// The drawn page (mod interface 1.41 and newer): Options > Dead Aim opens one page with tabs (L1 / R1),
 // drawn by the mod over the game's own page (on_overlay_phases, OPENRAC_OVERLAY_MENU) with the
 // game's own font and menu art, after Up Your Arsenal's and Deadlocked's controls pages: a picture of
 // what the tab sets, its settings, what the one under the cursor does, the buttons. The game's page
@@ -12,7 +12,7 @@
 // ---------------------------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------------------------
-// The game's own font (OpenRAC 1.41 and newer, which draws pictures of a mod's in its overlay).
+// The game's own font (mod interface 1.41 and newer, which draws pictures of a mod's in its overlay).
 // Going Commando keeps its three fonts as effect textures 1 to 3 (256 x 128, 8 bits a texel, one
 // palette of 256 colors in the GS's CSM1 order, 0x80 full) in its effect bank in main memory,
 // uploaded to the GS when each is first used (GetEffectTextureDescriptor, 0x0027C878: its table of
@@ -55,7 +55,7 @@ constexpr int kIconW = 25, kIconH = 16, kIconPad = 1;
 // The plate's texels in its cell: from, to, and the width of its side borders.
 constexpr int kPlateX0 = 3, kPlateX1 = 25, kPlateSide = 2;
 
-// The game's menu art besides its font, read the same way (OpenRAC 1.41 and newer):
+// The game's menu art besides its font, read the same way (mod interface 1.41 and newer):
 // - Its 2D models: the frames, plates, bars and arrows its pause pages are drawn with
 //   (DrawNativeQuads, 0x00300AA8), in a table of the front end's resident data (+0x8710: a count at
 //   +0x18, then an id and an address a model; table_find_by_id, 0x00336D50). A model: s16 vertices,
@@ -252,7 +252,11 @@ int fx_size_log2(const openrac::Memory& memory, gaddr entry, bool height) {
     return memory.read<std::uint16_t>(entry + (height ? 0xE : 0xC));
 }
 
+// A block of the game's memory, whole within it (a read is not checked: the offsets come from the game).
+bool ram_block(gaddr at, gaddr length) { return in_ram(at) && length <= kRamEnd - at; }
+
 int picture_8bit(const openrac::Mod& mod, const openrac::Memory& memory, gaddr texels, gaddr palette, int w, int h) {
+    if (!ram_block(texels, static_cast<gaddr>(w * h)) || !ram_block(palette, 256 * 4)) return 0;
     std::uint8_t color[256][4];
     for (int i = 0; i < 256; ++i) {
         const int j = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1);
@@ -265,23 +269,32 @@ int picture_8bit(const openrac::Mod& mod, const openrac::Memory& memory, gaddr t
 }
 
 
+// Whether the game's 2D models are there to be read (read_shapes).
+bool shapes_there(const openrac::Mod& mod, const openrac::Memory& memory) {
+    const gaddr table = memory.read<std::uint32_t>(boot_global(mod, kResidentBase)) + kModelTable;
+    if (!ram_block(table, 0x20)) return false;
+    const int count = memory.read<std::int32_t>(table + 0x18);
+    return count >= 50 && count <= 1000;
+}
+
 // The game's 2D models (as above): how many were taken.
 int read_shapes(const openrac::Mod& mod, const openrac::Memory& memory, std::vector<GameShape>& out) {
     const gaddr base = memory.read<std::uint32_t>(boot_global(mod, kResidentBase));
     if (!in_ram(base)) return 0;
     const gaddr table = base + kModelTable;
-    const int count = memory.read<std::int32_t>(table + 0x18);
-    if (count < 50 || count > 1000) return 0;
+    const int count = ram_block(table, 0x20) ? memory.read<std::int32_t>(table + 0x18) : 0;
+    if (count < 50 || count > 1000 || !ram_block(table, static_cast<gaddr>(0x1C + 8 * count))) return 0;
     out.assign(256, GameShape{});
     int taken = 0;
     for (int i = 0; i < count; ++i) {
         const std::uint32_t id = memory.read<std::uint32_t>(table + static_cast<gaddr>(0x1C + 8 * i));
         const gaddr m = memory.read<std::uint32_t>(table + static_cast<gaddr>(0x20 + 8 * i));
-        if (id >= out.size() || !in_ram(m)) continue;
+        if (id >= out.size() || !ram_block(m, 0x28)) continue;
         const int verts = memory.read<std::int16_t>(m), quads = memory.read<std::int16_t>(m + 2);
         const gaddr vtx = memory.read<std::uint32_t>(m + 0x10), qd = memory.read<std::uint32_t>(m + 0x14);
         if (verts < 3 || verts > 512 || quads < 1 || quads > 512 || memory.read<std::int16_t>(m + 4) != 0
-            || memory.read<std::int16_t>(m + 6) != 0 || memory.read<std::int32_t>(m + 0x24) == 0 || !in_ram(vtx) || !in_ram(qd))
+            || memory.read<std::int16_t>(m + 6) != 0 || memory.read<std::int32_t>(m + 0x24) == 0
+            || !ram_block(vtx, static_cast<gaddr>(4 * verts)) || !ram_block(qd, 4 * 2048))  // (the quads' list: as far as it is walked)
             continue;
         std::vector<float> px(static_cast<std::size_t>(verts)), py(static_cast<std::size_t>(verts));
         float x0 = 1e9f, x1 = -1e9f, y0 = 1e9f, y1 = -1e9f;
@@ -378,6 +391,10 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
     const gaddr table = boot_global(mod, kFxTable);
     const gaddr bank = memory.read<std::uint32_t>(boot_global(mod, kFxBank));
     if (bank < 0x100000u || bank > 0x1F00000u) return;  // no level's yet
+    // The menu art's models are read on the same tick, once: waited for a while where the font is
+    // there before them (then read as they are: the text pages).
+    static int waited = 0;
+    if (!shapes_there(mod, memory) && waited++ < 600) return;
     std::uint16_t palette_at = 0;
     // An entry's log2 sizes: two s16s on v1.01 (+0xC, +0xE), two bytes on v2.00 (+0xC, +0xD; +0xE its
     // format): whichever reads the large font's 256 x 128 (8, 7) in entry 1.
@@ -389,7 +406,9 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
         const std::uint16_t pal = memory.read<std::uint16_t>(e + 0xA);
         if (f > 0 && pal != palette_at) return;
         palette_at = pal;
+        if (!ram_block(bank + memory.read<std::uint16_t>(e + 8) * 16u, 256 * 128)) return;  // (its texels)
     }
+    if (!ram_block(bank + palette_at * 16u, 256 * 4)) return;
     std::uint8_t color[256][4];
     for (int i = 0; i < 256; ++i) {
         const int j = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1);  // CSM1

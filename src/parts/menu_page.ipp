@@ -11,7 +11,7 @@ void build_tabs() {
     for (const Tab& tab : own_tabs()) g_tabs.push_back(tab);  // (older OpenRAC)
 }
 
-// The page drawn with the game's own menu art (OpenRAC 1.41 and newer, g_art), on a plan of two
+// The page drawn with the game's own menu art (mod interface 1.41 and newer, g_art), on a plan of two
 // columns across the whole picture: on the left the tab's picture (the controller, or the Camera
 // tab's live preview) under the page's title; on the right the tabs, the options as cards (name and
 // value) and what the value under the cursor does, with a slider's track for a slider; the buttons at
@@ -70,7 +70,7 @@ void art_page(const Pen& p) {
     // font without it).
     if (g_art.header != 0) {
         const float hh = 26, hw = hh * g_art.header_w / static_cast<float>(g_art.header_h) * ax;
-        header_draw(p, vx + vw / 2 - hw / 2, 6, hh / g_art.header_h, ax, art_clock() - g_page_opened);
+        header_draw(p, vx + vw / 2 - hw / 2, 6, hh / g_art.header_h, ax, static_cast<float>(art_clock() - g_page_opened));
     } else {
         const float title_w = art_width(p, 2, 14, title) + 56 * ax, title_x = vx + vw / 2 - title_w / 2;
         art_plate(p, title_x, 8, title_w, 22, false);
@@ -204,7 +204,7 @@ void art_page(const Pen& p) {
     }
 }
 
-// The page is drawn where it can be in full: OpenRAC 1.41 and newer, the game's font and menu art
+// The page is drawn where it can be in full: mod interface 1.41 and newer, the game's font and menu art
 // read as expected, and OpenRAC's own mouse and gyro (the mod's own have their tabs on the text
 // pages). Anywhere else, the text pages.
 bool page_drawn() { return g_fancy && g_font.ok && g_art.ok && openrac_input(); }
@@ -224,7 +224,7 @@ void menu_overlay(void*, const openrac_overlay* o) {
 
 void add_page(openrac::Mod& mod) {
     if (!mod.has_pause_items()) {
-        mod.warn("this OpenRAC has no pause menu items: set the controls in the launcher");
+        mod.warn("this OpenRAC has no pause menu items: set Dead Aim's settings in the launcher");
         return;
     }
     try {
@@ -237,6 +237,6 @@ void add_page(openrac::Mod& mod) {
         s.has_page = true;
         show_page();
     } catch (const openrac::Error& e) {
-        mod.warn(std::string("no pause menu page (") + e.what() + "): set the controls in the launcher");
+        mod.warn(std::string("no pause menu page (") + e.what() + "): set Dead Aim's settings in the launcher");
     }
 }

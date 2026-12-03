@@ -77,11 +77,11 @@ struct Scene {
             const float v_top = 0.5f - (pitch + vfov / 2) / kPi, v_bottom = 0.5f - (pitch - vfov / 2) / kPi;
             float u0 = u_left - std::floor(u_left), u1 = u0 + (u_right - u_left);
             if (u1 <= 1) {
-                p.picture_uv(g_art.sky, x, y, w, h, u0, v_top, u1, v_bottom, 0xFFFFFFFFu);
+                p.picture_part(g_art.sky, x, y, w, h, u0, v_top, u1, v_bottom, 0xFFFFFFFFu);
             } else {
                 const float split = w * (1 - u0) / (u1 - u0);
-                p.picture_uv(g_art.sky, x, y, split, h, u0, v_top, 1, v_bottom, 0xFFFFFFFFu);
-                p.picture_uv(g_art.sky, x + split, y, w - split, h, 0, v_top, u1 - 1, v_bottom, 0xFFFFFFFFu);
+                p.picture_part(g_art.sky, x, y, split, h, u0, v_top, 1, v_bottom, 0xFFFFFFFFu);
+                p.picture_part(g_art.sky, x + split, y, w - split, h, 0, v_top, u1 - 1, v_bottom, 0xFFFFFFFFu);
             }
         } else {
             p.rect(x, y, w, h, 0x3E78B0FFu);
@@ -206,8 +206,8 @@ struct Scene {
         const float lit = smooth(age / 0.15f), rise = top * 1.04f * smooth((age - 0.1f) / 0.55f);
         const bool rising = age < 0.65f;
         // Its flicker: a slow shimmer, now and then a quick dip; switching on, quick ones.
-        const float tt = art_clock() + at.x * 0.37f + at.y * 0.21f;
-        float flick = 0.86f + 0.1f * std::sin(tt * 5.3f) * std::sin(tt * 1.7f) - (std::fmod(tt, 3.7f) < 0.06f ? 0.25f : 0.0f);
+        const double tt = art_clock() + at.x * 0.37 + at.y * 0.21;
+        float flick = 0.86f + 0.1f * static_cast<float>(std::sin(tt * 5.3) * std::sin(tt * 1.7)) - (std::fmod(tt, 3.7) < 0.06 ? 0.25f : 0.0f);
         if (age > 0.6f && age < 0.95f && std::fmod(age * 23.0f, 1.0f) < 0.35f) flick *= 0.55f;
         const auto alpha = [&](std::uint32_t a) { return (c & 0xFFFFFF00u) | static_cast<std::uint32_t>(std::clamp(a * flick * (c & 0xFFu) / 232.0f, 0.0f, 255.0f)); };
         const auto alpha_lit = [&](std::uint32_t a) { return (c & 0xFFFFFF00u) | static_cast<std::uint32_t>(std::clamp(a * lit * (c & 0xFFu) / 232.0f, 0.0f, 255.0f)); };
@@ -279,7 +279,7 @@ struct Scene {
     // Ratchet as a hologram, his size and build as the game's (measured in play, under the Modern
     // camera: 1.3 units to his ears' tips, his head and ears near a third of it), facing `facing`;
     // `stride` (radians) swings his legs and arms as he walks, `step_dir` the way he steps (from
-    // where he faces: a half turn backwards, a quarter to the side); `aiming` raises a weapon in his
+    // where he faces: a half turn backward, a quarter to the side); `aiming` raises a weapon in his
     // right hand.
     void ratchet(V3 at, float facing, float stride, bool aiming, std::uint32_t c = 0x5CF0FFE8u, float step_dir = 0) const {
         const V3 fw = {std::cos(facing), std::sin(facing), 0}, sd = {-std::sin(facing), std::cos(facing), 0};
@@ -311,7 +311,7 @@ struct Scene {
         }
         // Head: large and round, a muzzle forward of it; ears long, swept up, back and out.
         const V3 head = pt(0.03f, 0, 1.06f + bob), muzzle = pt(0.13f, 0, 0.97f + bob);
-        const float sway = 0.04f * std::sin(stride + 1.3f) + 0.02f * std::sin(art_clock() * 1.9f);
+        const float sway = 0.04f * std::sin(stride + 1.3f) + 0.02f * static_cast<float>(std::sin(art_clock() * 1.9));
         std::vector<Part> parts = {
             {heel_l, toe_l, 0.11f, false}, {heel_r, toe_r, 0.11f, false},
             {ank_l, knee_l, 0.065f, false}, {knee_l, hip_l, 0.075f, false}, {ank_r, knee_r, 0.065f, false}, {knee_r, hip_r, 0.075f, false},
@@ -428,7 +428,7 @@ struct Sight {
 // The preview playing.
 struct Play {
     std::string row;  // the row's, by its setting
-    float last = 0;   // art_clock() when it was last moved on
+    double last = 0;  // art_clock() when it was last moved on
     float t = 0;      // seconds in all (the crosshair's round is by the clock)
     int leg = 0;      // the look point it is at or on its way to, or the part of its round
     float in = 0;     // seconds into the leg
@@ -874,8 +874,9 @@ void visual_camera(const Pen& p, float x, float y, float w, float h, int cursor)
     for (const Preview& q : kPreviews) {
         if (row.key == q.row) preview = &q;
     }
-    static float lit_at = 0, opened = -1;
-    const float now = art_clock(), closer = !s.modern || s.distance_style == 1 ? 1.0f : 0.0f, standard = s.modern ? 0.0f : 1.0f;
+    static double lit_at = 0, opened = -1;
+    const double now = art_clock();
+    const float closer = !s.modern || s.distance_style == 1 ? 1.0f : 0.0f, standard = s.modern ? 0.0f : 1.0f;
     if (row.key != g_play.row || opened != g_page_opened) {
         g_play = Play{};
         g_play.row = row.key;
@@ -884,9 +885,9 @@ void visual_camera(const Pen& p, float x, float y, float w, float h, int cursor)
         g_play.closer = closer, g_play.standard = standard;
         g_play.trail = style_behind();
     }
-    g_hologram_age = now - lit_at;
+    g_hologram_age = static_cast<float>(now - lit_at);
     // On by the time since it was last drawn (none of a long gap), in steps of a quarter tick at most.
-    const float passed = std::clamp(now - g_play.last, 0.0f, 0.1f) * 60;
+    const float passed = static_cast<float>(std::clamp(now - g_play.last, 0.0, 0.1)) * 60;
     g_play.last = now;
     const int steps = static_cast<int>(std::ceil(passed * 4));
     for (int i = 0; i < steps; ++i) {

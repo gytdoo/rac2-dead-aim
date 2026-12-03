@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Dead Aim, a part of mod.cpp (included there in order, inside its namespace): each frame: Aim
-// Control, turrets, the mouse's and gyro's turn, and the camera placed.
+// Movement, turrets, the mouse's and gyro's turn, and the camera placed.
 
 // Aim with movement: Going Commando's own first-person mode while the aim button is held (it walks
 // with the left stick, looks with the right, fires at the center: docs/notes/rac2-aim-movement.md).
@@ -45,6 +45,7 @@ void boom_behind_view(const openrac::Mod& mod, const openrac::Memory& memory) {
     s.boom_yaw = std::atan2(back.y, back.x);
     s.boom_yaw_written = s.boom_yaw;
     s.boom_heading = s.boom_heading_written = fr.to_world({back.x / h, back.y / h, 0.0f});
+    s.boom_up = fr.u;  // (the up this heading is across: on a planetoid, not the one he began to aim on)
     s.boom_turn = 0.0f;
     s.boom_lift = std::clamp(std::asin(std::clamp(back.z, -1.0f, 1.0f)), kBoomLowest, kBoomHighest);
     s.boom_length = 1.3f;
@@ -64,7 +65,7 @@ void boom_behind_view(const openrac::Mod& mod, const openrac::Memory& memory) {
     }
 }
 
-// Aim Control: Free Movement. The aim button held switches to the other view: from third person to first person
+// Aim Movement: On. The aim button held switches to the other view: from third person to first person
 // (where the player can keep moving), or, for a player who plays in first person (the game's own
 // option on), to the Modern third-person camera and its crosshair. Let go, the view goes back,
 // looking where it looked.
@@ -195,6 +196,8 @@ void frame() {
     openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
     ++s.frame_no;
+    s.builtin_turn_before = s.builtin_turn;
+    s.builtin_turn = 0.0f;
     // However the tick ends: the game's eye springs stilled for the next tick only if the boom wrote
     // the camera in this one.
     struct SpringGuard {
@@ -222,7 +225,7 @@ void frame() {
             }
         }
     }
-    game_font_tick(mod, memory);  // the menu's text in the game's own font (OpenRAC 1.41 and newer)
+    game_font_tick(mod, memory);  // the menu's text in the game's own font (mod interface 1.41 and newer)
     first_person_carry(mod, memory);  // a planetoid's first person, level as he walks round
     toss_tick(mod);  // Crouch: Deadlocked's wrench toss
     const auto status = mod.play_status();
@@ -232,7 +235,10 @@ void frame() {
     own_capture(mod, playing);  // (older OpenRAC)
     // The controller's gyro, by OpenRAC's gyro settings or the mod's own (older OpenRAC): read every
     // tick while a gyro is wanted, used or not.
-    const gyro::GyroOptions gyro_options = openrac_input() ? kbm_gyro_options() : own_gyro_options();  // (older OpenRAC)
+    gyro::GyroOptions gyro_options = openrac_input() ? kbm_gyro_options() : own_gyro_options();  // (older OpenRAC)
+    // Only where its turn is used: with OpenRAC's own gyro that is Modern's views (Standard's camera
+    // OpenRAC turns itself), and nowhere beside Steam Deck Pack (its gyro is the right stick already).
+    if ((openrac_input() && !s.modern) || others().steam_deck) gyro_options.enabled = false;
     Look gyro_turn;
     bool gyro_read = gyro_poll(mod, gyro_options, gyro_turn.yaw, gyro_turn.pitch);
     // Another window in front, or OpenRAC's own menu up: no turn, as OpenRAC's gyro has none then.
@@ -254,6 +260,8 @@ void frame() {
         own_reset();  // (older OpenRAC)
     };
     if (!playing) {
+        // A scene begun while the boom had him faded (in close) shows him whole.
+        if (status.phase == OPENRAC_PLAY_SCENE) fade_hero(mod, memory, 0x80);
         let_go();
         return;
     }
@@ -303,7 +311,7 @@ void frame() {
     const bool third_person = here && !aiming && !fp;
     s.stick_owned = s.modern && (third_person || (s.fp_active && fp));
     float stick_yaw = 0, stick_pitch = 0;
-    // The aim assist (Modern's third person and Free Movement's first person): its weight first, for the
+    // The aim assist (Modern's third person and Aim Movement's first person): its weight first, for the
     // stick's friction, and the view's follow of the enemy.
     float track_yaw = 0, track_pitch = 0;
     assist_tick(mod, memory, camera, s.stick_owned && !s.in_turret, track_yaw, track_pitch);
@@ -319,6 +327,7 @@ void frame() {
     const Look look = others().steam_deck ? Look{}
                       : openrac_input()   ? builtin_look(input, mod_view, aiming_for_gyro, gyro_read, gyro_turn)
                                           : own_look(input, gyro_read, gyro_turn);  // (older OpenRAC)
+    if (openrac_input() && !others().steam_deck) s.builtin_turn = look.yaw;
     const float yaw = stick_yaw + track_yaw + look.yaw, pitch = stick_pitch + track_pitch + look.pitch;
     const bool moved = yaw != 0.0f || pitch != 0.0f;
     // The game's own cameras (Standard's, Clank's, the robot's, the Glider's, a vehicle's, the aim

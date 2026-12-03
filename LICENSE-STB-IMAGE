@@ -1,7 +1,7 @@
 stb_image (src/third_party/stb_image.h), by Sean Barrett and contributors, v2.34:
 https://github.com/nothings/stb. Dead Aim uses it to decode PNG pictures (the menu page's title
 art, and the level's sky from the player's own OpenRAC data). It is offered under either of the
-licences below; Dead Aim takes it under Alternative A, the MIT License.
+licenses below; Dead Aim takes it under Alternative A, the MIT License.
 
 ------------------------------------------------------------------------------
 This software is available under 2 licenses -- choose whichever you prefer.

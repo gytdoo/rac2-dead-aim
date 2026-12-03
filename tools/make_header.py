@@ -32,8 +32,8 @@ out = Image.new("RGBA", (ew + gap + ww, HEIGHT), (0, 0, 0, 0))
 out.alpha_composite(emblem.resize((ew, eh), Image.LANCZOS), (0, 0))
 out.alpha_composite(word.resize((ww, wh), Image.LANCZOS), (ew + gap, (HEIGHT - wh) // 2 + round(HEIGHT * 0.04)))
 
-# The glows. make_logo's emblem split into its elements as the showcase's title splits it
-# (dev showcase title/make_layers.py): the visor is elements 11-12, the crosshair 13 on.
+# The glows. make_logo's emblem split into its elements, as the showcase's title splits it: the
+# visor is elements 11-12, the crosshair 13 on.
 sys.path.insert(0, str(ROOT / "tools"))
 import make_logo as ml  # noqa: E402
 
@@ -58,7 +58,7 @@ def part_image(els):
 
 
 def electric(img, radii, color=(120, 225, 255)):
-    """The showcase title's glow (title.py electric): the bright strokes only, tinted the logo's cyan,
+    """The showcase title's glow: the bright strokes only, tinted the logo's cyan,
     blurred at a few reaches and summed, on the padded canvas."""
     r, g, b, a = img.split()
     lum = Image.merge("RGB", (r, g, b)).convert("L")
@@ -151,11 +151,4 @@ for name, key in (("crosshair", "kHeaderCrosshairPng"), ("visor", "kHeaderVisorP
     text += array(key, pd)
     print(name, "part", crisp[name].size, len(pd), "bytes")
 (ROOT / "src/header_art.hpp").write_text("\n".join(text))
-# A look at it: the header on the menu's dark, the glows at full.
-look = Image.new("RGBA", (out.width + 2 * GLOW_PAD, out.height + 2 * GLOW_PAD), (8, 18, 30, 255))
-look.alpha_composite(out, (GLOW_PAD, GLOW_PAD))
-for name in glows:
-    look.alpha_composite(glows[name], (0, 0))
-    look.alpha_composite(crisp[name], (0, 0))
-look.save(Path(tempfile.gettempdir()) / "dead-aim-header-look.png")
 print(out.size, len(data), "bytes")

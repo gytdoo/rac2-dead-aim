@@ -88,7 +88,7 @@ void own_capture(const openrac::Mod& mod, bool playing) {
 }
 
 // The mod's own gyro settings as OpenRAC's filter takes them, the rest at OpenRAC's defaults (no
-// dead zone, smoothing under 3 degrees a second, its rest learnt, no gyro button).
+// dead zone, smoothing under 3 degrees a second, its rest learned, no gyro button).
 gyro::GyroOptions own_gyro_options() {
     gyro::GyroOptions o;
     o.enabled = g_own.gyro_camera;
@@ -223,7 +223,7 @@ void emulate_stick(const openrac::Mod& mod, const openrac::Memory& memory, float
     g_own.emu_x = std::clamp(lr * 0.5f * (dx + g_own.emu_last) / kPixelsFullTurn, -1.0f, 1.0f);
     g_own.emu_last = dx;
     // Down looks down: the stick that way, whichever way the game's option reads it.
-    const bool inverts = memory.read<std::uint8_t>(boot_global(mod, kCameraInvert)) != 0;
+    const bool inverts = memory.read<std::uint8_t>(boot_global(mod, kCameraUpDown)) != 0;
     g_own.emu_y = std::clamp(g_own.emu_y + (inverts ? -dy : dy) / kPixelsFullTilt, -1.0f, 1.0f);
     g_own.emulating = true;
 }
@@ -279,12 +279,11 @@ std::vector<std::string> speed_names() {
     return names;
 }
 
-Row speed_row(const std::string& label, const std::string& help, float* value, const char* key) {
+// (The mod's own tabs show on the text pages only, which have no help line and no slider's track.)
+Row speed_row(const std::string& label, float* value, const char* key) {
     Row r;
     r.label = label;
-    r.help = help;
     r.choices = speed_names;
-    r.slider = true;
     r.current = [value] { return speed_index(*value); };
     r.set = [value, key](int i) {
         *value = kSpeeds[i];
@@ -295,10 +294,9 @@ Row speed_row(const std::string& label, const std::string& help, float* value, c
 
 std::vector<std::string> off_on() { return {"Off", "On"}; }
 
-Row switch_row(const std::string& label, const std::string& help, bool* value, const char* key) {
+Row switch_row(const std::string& label, bool* value, const char* key) {
     Row r;
     r.label = label;
-    r.help = help;
     r.choices = off_on;
     r.current = [value] { return *value ? 1 : 0; };
     r.set = [value, key](int i) {
@@ -310,27 +308,22 @@ Row switch_row(const std::string& label, const std::string& help, bool* value, c
 
 std::vector<Row> mouse_rows() {
     std::vector<Row> rows;
-    rows.push_back(switch_row("Mouse Camera", "Turn the camera with the mouse.", &g_own.mouse_camera, "mouse_camera"));
-    rows.push_back(speed_row("Sensitivity", "How far the camera turns.", &g_own.mouse_speed, "mouse_speed"));
-    rows.push_back(switch_row("Invert Y", "Reverse the vertical axis.", &g_own.invert_y, "invert_y"));
+    rows.push_back(switch_row("Mouse Camera", &g_own.mouse_camera, "mouse_camera"));
+    rows.push_back(speed_row("Sensitivity", &g_own.mouse_speed, "mouse_speed"));
+    rows.push_back(switch_row("Invert Y", &g_own.invert_y, "invert_y"));
     const char* names[strafe::kMouseButtonCount] = {"Left Click", "Right Click", "Middle Click"};
     for (int i = 0; i < strafe::kMouseButtonCount; ++i) {
-        rows.push_back(action_row(names[i], std::string("What ") + names[i] + " does as Ratchet.", &s.config.mouse[i],
-                                  strafe::kMouseButtonInfo[i].key, true));
+        rows.push_back(action_row(names[i], "", &s.config.mouse[i], strafe::kMouseButtonInfo[i].key, true));
     }
     return rows;
 }
 
 std::vector<Row> gyro_rows() {
     std::vector<Row> rows;
-    rows.push_back(switch_row("Gyro Camera", "Aim by moving the controller.", &g_own.gyro_camera, "gyro_camera"));
-    rows.push_back(speed_row("Sensitivity", "How far the camera turns.", &g_own.gyro_speed, "gyro_speed"));
+    rows.push_back(switch_row("Gyro Camera", &g_own.gyro_camera, "gyro_camera"));
+    rows.push_back(speed_row("Sensitivity", &g_own.gyro_speed, "gyro_speed"));
     Row turn;
     turn.label = "Turn With";
-    turn.help = g_own.gyro_space == gyro::GyroSpace::Player ? "Turn the controller, however you hold it."
-                : g_own.gyro_space == gyro::GyroSpace::Yaw  ? "Twist the controller, held flat."
-                : g_own.gyro_space == gyro::GyroSpace::Roll ? "Lean the controller, like a wheel."
-                                                             : "Twist or lean the controller.";
     turn.choices = [] { return menu_names(kGyroTurnNames); };
     turn.current = [] { return static_cast<int>(g_own.gyro_space); };
     turn.set = [](int i) {
@@ -338,8 +331,8 @@ std::vector<Row> gyro_rows() {
         save_setting("gyro_turn", std::string(kGyroTurnValues[i]));
     };
     rows.push_back(turn);
-    rows.push_back(switch_row("Invert X", "Reverse the horizontal axis.", &g_own.gyro_invert_x, "gyro_invert_x"));
-    rows.push_back(switch_row("Invert Y", "Reverse the vertical axis.", &g_own.gyro_invert_y, "gyro_invert_y"));
+    rows.push_back(switch_row("Invert X", &g_own.gyro_invert_x, "gyro_invert_x"));
+    rows.push_back(switch_row("Invert Y", &g_own.gyro_invert_y, "gyro_invert_y"));
     return rows;
 }
 

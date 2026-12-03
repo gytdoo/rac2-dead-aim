@@ -15,14 +15,14 @@ strafe::Intent recent_intent() {
 
 // ---------------------------------------------------------------------------------------------
 // The menu: Options > Dead Aim opens one page of tabs that the mod draws over the game's own
-// (the drawn page, OpenRAC 1.41 and newer), or elsewhere a hub of text pages (their part, "The text
+// (the drawn page, mod interface 1.41 and newer), or elsewhere a hub of text pages (their part, "The text
 // pages"), both made from the same tabs and rows (docs/notes/rac2-menu-ui.md).
 // Labels and choices keep to what the game's font draws (no % * = [ ] _ { } ~, no & or #) and to
 // 46 bytes; the pad's buttons go in them as OpenRAC's button tokens (OPENRAC_UI_L1 ...), which the
 // game's font draws as the pad's icons and the overlay as the player's device has the button.
 // ---------------------------------------------------------------------------------------------
 
-// A setting's choice as the menu shows it: the manifest's name, each word capitalised but a small
+// A setting's choice as the menu shows it: the manifest's name, each word capitalized but a small
 // one after the first ("Hold to Aim").
 std::string title_case(std::string t) {
     bool start = true;
@@ -490,7 +490,16 @@ void show_page() {
 void change_row(const Row& row, const openrac::UiEvent& event) {
     if (row.off) return;
     const int count = static_cast<int>(row.choices().size());
-    if (const auto next = strafe::step_choice(recent_intent(), row.current(), count, event.value())) row.set(*next);
+    const strafe::Intent intent = recent_intent();
+    const int current = row.current();
+    // A slider on the drawn page stops at its ends (it went round: one step right of Aim Assist's
+    // highest was Off). Cross still steps it round, and a text page's row is a list of choices, which
+    // goes round as the game's own do.
+    if (g_drawn && row.slider
+        && ((intent == strafe::Intent::Next && current >= count - 1) || (intent == strafe::Intent::Previous && current <= 0))) {
+        return;
+    }
+    if (const auto next = strafe::step_choice(intent, current, count, event.value())) row.set(*next);
 }
 
 void on_fancy(const openrac::UiEvent& event) {
@@ -502,6 +511,7 @@ void on_fancy(const openrac::UiEvent& event) {
         g_square = false;
         g_confirm = false;
         g_confirm_answer = -1;
+        g_confirm_guard = 0;
         show_main();
     } else if (event.is(OPENRAC_UI_HIDE)) {
         if (g_shown == -1) g_shown = -2;
@@ -615,7 +625,7 @@ void text_on_hub(const openrac::UiEvent& event) {
             text_show_tab(i);
             if (g_text_pages[i].open()) g_main.sound(OPENRAC_UI_SOUND_PAGE);
         } else if (i == n) {
-            g_main.confirm("Restore the default controls?", kAskRestore);
+            g_main.confirm("Restore every Dead Aim setting?", kAskRestore);
         }
     } else if (event.is(OPENRAC_UI_ANSWER) && event.tag() == kAskRestore) {
         if (event.value() == 1) {

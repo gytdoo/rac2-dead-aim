@@ -7,7 +7,7 @@
 // while hero_is_action_allowed() (the menu's toggle on, the hero playing, not in camera type 5),
 // the view is the hero's aim (+0x14E0, a unit vector), which each tick the game turns by the
 // stick's eased rates and builds again from its own yaw and pitch (clamped at 1.4835). So the mouse
-// and gyro turn that vector; in Free Movement's first person the mod turns it by the stick too (the
+// and gyro turn that vector; in Aim Movement's first person the mod turns it by the stick too (the
 // game's stick held at rest there), elsewhere the game's stick goes on turning it.
 // The toggle is an s32 word, g_menu_toggle_option (docs/notes/rac2-aim-movement.md).
 constexpr ByDisc kFirstPersonToggle{0x001A7908, 0x001A790C, 0x001A798C};
@@ -147,13 +147,13 @@ const Lob* lob_of(std::int16_t gun_class) {
 V3 lob_row(const Lob& lob, V3 hero, V3 gun, V3 p) {
     const float hx = p.x - gun.x, hy = p.y - gun.y;
     const float h = std::sqrt(hx * hx + hy * hy);
-    const auto towards = [&](V3 to) {
+    const auto toward = [&](V3 to) {
         V3 d{to.x - hero.x, to.y - hero.y, to.z - hero.z};
         const float l = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
         return l > 1e-4f ? V3{d.x / l, d.y / l, d.z / l} : V3{0, 0, 0};
     };
     const float dhero = std::sqrt((p.x - hero.x) * (p.x - hero.x) + (p.y - hero.y) * (p.y - hero.y) + (p.z - hero.z) * (p.z - hero.z));
-    if (h < 1e-3f || dhero >= lob.reach) return towards(p);
+    if (h < 1e-3f || dhero >= lob.reach) return toward(p);
     const float ux = hx / h, uy = hy / h;
     const float tp = std::fmax(h, lob.nearest) / lob.speed;
     const float vz = (p.z - gun.z) / tp + lob.gravity * tp * 0.5f;
@@ -170,7 +170,7 @@ V3 lob_row(const Lob& lob, V3 hero, V3 gun, V3 p) {
         const float mid = 0.5f * (lo + hi);
         if (off(mid) < lob.reach) lo = mid; else hi = mid;
     }
-    return towards(at(0.5f * (lo + hi)));
+    return toward(at(0.5f * (lo + hi)));
 }
 
 // The game's own crosshair: each weapon puts a HUD marker with no place (drawn in the middle of
@@ -197,6 +197,21 @@ bool view_of(const openrac::Memory& memory, gaddr camera, V3& f) {
     if (l < 1e-4f) return false;
     f = {v.x / l, v.y / l, v.z / l};
     return true;
+}
+
+// What the middle of the picture looks along: the eye, and the view's rows (forward, across, up).
+// In third person the follow camera's own record, as the boom wrote it this tick. In first person
+// and through the game's aim camera the picture's instead (kDrawnEye, kDrawnForward): the follow
+// camera stays behind him there and does not turn with the view (measured in Aim Movement's first
+// person: 100 degrees off it after a quarter turn, its eye 7 u from his).
+struct Gaze {
+    V3 eye, forward, across, up;
+};
+Gaze gaze_of(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera) {
+    const bool picture = first_person_on(mod, memory) || aiming_now(mod, memory);
+    const gaddr rows = picture ? boot_global(mod, kDrawnForward) : camera;
+    return {read_v3(memory, picture ? boot_global(mod, kDrawnEye) : camera + kCamEye), read_v3(memory, rows),
+            read_v3(memory, rows + 0x10), read_v3(memory, rows + 0x20)};
 }
 
 // How far along the view `f` from `eye` the point `p` is (0 when it is behind): a ray through the
@@ -277,9 +292,10 @@ const ReticleRule* reticle_rule(std::int16_t gun_class) {
 // (+0x31) and a crate-like class (500..540) or alive (its health record > 0) and its class record
 // says enemy (+0x46 == 5). The blink counts 0..20 while on one; the overlay shows from 11.
 bool crosshair_on_target(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera) {
-    const V3 eye = read_v3(memory, camera + kCamEye);
-    V3 f;
-    if (!view_of(memory, camera, f)) return false;
+    const Gaze gaze = gaze_of(mod, memory, camera);
+    const V3 eye = gaze.eye;
+    if (length(gaze.forward) < 1e-4f) return false;
+    const V3 f = unit(gaze.forward, {1, 0, 0});
     // From Ratchet's depth along the view (first person's line starts at his head; from behind him
     // it would meet him and Clank on his back first), past anything on him.
     const V3 hero = read_v3(memory, kHeroPosition);
@@ -316,8 +332,7 @@ bool crosshair_on_target(const openrac::Mod& mod, const openrac::Memory& memory,
 // moby: never drawn): hud_add_moby_marker refuses a seventh, so the weapon's own full-size one is
 // not added. Not for weapons that also put markers on targets in first person (the Plasma Coil,
 // the Minirocket / Megarocket): those keep the game's own, full size.
-constexpr std::int16_t kSizedTag = 0;
-
+//
 // The reticles' textures fill their 64 texels differently: the ring (38) small, the scope (39)
 // large. Each texture gets the base that makes them look alike, the player's size on top of it
 // (the game's own scales differ by weapon: 38 at 1.0, 39 at 1.25 or 2.0, 33 at 1.3).
@@ -343,10 +358,7 @@ void queue_marker(const openrac::Memory& memory, gaddr list, gaddr gun, std::int
     memory.write<float>(e + 0x10, scale);
     memory.write<std::uint32_t>(e + 0x14, color);
     memory.write<std::int32_t>(e + 0x18, type);
-    memory.write<float>(e + 0x1C, 0.0f);
     memory.write<gaddr>(e + 0x20, gun);
-    memory.write<std::int16_t>(e + 0x24, 0);
-    memory.write<std::int16_t>(e + 0x26, kSizedTag);
     memory.write<float>(e + 0x28, 1.5707964f);
     memory.write<std::int32_t>(e + 0x2C, 2);
     if (at != nullptr) {
@@ -406,7 +418,7 @@ void game_crosshair(const openrac::Mod& mod, const openrac::Memory& memory, gadd
 
 // The wrench's and the gadgets' own reticles (rac2-decomp: wrench_update, swingshot_update,
 // hypnomatic_update; docs/notes/rac2-weapon-reticles.md): the game adds them only in its aim
-// (hero state 1 or 29), which Free Movement's first person never enters. So there the mod adds them as
+// (hero state 1 or 29), which Aim Movement's first person never enters. So there the mod adds them as
 // the game would: the wrench's tan one, the Swingshot's red one and a blue one on the node it has
 // picked, the Hypnomatic's green ring. (The Dynamo's socket marker shows in every state already; the
 // other gadgets have none.)
@@ -716,8 +728,7 @@ void aim_frame() {
 
 // The right stick, Modern: Deadlocked's (below), each turn's speed ramping up toward the stick's and
 // dropping to it at once (so a turn stops when the stick does). Up and down go as Going Commando's
-// stick goes with its camera option as set (a new game's: down looks up).
-constexpr ByDisc kCameraInvert{0x001A7BA4, 0x001A7BAC, 0x001A7C2C};  // u8: the camera option's up and down
+// stick goes with its camera option as set (kCameraUpDown; a new game's: down looks up).
 
 void stick_rate(float& rate, float target, float accel) {
     if (std::fabs(target) < std::fabs(rate) || rate * target < 0.0f) {
@@ -728,7 +739,7 @@ void stick_rate(float& rate, float target, float accel) {
     }
 }
 
-// Deadlocked's stick (docs/notes/rac4-camera-review.md, 1.2), its named Camera Speeds: linear past a
+// Deadlocked's stick (docs/notes/rac4-camera-review.md, 1.2), its named camera speeds: linear past a
 // 48/127 dead zone (full at 124/127), turning up to 3 degrees a tick (180 a second) and tilting 2
 // (120) at its scale 1, ramped as Up Your Arsenal's (0.001939 and 0.001454 radians a tick^2); held
 // right over (past 0.97) for two ticks, a quick turn on to twice that. Its scale (Turn Speed: kTurnSteps)
@@ -783,11 +794,11 @@ void assist_cone(float strength, float& cone_deg, float& reach) {
     }
 }
 
-AssistTarget assist_target(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera) {
+AssistTarget assist_target(const openrac::Mod& mod, const openrac::Memory& memory, const Gaze& gaze) {
     float cone_deg = 0, range = 0;
     assist_cone(kAssistSteps[std::clamp(s.assist_style, 0, kAssistSteps_count - 1)].strength, cone_deg, range);
     const float cone = std::cos(cone_deg * kDeg);
-    const V3 eye = read_v3(memory, camera + kCamEye), view = unit(read_v3(memory, camera), {1, 0, 0});
+    const V3 eye = gaze.eye, view = unit(gaze.forward, {1, 0, 0});
     const V3 hero = read_v3(memory, kHeroPosition), up = camera_up(mod, memory);
     AssistTarget best[3];
     for (const gaddr m : moby_table(mod, memory)) {
@@ -824,14 +835,16 @@ void assist_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr c
         s.assist_loads = loads;  // a new level's mobys: the enemy before is none of them
         s.assist_target = 0;
     }
-    const AssistTarget t = here && kAssistSteps[std::clamp(s.assist_style, 0, kAssistSteps_count - 1)].strength > 0.0f && is_weapon(memory.read<std::int32_t>(kHeroItem))
-        ? assist_target(mod, memory, camera) : AssistTarget{};
+    const bool on = here && kAssistSteps[std::clamp(s.assist_style, 0, kAssistSteps_count - 1)].strength > 0.0f
+        && is_weapon(memory.read<std::int32_t>(kHeroItem));
+    const Gaze gaze = on ? gaze_of(mod, memory, camera) : Gaze{};
+    const AssistTarget t = on ? assist_target(mod, memory, gaze) : AssistTarget{};
     s.assist += (t.w - s.assist) * ease_tick(0.3f);
     const V3 rel = t.moby != 0 ? vec::sub(t.at, read_v3(memory, kHeroPosition)) : V3{0, 0, 0};
     const bool moving = s.left_live || std::fabs(s.stick_x) > 0.15f || std::fabs(s.stick_y) > 0.15f;
     const V3 delta = vec::sub(rel, s.assist_rel);
     if (t.moby != 0 && t.moby == s.assist_target && moving && vec::dot(delta, delta) < per_tick(kTrackJump) * per_tick(kTrackJump)) {
-        const V3 right = read_v3(memory, camera + 0x10), up = read_v3(memory, camera + 0x20);
+        const V3 right = gaze.across, up = gaze.up;
         yaw = std::clamp(-vec::dot(delta, right) / t.dist * kTrackYaw * t.w, -per_tick(kTrackYawMost), per_tick(kTrackYawMost));
         pitch = std::clamp(vec::dot(delta, up) / t.dist * kTrackPitch * t.w * std::clamp((t.dist - 4.0f) / 8.0f, 0.0f, 1.0f),
                            -per_tick(kTrackPitchMost), per_tick(kTrackPitchMost));
@@ -840,9 +853,8 @@ void assist_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr c
     s.assist_rel = rel;
 }
 
-// This tick's turn and tilt from the right stick (radians; turn > 0 left, tilt > 0 up); false when
-// it is at rest and has stopped.
-bool modern_stick(const openrac::Mod& mod, const openrac::Memory& memory, float& yaw, float& pitch) {
+// This tick's turn and tilt from the right stick (radians; turn > 0 left, tilt > 0 up).
+void modern_stick(const openrac::Mod& mod, const openrac::Memory& memory, float& yaw, float& pitch) {
     const float scale = turn_scale(s.camera_speed);
     // The game's Left/Right movement, read as the game's own camera reads it: on Normal (1, as the
     // game comes) the stick left looks right; on Inverted (0) left looks left. So both cameras agree.
@@ -864,10 +876,9 @@ bool modern_stick(const openrac::Mod& mod, const openrac::Memory& memory, float&
     }
     // The game's option byte set (as a new game has it) is its usual way, the stick down looking
     // up; clear, down looks down (tested: the game's own camera and this one agree).
-    const bool down_up = memory.read<std::uint8_t>(boot_global(mod, kCameraInvert)) != 0;
+    const bool down_up = memory.read<std::uint8_t>(boot_global(mod, kCameraUpDown)) != 0;
     stick_rate(s.stick_pitch_rate, (down_up ? 1.0f : -1.0f) * top_pitch * sy,
                per_tick(kDlPitchAccel / kDlPitch) * top_pitch * std::fabs(sy));
     yaw = s.stick_yaw_rate;
     pitch = s.stick_pitch_rate;
-    return yaw != 0.0f || pitch != 0.0f;
 }

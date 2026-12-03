@@ -37,7 +37,7 @@ between the two should work; they aren't tested.
 - **The camera close in**: on development builds with the follow camera's stick hook
   (`rac2.camera.follow.read_stick`), the Modern camera's view looks straight along its line even
   pressed against a wall or a platform. The 1.1.0 release has no such hook; there the view can turn
-  a few degrees when the camera is right up against something, as in 0.2.
+  a few degrees when the camera is right up against something, as in 0.2.0.
 
 ## Game discs
 
@@ -48,33 +48,35 @@ between the two should work; they aren't tested.
 | PAL (Europe) | `pal` | Yes |
 | Japan | | No |
 
-Every supported disc gets every feature, the new menu page included. Most of the automated testing
+Every supported disc gets every feature, the drawn menu page included. Most of the automated testing
 ran on v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00 and PAL.
 
 - **PAL runs at 50 fps** (the USA discs at 60), as the disc shipped. Dead Aim's camera,
   stick turning, eases and timings are scaled to match, so they feel the same in real time on
   every disc. The game's own speeds and timings are PAL's.
-- **Languages**: on development builds (OpenRAC 1.35 and newer say which language the game is in),
-  the page follows the PAL disc's language: English, French, German, Spanish or Italian. The text
-  pages of older builds, and the launcher's settings list, stay English.
+- **Languages**: on development builds (mod interface 1.35 and later tells a mod which language the
+  game is in), the page follows the PAL disc's language: English, French, German, Spanish or Italian.
+  The text pages of older builds, and the launcher's settings list, stay English. In English on the
+  PAL disc the menu names the games as they were sold in Europe: Locked and Loaded (Going Commando),
+  Gladiator (Deadlocked) and Ratchet and Clank 3 (Up Your Arsenal).
 
 ## Platforms
 
 | Platform | Built | Dead Aim's gyro | Tested |
 |---|:---:|:---:|:---:|
-| Linux x86_64, Steam Deck | Yes | Yes | Yes |
+| Linux x86_64, Steam Deck | Yes | Yes | Yes (the Steam Deck's own gyro not yet) |
 | Linux arm64 | Yes | Yes | Not yet |
 | Windows x86_64 | Yes | Yes | Not yet |
 | macOS (Apple silicon and Intel) | Yes | Yes | Not yet |
-| Android arm64 (OpenRAC's app) | Yes | No | Yes |
+| Android arm64 (OpenRAC's app) | Yes | No | Earlier versions |
 
 - **Dead Aim's gyro** is in every desktop build. The Windows build's controller code has been tried
   under Wine with a DualSense, the macOS build's not at all. Android's has none, and no Gyro tab:
   there Dead Aim uses the turn of the OpenRAC app's own gyro, where it has one (not tested).
 - **On Android** OpenRAC gives screen touches as the mouse, so Dead Aim leaves the mouse to
   OpenRAC's touch buttons and camera: no Mouse tab, and a touch is never a click.
-- **OpenRAC's settings** changed mid-game reach Dead Aim at once on Linux. Elsewhere it uses them
-  as they were when the game started.
+- **OpenRAC's mouse and gyro settings** changed mid-game reach Dead Aim within a second: it reads
+  them from OpenRAC's settings file, in OpenRAC's data folder (checked on Linux).
 
 ## Controllers and gyro
 
@@ -93,10 +95,12 @@ Linux, development builds and the 1.1.0 release alike.
 | Third-party PlayStation pads, 8BitDo pads | Not yet |
 
 - **Beside OpenRAC:** the game and Dead Aim have the controller open at once. Dead Aim sends
-  PlayStation pads nothing, so their lights and rumble stay OpenRAC's. Other controllers get the
-  commands SDL opens them with, a second time; that is untested on Switch pads.
+  PlayStation pads no light or rumble commands, so those stay OpenRAC's; it only reads their
+  calibration to turn the motion sensors on. Other controllers get the commands SDL opens them
+  with, a second time; that is untested on Switch pads.
 - **DualSense and DualShock 4 over Bluetooth** send motion once something has turned their full
-  reports on: OpenRAC's own gyro setting does on development builds, Linux's drivers do on every one.
+  reports on: reading the calibration does, as OpenRAC's own gyro setting does on development
+  builds and Linux's drivers do on every one (Bluetooth has not been tested).
 - **On Linux**, read access to the controller's device is needed; Steam's controller rules
   (`steam-devices`) give it.
 - **Steam Deck:** its gyro (and its rumble) reach the game directly only with Steam fully closed.

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Dead Aim, a part of mod.cpp (included there in order, inside its namespace): Crouch Behavior:
-// Deadlocked's crouch, and the wrench tossed on the run.
+// Dead Aim, a part of mod.cpp (included there in order, inside its namespace): Wrench/Crouch:
+// Deadlocked's crouch, and the wrench tossed without stopping.
 
 // ---------------------------------------------------------------------------------------------
 // Crouch: Deadlocked's, and the wrench tossed on the run (wrench_toss.hpp)
@@ -12,7 +12,8 @@
 // hero_setup_attached_object_transform, which sends the wrench in hand off along his facing and
 // back to him), his right arm posed over his run through OpenRAC's joint offsets. Adapted from
 // Joebannerlord's Contextual Wrench and Fire (GPL-3.0-or-later), which launches it the same way,
-// from Christian's RC1 wrench-throw mod. Started on the run only, as Deadlocked throws.
+// from Christian's RC1 wrench-throw mod. Started standing, crouched or on the run (Joe Wrench: in the
+// air too; throw_place).
 
 // The launch, by level (rac2-decomp config/levels/functions.tsv and config/us2/levels/functions.tsv:
 // the same code, fingerprint 4c09cfa931c9e530, on both USA discs; PAL's
@@ -35,7 +36,7 @@ constexpr BootData kHeroWallWalk = kHero + 0x348;    // u8: walking a magnetic w
 constexpr gaddr kMobyPosition = 0x10;             // vec of a moby
 constexpr gaddr kMobyState = 0x20;                // u8 of a moby: the thrown wrench's 0 in hand, 11 coming back
 
-// A throw asked (a Throw button, or Square with Crouch held where Crouch Behavior tosses), in steps,
+// A throw asked (a Throw button, or Square with Crouch held where Wrench/Crouch tosses), in steps,
 // each tick (throw_steps): another item in hand, the wrench brought out first; the toss; after the
 // catch, that item given back (as the game's own throw gives it back).
 enum class ThrowStep : std::uint8_t { None, Swapping, Thrown, GivingBack };
@@ -66,8 +67,9 @@ Toss g_toss;
 // keeps to an Auto Gadget's weapon, so he strafes on through the throw.
 std::int32_t throw_item_before() { return g_toss.step != ThrowStep::None ? g_toss.before : 0; }
 
-// The game's own throw for a Throw press where the mod tosses nothing (standing, or Crouch Behavior
-// Standard): Crouch held, then Square pressed while it is (the game throws from its crouch).
+// The game's own throw for a Throw press where the mod tosses nothing (Wrench/Crouch on Going
+// Commando, or a Gravity Boots surface without Joe Wrench): Crouch held, then Square pressed while it
+// is (the game throws from its crouch).
 constexpr int kGameThrowReports = 12, kGameThrowSquareFrom = 3, kGameThrowSquareTo = 7;
 void game_throw_buttons(std::uint8_t* report, int size) {
     if (g_toss.game_throw <= 0 || size < 2) return;
@@ -87,6 +89,11 @@ void game_throw_buttons(std::uint8_t* report, int size) {
 bool throw_place(const openrac::Memory& memory) {
     const std::int32_t group = memory.read<std::int32_t>(kHeroGroup);
     return group == 0 || group == 1 || group == 12 || ((group == 2 || group == 4) && s.crouch == CrouchMode::JoeWrench);
+}
+
+// A Gravity Boots surface where the mod tosses nothing (Wrench/Crouch on Deadlocked; toss_ok).
+bool wall_without_toss(const openrac::Memory& memory) {
+    return memory.read<std::uint8_t>(kHeroWallWalk) != 0 && s.crouch != CrouchMode::JoeWrench;
 }
 
 // Whether the wrench in hand can be tossed now, or (`start` false) a toss already going can go on:
@@ -110,8 +117,9 @@ bool toss_ok(const openrac::Mod& mod, const openrac::Memory& memory, bool start)
     // On a Gravity Boots surface (Joba's arena drum walls too) the game's own throw still starts and
     // its wrench flies by his own up there (rac2-decomp L00_002CB3A8-decider.c:1088-1090,
     // L00_0038BF18-g8.c:285-291): Joe Wrench tosses there as well. Deadlocked's stays off it (whether
-    // Deadlocked threw on its gravity walls isn't known), so the game's own throw comes instead.
-    if (memory.read<std::uint8_t>(kHeroWallWalk) != 0 && s.crouch != CrouchMode::JoeWrench) return false;
+    // Deadlocked threw on its gravity walls isn't known): the game's own throw is pressed there
+    // instead (crouch_pad).
+    if (wall_without_toss(memory)) return false;
     const gaddr hand = memory.read<gaddr>(kHeroHand);
     if (!moby_live(memory, hand) || memory.read<std::int32_t>(kHeroHandMode) != 2
         || memory.read<std::int32_t>(kHeroItem) != kWrenchItem || memory.read<std::uint32_t>(kHeroHandButton) != strafe::kSquare
@@ -168,6 +176,16 @@ void toss_launch(const openrac::Mod& mod, const openrac::Memory& memory) {
     write_v3(memory, vars + 0x40, vec::mul(d, 1.0f / len));
 }
 
+// A throw that brought the wrench out given up before the toss: the wrench no longer asked for (were
+// the game yet to take the request, it would bring it out after all), the item before given back.
+void throw_give_up(const openrac::Memory& memory) {
+    if (g_toss.step == ThrowStep::Swapping && memory.read<std::int32_t>(kHeroRequest) == kWrenchItem) {
+        memory.write<std::int32_t>(kHeroRequest, 0);
+    }
+    g_toss.step = ThrowStep::GivingBack;
+    g_toss.step_ticks = 0;
+}
+
 // A throw's steps, each tick, whatever the pad does meanwhile.
 void throw_steps(const openrac::Mod& mod, const openrac::Memory& memory) {
     const std::int32_t item = memory.read<std::int32_t>(kHeroItem), request = memory.read<std::int32_t>(kHeroRequest);
@@ -184,7 +202,7 @@ void throw_steps(const openrac::Mod& mod, const openrac::Memory& memory) {
                     memory.write<std::int32_t>(kMenuChoice, g_toss.menu_before);
                 }
             } else if (++g_toss.step_ticks > kSwapTicks || !foot_group(memory.read<std::int32_t>(kHeroGroup))) {
-                g_toss.step = ThrowStep::GivingBack;  // no toss came of it
+                throw_give_up(memory);  // no toss came of it
             }
             break;
         case ThrowStep::Thrown:
@@ -232,10 +250,18 @@ void throw_ask(const openrac::Mod& mod, const openrac::Memory& memory, bool stra
         g_toss.step_ticks = 0;
         return;
     }
-    // Another item in hand: the wrench asked for, tossed once ready, the item given back after.
+    // Another item in hand: the wrench asked for, tossed once ready, the item given back after. An
+    // Auto Gadget in hand is on loan: what comes back is the item it took the hand from (none, were
+    // that the wrench), as its own use would have given back.
     if (memory.read<std::int32_t>(kHeroRequest) != 0 || !can_equip(mod, memory)) return;
     g_toss.before = item;
     g_toss.menu_before = memory.read<std::int32_t>(kMenuChoice);
+    if (g_auto.phase != AutoPhase::Idle && g_auto.gadget != Gadget::None && item == gadget_info(g_auto.gadget).item
+        && g_auto.previous != 0) {
+        const bool wrench = g_auto.previous == kWrenchItem;
+        g_toss.before = wrench ? 0 : g_auto.previous;
+        g_toss.menu_before = wrench ? g_auto.menu_choice : g_auto.previous;
+    }
     g_toss.at_aim = strafing;
     memory.write<std::int32_t>(kHeroRequest, kWrenchItem);
     g_toss.step = ThrowStep::Swapping;
@@ -249,14 +275,14 @@ void toss_tick(const openrac::Mod& mod) {
     if (s.crouch == CrouchMode::Standard && (g_toss.step == ThrowStep::Swapping || g_toss.step == ThrowStep::Thrown)) {
         // The setting changed in the middle of a throw: the throw dropped, the weapon given back.
         toss_cancel(mod);
-        g_toss.step = ThrowStep::GivingBack;
-        g_toss.step_ticks = 0;
+        throw_give_up(memory);
     }
     // (Paused, its waits wait too.)
     if (mod.play_status().phase == OPENRAC_PLAY_PLAYING) throw_steps(mod, memory);
     if (s.crouch == CrouchMode::Standard || !toss_ok(mod, memory, false)) {
         g_toss.sampled = false;
-        if (g_toss.hand != 0 || g_toss.posed) toss_cancel(mod);
+        // (A throw asked a moment before too: left waiting, it went off whenever he next could.)
+        if (g_toss.hand != 0 || g_toss.posed || g_toss.motion.pending()) toss_cancel(mod);
         return;
     }
     if (!g_toss.sampled) return;
@@ -292,7 +318,7 @@ void toss_tick(const openrac::Mod& mod) {
 // (strafe::RunCrouch), and the throws: a Throw button (`throwing` held, in play on foot) and Square
 // with Crouch held ask one (throw_ask) where the mod's throw starts, the Square kept from the game
 // (its Comet Strike crouches him and holds him a second; in the air its Square is the Hyper Strike).
-// Crouch Behavior Standard, the game's own throw is pressed for a Throw button, on the ground.
+// Wrench/Crouch on Going Commando, the game's own throw is pressed for a Throw button, on the ground.
 void crouch_pad(const openrac::Mod& mod, const openrac::Memory& memory, std::uint8_t* report, int size, bool deadlocked,
                 bool throwing, bool strafing) {
     const auto down = [&](std::uint8_t bit) { return size >= 2 && (report[strafe::kButtonsHigh] & bit) == 0; };
@@ -315,7 +341,11 @@ void crouch_pad(const openrac::Mod& mod, const openrac::Memory& memory, std::uin
     bool used = false;
     if ((throw_press || (press && crouch)) && throw_place(memory)) {
         if (press && crouch) g_toss.square_eaten = true;
-        throw_ask(mod, memory, strafing);
+        if (wall_without_toss(memory)) {
+            if (g_toss.game_throw == 0) g_toss.game_throw = 1;  // the game's own throw, pressed for it
+        } else {
+            throw_ask(mod, memory, strafing);
+        }
         used = true;
     }
     if (g_toss.step == ThrowStep::Swapping && crouch) used = true;  // Crouch held back while the wrench comes out

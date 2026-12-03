@@ -58,11 +58,11 @@ struct SdlReader::Inside {
     GyroAim aim;
     bool wanted = false, motion = false;
     std::chrono::steady_clock::time_point polled;
-    std::string name;
     std::vector<std::string> news;
 
     // The thread's own.
     std::vector<Pad> pads;
+    std::string name;  // the active one's
     SDL_JoystickID active = 0;
     Uint64 used = 0;  // SDL_GetTicks() when the active one was last pressed or taken up
     bool told_motion = false, told_settled = false;
@@ -122,9 +122,9 @@ struct SdlReader::Inside {
         told_motion = told_settled = false;
         const Pad* p = id != 0 ? find(id) : nullptr;
         const char* n = p != nullptr ? SDL_GetGamepadName(p->pad) : nullptr;
+        name = p == nullptr ? "" : n != nullptr ? n : "a controller";
         const std::lock_guard<std::mutex> hold(lock);
         aim.reset();
-        name = p == nullptr ? "" : n != nullptr ? n : "a controller";
     }
 
     // A controller pressed: the one in use, or it takes over from one left alone for a while (as
@@ -192,18 +192,21 @@ struct SdlReader::Inside {
     }
 
     void run() {
-        SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");
-        SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");  // (it has no window)
-        SDL_SetHint(SDL_HINT_AUTO_UPDATE_SENSORS, "0");
-        // The ways to a controller that give no gyro, and the controllers with none, left to OpenRAC.
-        for (const char* off : {SDL_HINT_JOYSTICK_RAWINPUT, SDL_HINT_JOYSTICK_WGI, SDL_HINT_JOYSTICK_GAMEINPUT,
-                                SDL_HINT_JOYSTICK_DIRECTINPUT, SDL_HINT_XINPUT_ENABLED, SDL_HINT_JOYSTICK_MFI,
-                                SDL_HINT_JOYSTICK_IOKIT, SDL_HINT_JOYSTICK_HIDAPI_XBOX, SDL_HINT_JOYSTICK_HIDAPI_GIP,
-                                SDL_HINT_JOYSTICK_HIDAPI_PS3, SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE, SDL_HINT_JOYSTICK_HIDAPI_LG4FF}) {
-            SDL_SetHint(off, "0");
+        // Set over the environment's (a hint is otherwise an environment variable's to overrule, and
+        // these keep this SDL off what is OpenRAC's).
+        SDL_SetHintWithPriority(SDL_HINT_NO_SIGNAL_HANDLERS, "1", SDL_HINT_OVERRIDE);
+        // The ways to a controller that give no gyro, and the controllers with none, left to OpenRAC
+        // (some of their drivers write to a controller just to find or open it). Windows' other ways
+        // are not in the library at all (src/sdl/beside.h, CMakeLists.txt).
+        for (const char* off : {SDL_HINT_JOYSTICK_MFI, SDL_HINT_JOYSTICK_IOKIT, SDL_HINT_JOYSTICK_HIDAPI_XBOX,
+                                SDL_HINT_JOYSTICK_HIDAPI_GIP, SDL_HINT_JOYSTICK_HIDAPI_PS3, SDL_HINT_JOYSTICK_HIDAPI_GAMECUBE,
+                                SDL_HINT_JOYSTICK_HIDAPI_LG4FF, SDL_HINT_JOYSTICK_HIDAPI_STADIA, SDL_HINT_JOYSTICK_HIDAPI_SHIELD,
+                                SDL_HINT_JOYSTICK_HIDAPI_LUNA, SDL_HINT_JOYSTICK_HIDAPI_NINTENDO_CLASSIC}) {
+            SDL_SetHintWithPriority(off, "0", SDL_HINT_OVERRIDE);
         }
         if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) {
             tell(std::string("gyro: SDL did not start (") + SDL_GetError() + ")");
+            SDL_Quit();  // (what did start let go: on Windows its request for a 1 ms timer)
             return;
         }
         while (!quit) {
@@ -220,7 +223,14 @@ struct SdlReader::Inside {
                     default: break;
                 }
             }
-            SDL_Delay(pads.empty() ? 50 : 2);
+            // Often while a gyro is wanted (its samples are 4 ms apart or less); with none wanted, or
+            // no controller, only enough to see one come and go and who is playing.
+            bool listening;
+            {
+                const std::lock_guard<std::mutex> hold(lock);
+                listening = wanted;
+            }
+            SDL_Delay(pads.empty() || !listening ? 50 : 2);
         }
         for (const Pad& p : pads) SDL_CloseGamepad(p.pad);
         pads.clear();
@@ -231,16 +241,10 @@ struct SdlReader::Inside {
 
 SdlReader::SdlReader() : in_(new Inside) {}
 
-SdlReader::~SdlReader() {
-    // Not stopped by the mod's unload: at the process's end, the thread is left with it.
-    if (in_->thread.joinable()) {
-        in_->thread.detach();
-        in_.release();
-    }
-}
-
 bool SdlReader::poll(const GyroOptions& options, float& yaw, float& pitch) {
-    if (!in_->thread.joinable()) in_->thread = std::thread([in = in_.get()] { in->run(); });
+    yaw = pitch = 0.0f;
+    if (stopped_) return false;
+    if (!in_->thread.joinable()) in_->thread = std::thread([in = in_] { in->run(); });
     const std::lock_guard<std::mutex> hold(in_->lock);
     in_->wanted = true;
     in_->aim.set_options(options);
@@ -256,6 +260,7 @@ bool SdlReader::poll(const GyroOptions& options, float& yaw, float& pitch) {
 }
 
 void SdlReader::rest() {
+    if (stopped_) return;
     const std::lock_guard<std::mutex> hold(in_->lock);
     if (!in_->wanted) return;
     in_->wanted = in_->motion = false;
@@ -264,12 +269,16 @@ void SdlReader::rest() {
 }
 
 void SdlReader::stop() {
+    stopped_ = true;
     in_->quit = true;
     if (in_->thread.joinable()) in_->thread.join();
-    in_->quit = false;  // (the library may be loaded again)
+    in_->quit = false;
 }
 
+void SdlReader::start_again() { stopped_ = false; }
+
 std::vector<std::string> SdlReader::news() {
+    if (stopped_) return {};
     const std::lock_guard<std::mutex> hold(in_->lock);
     return std::exchange(in_->news, {});
 }

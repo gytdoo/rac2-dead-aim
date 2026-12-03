@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """The menu's controller art: a DualSense drawn as shapes (our own drawing, not Sony's art),
-rasterised to runs of cells.
+rasterized to runs of cells.
 
 Each part is a mask drawn at SS times the cell size. Parts get a bevel (a light rim on the edges that
-face up, a dark rim on those that face down), the body a soft glow and a top-to-bottom tone, the
+face up, a dark rim on those that face down), the body a top-to-bottom tone, the
 buttons a highlight; the topmost layer at a cell names its color slot. Every row of cells becomes
 runs (x, length, slot), written as a C++ header that the mod draws with one overlay rectangle a run,
 recoloring the part under the menu's cursor.
@@ -23,7 +23,7 @@ SS = 4              # supersampling
 SLOTS = [
     "none",
     # the body
-    "glow", "edge", "body_top", "body_mid", "body_low", "rim_light", "rim_dark", "touchpad", "touch_rim", "lightbar",
+    "edge", "body_top", "body_mid", "body_low", "rim_light", "rim_dark", "touchpad", "touch_rim", "lightbar",
     # parts the menu lights
     "l1", "l2", "r1", "r2", "dpad", "triangle", "circle", "cross", "square", "lstick", "rstick", "ps", "small",
     # shared looks
@@ -147,10 +147,6 @@ def smooth(mask, units):
     return mask.filter(ImageFilter.MaxFilter(k)).filter(ImageFilter.MinFilter(k)).filter(ImageFilter.MinFilter(k)).filter(ImageFilter.MaxFilter(k))
 
 
-def mirror(points, side):
-    return [(x * side, y) for x, y in points]
-
-
 # The shoulders follow the body's own outline: each is a band along its top edge over the grip,
 # its ends rounded where an ellipse round the shoulder cuts it. The trigger is the outer band,
 # behind; the bumper the inner one, on the body's edge, in front.
@@ -168,8 +164,9 @@ for slot, side in (("l2", -1), ("r2", 1)):
     part(slot, band)
     hi = both(minus(grow(body, 9.5), grow(body, 8.3)), shoulder_region(side, 20, 20))
     add("part_light", hi)
-# The glow, then the body's edge, its tones, its bevel.
-add("glow", grow(body, 3.2))
+# A gap round the body (nothing drawn there: the triggers' bands end short of it), then its edge, its
+# tones, its bevel.
+add("none", grow(body, 3.2))
 add("edge", grow(body, 1.4))
 add("body_low", body)
 mid = new_mask()
@@ -202,7 +199,7 @@ add("part_dark", dark)
 for side in (-1, 1):
     lb = new_mask()
     draw(lb).polygon([P(side * 39.0, -41), P(side * 36.6, -41), P(side * 31.6, -12.5), P(side * 34.0, -12.5)], fill=255)
-    add("glow", grow(lb, 1.2))
+    add("none", grow(lb, 1.2))  # a gap round each strip: nothing drawn there
     add("lightbar", lb)
 
 # Create and Options: slanted pills, a mark each.
@@ -320,7 +317,7 @@ def build():
 
 def anchors(cells):
     out = {}
-    for name in ("l1", "l2", "r1", "r2", "dpad", "triangle", "circle", "cross", "square", "lstick", "rstick", "touchpad", "ps"):
+    for name in ("l1", "l2", "r1", "r2", "dpad", "triangle", "circle", "cross", "square", "lstick", "rstick"):
         xs = ys = n = 0
         for y in range(H):
             for x in range(W):
@@ -355,7 +352,7 @@ def camel(name):
 
 # The preview's colors (the mod's are in draw_dualsense).
 PREVIEW = {
-    "glow": (16, 60, 74), "edge": (143, 224, 255), "body_top": (18, 62, 76), "body_mid": (16, 57, 70), "body_low": (14, 51, 63),
+    "edge": (143, 224, 255), "body_top": (18, 62, 76), "body_mid": (16, 57, 70), "body_low": (14, 51, 63),
     "rim_light": (60, 140, 165), "rim_dark": (8, 30, 40), "touchpad": (22, 74, 90), "touch_rim": (100, 190, 220),
     "lightbar": (170, 240, 255), "part_edge": (110, 200, 230), "part_light": (90, 175, 200), "part_dark": (12, 40, 52),
     "well": (6, 24, 34), "cap_ring": (14, 48, 60), "sym_triangle": (90, 220, 170), "sym_circle": (240, 110, 120),

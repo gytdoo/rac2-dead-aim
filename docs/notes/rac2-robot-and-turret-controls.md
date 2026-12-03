@@ -67,7 +67,7 @@ Robot decider cases are the same in all three levels:
 | **Attack / shoot** | **Square**, pressed within 9 ticks | 0x8D (:2420) and 0x8E (:2558) go to **0x93**, **except, by the decompiled check, the Receiver Bot (0xEE1)**. In play the Receiver Bot shoots with Square all the same (Yeedil, v1.01: Square held as the robot fires its orange shots; Circle held grows the beam), so the check is read wrong or the shot comes from another path. Seen in game, H. 0x93 runs `shooter_update_ranged_attack` on the robot (`L20_002CD928.c:3102-3117`). For 0xEC0: each new Square press resets the attack timer vars+0x392, so tapping keeps it firing; at 0 it returns to 0x8D (`levels/shared/L18_00427BE0-burst-g8.c:30-49`). Controlled shots fly along the robot's facing, with no height aim (`L18_00427BE0-shot-g8.c:51-69`) | H (button), M (what fires) |
 | **Look / aim ("view")** | **L1 held**, **only from idle 0x8D** | Also needs +0x1500 == 0 and `level_get_saved_value()` == 0 (:2408). This is Ratchet's look state **1** (camera request 4; state entry `L20_002D7730-state-g8.c:335-341`). The Hypnomatic's update turns 1 into **29** (camera request 0x51; `levels/shared/L00_003B3158-lock-g8.c:203`, entry `L20_002D7730-state-g8.c:1201`). The robot stands still. **0x8E (walk) has no L1 test.** Release L1 → state 0, whose entry sends any form != 0 back to 0x8D (`decider.c:584-586, 2590-2593`; `state-g8.c:211`; `L20_002D6488.c:15-30`) | H |
 | **Strafe** | **L2 or R2 held** (flag +0x1454) | In 0x8E the robot uses `hero_update_turn_from_anim` (`L20_002CD928.c:3144-3146`). It **faces the camera yaw and moves along the stick**, as Ratchet does (`levels/shared/L00_002B35A0.c:9-40`; push direction +0x1440, `L20_002CD928.c:3186-3190`) | H |
-| Circle (Fire) | **Hypnomatic beam** from the robot, when the Hypnomatic is the equipped item | The item's button is slot0 mask = **0x20 (Circle)**; the wrench uses 0x80 (`levels/shared/L00_002AFBC0.c:238-244`). target_lock_on_update has form-4 branches: beam origin at robot joint 5 (:124-127), the equip delay is waived (:205), and Circle held grows the beam (`L00_003B84F0-g8.c:176, 207-215`). The beam can hypnotise the next robot (see 1a) | H (code), M (that it runs in form 4) |
+| Circle (Fire) | **Hypnomatic beam** from the robot, when the Hypnomatic is the equipped item | The item's button is slot0 mask = **0x20 (Circle)**; the wrench uses 0x80 (`levels/shared/L00_002AFBC0.c:238-244`). target_lock_on_update has form-4 branches: beam origin at robot joint 5 (:124-127), the equip delay is waived (:205), and Circle held grows the beam (`L00_003B84F0-g8.c:176, 207-215`). The beam can hypnotize the next robot (see 1a) | H (code), M (that it runs in form 4) |
 | R1 (Crouch) | **nothing**; R1 is read only for form 0 (state 1/29 animation) | — | H |
 | Triangle | **blows the robot up** (seen in play, 2026-12-01; the decompiled paths below are the weapon wheel's, which the robot never opens) | The weapon wheel opens only for forms 0/3 (Clank's radial for 1) (`decider.c:177-196`). The HUD Triangle path needs form < 2 (`levels/shared/L00_0036F488-g8.c:108-111`) |
 | left stick | movement (stick copy +0x1FB0/+0x1FB4) | — | H |
@@ -94,7 +94,7 @@ State entry is in `L20_002D7730-state-g8.c` (all robot states request camera +0x
 
 - **Camera**: the follow camera (class 0), with Ratchet's presets. The follow-camera preset code has branches for
   forms 1 and 2 only (`levels/shared/L00_004224D0-main-g8.c:177-215`) (M). In states 1/29 it is Ratchet's look/aim
-  camera (class 4). The hypnotise hand-over (robot state 7) poses camera record 5 itself
+  camera (class 4). The hypnotize hand-over (robot state 7) poses camera record 5 itself
   (`L18_00428F08-g8.c:273-354`).
 - **Vehicle** +0x1830 is not set (see 1a).
 
@@ -109,7 +109,7 @@ State entry is in `L20_002D7730-state-g8.c` (all robot states request camera +0x
   - rotating trigger class 3792 (`L18_00427BE0-trigger-g8.c:62`)
   - platforms/sequences (`levels/19_grelbin/L19_00411890-g8.c:105`, `levels/shared/L19_003DCCC8-platform-g8.c:220`,
     `levels/18_damosel/L18_003F90A0-g8.c:258`)
-- **Hypnotising another robot** with the beam.
+- **Hypnotizing another robot** with the beam.
 - When the hero leaves form 4, the robot explodes (`L18_00428F08-g8.c:355-372`).
 
 ### 1e. Consequences for the mod
@@ -297,7 +297,7 @@ The mod's `follow_live` fix (special-situations §5.1) therefore stands the boom
   known.
 - Whether the Hypnomatic's update really runs every tick in form 4. The form-4 branches say it was meant to; the
   per-frame call site of `UpdateHeroSlotCallbacks` was not traced.
-- What the beam does when fired from a robot, beyond re-hypnotising a bot.
+- What the beam does when fired from a robot, beyond re-hypnotizing a bot.
 - What `level_get_saved_value()` (an L1 gate) stands for.
 - Whether a record of class 0x51 exists for state 29. It is the same as for Ratchet's aim.
 - How camera 5 hands back to the follow camera after either turret exit.

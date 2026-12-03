@@ -40,20 +40,20 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 | Lock-strafe | Ratchet keeps his back to the camera while a weapon is out, always, or never. |
 | Buttons | L1, L2, R1, R2 and L3 can each Jump, Fire, Crouch, Wrench, Wrench Throw, Quick Select, or Hold or Toggle the aim and the strafe: Hold to Aim and Hold to Strafe work while the button is held, Toggle switches on with a press and off with the next. |
 | Wrench/Crouch | **Deadlocked**: crouching and the wrench throw don't stop a run, so Crouch + Jump long jumps and Crouch + Square throws the wrench without stopping, running or standing; wrench throws go where Ratchet aims while strafing. **Joe Wrench** also throws it in the air, high and long jumps included. **Going Commando** is the game's own crouch. |
-| Wrench Throw | A button of its own for the throw, L3 by default. With Deadlocked or Joe Wrench crouch it throws at once wherever Crouch + Square does. With a weapon out, the wrench comes out for the throw and the weapon goes back in hand after the catch. While strafing, the wrench flies at the crosshair. |
+| Wrench Throw | A button of its own for the throw, L3 by default. With Wrench/Crouch on Deadlocked or Joe Wrench it throws at once wherever Crouch + Square does; with a weapon out, the wrench comes out for the throw and the weapon goes back in hand after the catch. While strafing with the Modern camera, the wrench flies at the crosshair. On Going Commando it presses the game's own crouch throw, on the ground. |
 | Auto Gadgets | Fire at a gadget's target (a Swingshot node, a Dynamo socket, something the Tractor Beam can carry, water or ice for the Thermanator, a Receiver Bot) equips and uses that gadget, then switches back to the weapon. |
 | Turn speed | A slider for the stick's turning speed, 20–150%, with Deadlocked's five speeds marked on it. Holding the stick fully sideways turns faster, as in Deadlocked. With the Standard camera style it sets the game's own rotation speed. |
 | Vertical sensitivity | A slider for how fast the camera tilts against how fast it turns, shown in percent, with Deadlocked's and Up Your Arsenal's marked on it. |
 | Invert settings | Up/Down and Left/Right, set together with the game's own camera options. New games start with up looking up and left looking left. |
 | Aim assist | Near an enemy, the stick slows down and the camera follows the target. A slider for its strength: Off, or 30% up to Deadlocked's own, with Up Your Arsenal's (75%) marked. The mouse and gyro are not affected. |
 | Tight spaces | With little room behind Ratchet, the camera moves in close and Ratchet fades out. |
-| Turrets and remotes | Fire shoots turrets, and the right stick, mouse and gyro aim them. Fire detonates Visibombs. |
+| Turrets and remotes | Fire shoots turrets, and with the Modern camera style the right stick, mouse and gyro aim them. Fire detonates Visibombs. |
 | Spiderbot and Tankbot | A thrown bot gets the Modern camera: the stick turns it, Aim zooms in, and the bot walks where the view points; with Lock Strafe it strafes, facing the view. The Tankbot's Fire shoots (at the crosshair while strafing, straight ahead otherwise) and Crouch charges its shot; Jump, the wrench's buttons and Triangle blow a bot up, and so do the Spiderbot's Fire and Crouch. |
 | Hypnomatic robot | The robot uses the same button layout and the Modern camera: Fire shoots, Wrench and Crouch fire the beam, the strafe buttons strafe, and Triangle blows it up, as the game shipped. Its shots fly at the crosshair, it shows the same crosshair, and Aim zooms in over its shoulder while it keeps walking. |
 | Arenas | The Modern camera stays on in Maktar's and Joba's arenas, up the walls of Joba's drum too. |
 | Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair round the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), and the camera turns with the gravity. First person stays level with the ground all the way round, where the game's own tips over. |
 | Mouse and gyro | Uses OpenRAC's mouse and gyro settings where the build has them. The gyro works together with the right stick, on Windows, macOS and Linux, with the controllers OpenRAC supports (tested with a DualSense on Linux). On the Steam Deck, the gyro reaches the game directly only with Steam closed; started through Steam (or with Steam running), Steam Input holds the controller, so the gyro has to be mapped to the mouse there. |
-| The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game) under an animated logo, with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9, the left stick moves through it and changes values as in the game's own menus, its button icons follow the controller in use (PlayStation, or a letter pad's: Xbox, Switch, Steam Deck), and it speaks the game's language (English, French, German, Spanish or Italian on the PAL disc). Older builds, the 1.1.0 release included, show the same settings as text pages. |
+| The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game) under an animated logo, with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9, the left stick moves through it and changes values as the game's own menus do, its button icons follow the controller in use (PlayStation, or a letter pad's: Xbox, Switch, Steam Deck), and it speaks the game's language (English, French, German, Spanish or Italian on the PAL disc). Older builds, the 1.1.0 release included, show the same settings as text pages. |
 
 <p align="center">
 <img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/modern-and-standard.jpg" width="70%" alt="The Modern and the Standard camera side by side"><br>
@@ -73,13 +73,15 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 <details>
 <summary><b>All settings</b></summary>
 
-Set them in **Pause → Options → Dead Aim** (L1 and R1 switch tabs) or in the launcher.
+Set them in **Pause → Options → Dead Aim** (on the drawn page, L1 and R1 switch tabs) or in the
+launcher. The launcher shows Crosshair as a size from 0 to 1.5 with a First-person crosshair switch
+(the page's two Offs), and Vertical sensitivity as a choice with a Custom sensitivity number.
 
 **Buttons**
 
 | Setting | Choices | Default |
 |---|---|---|
-| Lock Strafe | Off · With weapon · Always | With weapon |
+| Lock Strafe | Off · With Weapon · Always | With Weapon |
 | Wrench/Crouch | Going Commando · Deadlocked · Joe Wrench | Deadlocked |
 | L1 · L2 · R1 · R2 | Hold to Strafe · Toggle Strafe · Jump · Fire · Crouch · Hold to Aim · Toggle Aim · Wrench · Wrench Throw · Quick Select | Jump · Hold to Aim · Crouch · Fire |
 | L3 | The same, or Nothing | Wrench Throw |
@@ -104,7 +106,22 @@ up and left looks right. A new game starts on Both (up looks up, left looks left
 what it had.
 
 **Mouse** and **Gyro** tabs appear only on OpenRAC builds without OpenRAC's own mouse and gyro
-support.
+support (the 1.1.0 release), and set Dead Aim's own. The gyro is off there until Gyro Camera is
+switched on.
+
+| Setting (Mouse tab) | Choices | Default |
+|---|---|---|
+| Mouse Camera | Off · On | On |
+| Sensitivity | 0.25x–4x | 1x |
+| Invert Y | Off · On | Off |
+| Left Click · Right Click · Middle Click | The buttons' actions, or Nothing | Fire · Wrench · Nothing |
+
+| Setting (Gyro tab) | Choices | Default |
+|---|---|---|
+| Gyro Camera | Off · On | Off |
+| Sensitivity | 0.25x–4x | 2x |
+| Turn With | Player · Yaw · Roll · Local | Player |
+| Invert X · Invert Y | Off · On | Off |
 
 </details>
 
@@ -131,8 +148,8 @@ the gadget already in hand, Fire does what the game's Circle does.
 - **The gyro**: OpenRAC doesn't share its gyro with mods, so the mod reads the controller itself,
   with the same SDL as OpenRAC and a port of OpenRAC's own gyro filter. With several controllers, it
   follows the one in use. On Linux it needs read access to it (Steam's `steam-devices` rules give it).
-- **Older builds** (the 1.1.0 release): the mod's own mouse buttons, mouse camera and gyro, in the
-  Mouse and Gyro tabs.
+- **The 1.1.0 release** (and other builds without OpenRAC's own): the mod's own mouse buttons, mouse
+  camera and gyro, in the Mouse and Gyro tabs.
 - **Which controllers** have been tested is in [docs/versions.md](docs/versions.md#controllers-and-gyro).
   On Android the gyro is the OpenRAC app's own, where it has one (not tested).
 - **On Android** the mod leaves the mouse alone, as OpenRAC's touch controls use it: no Mouse tab.
@@ -158,8 +175,8 @@ platform.
 
 Going Commando USA v1.01 and v2.00, and PAL. Dead Aim supports the **latest OpenRAC release (1.1.0)** and
 the **latest development builds**; development builds in between should work but aren't tested, and
-the 1.0 releases can't load it. Built for Linux, Windows, macOS and Android; tested on Linux and
-Android. See [Versions and support](docs/versions.md) for what each OpenRAC build, disc, platform
+the 1.0 releases can't load it. Built for Linux, Windows, macOS and Android; tested on Linux
+(earlier versions on Android too). See [Versions and support](docs/versions.md) for what each OpenRAC build, disc, platform
 and controller gets.
 
 > [!NOTE]
@@ -180,21 +197,17 @@ a weapon out and on Gravity Boots surfaces), the thrown bots, the mouse and the 
 Earlier versions were played on Android too, with OpenRAC's touch controls.
 
 0.3.0 was played by hand on the USA v1.01 and PAL discs on a development build, and on the 1.1.0
-release. On v2.00 it has had automated runs only.
+release. On v2.00 it has had automated runs only. 0.3.1's changes have had automated runs on all
+three discs, on the 1.1.0 release and a development build.
 
 Not yet verified: the wrench toss and Auto Gadgets on v2.00, gyro on controllers other than the
 DualSense, the mod's own mouse, multiplayer parties, and Windows and macOS.
 [Reports are welcome.](https://github.com/gytdoo/rac2-dead-aim/issues)
 
-> [!NOTE]
-> The new menu page reads the game's font and menu art from the running game, so it needs a
-> development build with mod interface 1.41 or later. Its previews use the current level's sky from
-> the OpenRAC data, with a plain sky where there is none.
-
 <details>
 <summary><b>Building from source</b></summary>
 
-Needs Python 3, CMake 3.20+, Ninja and a C++17 compiler, and on Linux libudev's header
+Needs Python 3, CMake 3.20+, Ninja and a C and C++17 compiler, and on Linux libudev's header
 (`libudev-dev`). `tools/fetch_sdk.py` and `tools/fetch_sdl.py` download and verify the OpenRAC mod
 SDK pinned in [sdk.lock](sdk.lock) and the SDL source pinned in [sdl.lock](sdl.lock).
 
@@ -211,7 +224,8 @@ The mod is `src/mod.cpp` and its parts in [src/parts](src/parts), one per subjec
 aiming, Auto Gadgets, the menu and so on), with the controls, gyro and wrench toss logic as
 self-contained headers beside them, tested in `tests/`.
 
-Link `build/package/rac2_dead_aim` into OpenRAC's plugin folder to try a build. Pushing a tag
+To try a build, add the folder `build/package/rac2_dead_aim` with **Mods → Add a mod**, or link it as
+`rac2-dead-aim` in the game's `plugins` folder (`~/OpenRAC/active/rac2/data/plugins/` on Linux). Pushing a tag
 `v<version>` publishes a release the launcher can install. The controller drawing comes from
 `tools/make_art.py` (needs Pillow), the logo from `tools/make_logo.py` (needs rsvg-convert and
 shapely), the menu's title art and its animation's layers from `tools/make_header.py` (needs Pillow, plus
@@ -227,7 +241,9 @@ mod.
   [Going Commando](https://github.com/OpenRAC/rac2-decomp),
   [Up Your Arsenal](https://github.com/OpenRAC/rac3-decomp) and
   [Deadlocked](https://github.com/OpenRAC/rac4-decomp) decompilations the research relies on. The
-  gyro filter is a port of OpenRAC's own (GPL-3.0-or-later).
+  gyro filter is a port of OpenRAC's own (GPL-3.0-or-later), and the mouse's and gyro's turn of the
+  game's own cameras follows its Keyboard and mouse mod in
+  [openrac-mods](https://github.com/OpenRAC/openrac-mods) (GPL-3.0).
 - **Joebannerlord**: Auto Gadgets is adapted from his
   [Auto Gadgets](https://github.com/Joebannerlord/openRAC-RC2-AutoGadget), and the wrench toss, the
   on-foot check and the weapon list come from his
@@ -236,7 +252,7 @@ mod.
 - **glawks**: the Swingshot's temporary equip comes from
   [Auto Swingshot](https://github.com/glawks/auto-swingshot) (MIT, [notice](LICENSE-AUTO-SWINGSHOT)).
 - **Christian**: the wrench toss's arm pose and timing come from his
-  [wrench throw](https://github.com/chistianh/wrench-throw) for Ratchet & Clank.
+  [wrench throw](https://github.com/chistianh/wrench-throw) for Ratchet & Clank (GPL-3.0).
 - **Insomniac Games**: Up Your Arsenal and Deadlocked inspired the controls, the camera and the menu,
   and Deadlocked's DreadZone emblem the logo (drawn for this mod).
 - **Sam Lantinga** and the SDL contributors: [SDL](https://github.com/libsdl-org/SDL) reads the

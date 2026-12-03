@@ -223,7 +223,6 @@ void throw_and_robot_strafe_tests() {
         robot.fire_button = kSquare;
         robot.wrench_button = kCircle;
         robot.crouch_is_wrench = true;
-        robot.aim_releases_strafe = true;
         robot.actions = {Action::Jump, Action::HoldStrafe, Action::ToggleStrafe, Action::Fire};
         Report r = run(0, robot);
         check(down(r, kL2), "robot strafe buttons: strafing with nothing held");
@@ -370,6 +369,54 @@ int main() {
         Report m = report();
         rewrite(m.data(), kFullReport, c, Gate::Off, 0, &latches);
         check(!latches.aim, "aim on/off: let go in a menu");
+    }
+    {   // The on/off buttons across a menu (Gate::Off): one held through it, or pressed in it and still
+        // down when play is back, is no new press; let go and pressed again, it is one.
+        Config c = defaults;
+        c.l3 = Action::ToggleAim;
+        c.actions[kShoulderR2] = Action::ToggleStrafe;
+        Latches latches;
+        const auto step = [&](std::uint8_t high, bool l3, Gate gate = Gate::Active) {
+            Report r = report(high);
+            if (l3) r[kButtonsLow] = static_cast<std::uint8_t>(r[kButtonsLow] & ~kL3);
+            rewrite(r.data(), kFullReport, c, gate, 0, &latches);
+            return r;
+        };
+        check(!down(step(kR2, false), kL2), "on/off across a menu: Strafe switched off in play");
+        step(kR2, false, Gate::Off);
+        check(!down(step(kR2, false), kL2) && latches.strafe, "on/off across a menu: held through it, still off");
+        check(!down(step(0, false), kL2), "on/off across a menu: let go, still off");
+        check(down(step(kR2, false), kL2), "on/off across a menu: pressed again, back on");
+        step(0, false);
+        step(0, true, Gate::Off);  // L3 pressed in the menu
+        check(!down(step(0, true), kL1) && !latches.aim, "on/off across a menu: a press made in the menu is none in play");
+        step(0, false);
+        check(down(step(0, true), kL1), "on/off across a menu: pressed in play, aiming");
+        step(0, true, Gate::Off);
+        check(!down(step(0, true), kL1), "on/off across a menu: the aim let go there, the held button no new press");
+    }
+    {   // A switch left on when its button is set to something else: off, as nothing could switch it back.
+        Config c = defaults;
+        c.actions[kShoulderR2] = Action::ToggleStrafe;
+        c.l3 = Action::ToggleAim;
+        check(c.has(Action::ToggleStrafe) && c.has(Action::ToggleAim) && !c.has(Action::HoldStrafe) && c.has(Action::Jump),
+              "has: the inputs set to an action");
+        Latches latches;
+        Report a = report(kR2);
+        a[kButtonsLow] = static_cast<std::uint8_t>(a[kButtonsLow] & ~kL3);
+        rewrite(a.data(), kFullReport, c, Gate::Active, 0, &latches);
+        check(latches.strafe && latches.aim && !down(a, kL2) && down(a, kL1), "rebinding: both switched on (strafe off, aiming)");
+        c.actions[kShoulderR2] = Action::Fire;  // the buttons changed in the launcher, mid-play
+        c.l3 = Action::Throw;
+        Report b = report();
+        rewrite(b.data(), kFullReport, c, Gate::Active, 0, &latches);
+        check(!latches.strafe && !latches.aim && down(b, kL2) && !down(b, kL1), "rebinding: no button for them left, both off");
+        c.mouse[kMouseMiddle] = Action::ToggleStrafe;  // (the mod's own mouse: an input like the others)
+        rewrite(b.data(), kFullReport, c, Gate::Active, kMouseButtonInfo[kMouseMiddle].bit, &latches);
+        check(latches.strafe, "rebinding: a mouse button set to it switches it");
+        c.passed = static_cast<std::uint8_t>(1u << kShoulderR2);
+        c.actions[kShoulderR2] = Action::ToggleAim;
+        check(!c.has(Action::ToggleAim), "has: a shoulder another mod takes is not the mod's");
     }
     {   // A turret: only Fire, on Circle; the rest untouched.
         Report r = report(kR2);

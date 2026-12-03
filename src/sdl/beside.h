@@ -11,9 +11,19 @@
 #define SDL_DYNAMIC_API 0
 
 #if defined(_WIN32)
-// The raw input driver left out (Xbox pads, which have no gyro; the reader had it off already).
+// The Windows drivers that give no gyro left out (the reader had them off already): raw input (Xbox
+// pads), and Windows Gaming Input and GameInput where the build machine has their headers. XInput
+// and the sensor subsystem are off in CMakeLists.txt. What is left is HIDAPI, where the gyros are.
 #include "SDL_build_config.h"
 #undef SDL_JOYSTICK_RAWINPUT
+#undef SDL_JOYSTICK_WGI
+#undef SDL_JOYSTICK_GAMEINPUT
+
+// SDL's tray icons draw through the screen's device context (SDL_windows.c), in a function nothing
+// here calls: a linker that keeps it would have the library import GetDC, which the mod index reads
+// as watching the screen. It gets none (beside.c).
+#define GetDC DeadAim_GetDC
+#define ReleaseDC DeadAim_ReleaseDC
 
 // SDL registers its message windows' classes under the program's handle: the second SDL's would be
 // refused, or be the first's. Under the mod's library they are its own (beside.c).

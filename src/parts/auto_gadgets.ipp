@@ -617,7 +617,8 @@ void set_circle(std::uint8_t* report, int size, bool down) {
 
 // The Hypnomatic's beam has the bot: its capture timer set, or the bot being taken over (state 7).
 bool hypno_capturing(const openrac::Memory& memory, gaddr bot) {
-    return memory.read<std::int16_t>(kHeroCaptureTimer) != 0 || (moby_live(memory, bot) && memory.read<std::uint8_t>(bot + 0x20) == 7);
+    return memory.read<std::int16_t>(kHeroCaptureTimer) != 0
+        || (moby_live(memory, bot) && memory.read<std::int16_t>(bot + kMobyClass) == 0xEE1 && memory.read<std::uint8_t>(bot + 0x20) == 7);
 }
 
 // A fresh Fire: the one gadget in the setting with a target, put in hand (with Circle kept from
@@ -712,7 +713,7 @@ void auto_pad(std::uint8_t* report, int size, strafe::Gate gate) {
     const Gadget g = a.gadget;
     switch (a.phase) {
         case AutoPhase::Idle:
-            if (fresh && a.tier != AutoTier::Off && can_equip(mod, memory) && auto_begin(mod, memory, jumping)) {
+            if (fresh && can_equip(mod, memory) && auto_begin(mod, memory, jumping)) {
                 set_circle(report, size, false);
             }
             break;
@@ -920,6 +921,12 @@ void auto_frame() {
             break;
         }
         case AutoPhase::Active:
+            // The item before back in hand, by the player's own choice (the Quick Select; a wrench
+            // throw from a gadget the wrench was put away for): nothing left to give back.
+            if (item == a.previous && request == 0 && !game_wrench) {
+                auto_hand_over(memory, "the item before chosen");
+                break;
+            }
             if (item != gitem) break;
             if (g == Gadget::Swingshot) {
                 const std::int32_t group = memory.read<std::int32_t>(kHeroGroup);

@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The controller side of Dead Aim, free of the game so it can be tested on its own.
 //
-// Each shoulder (L1, L2, R1, R2) is given an action, which
-// the mod reports as the game's own button for it: Jump as Cross, Fire as Circle, Wrench as Square,
-// Aim as L1, Crouch as R1, and strafing as L2.
+// Each shoulder (L1, L2, R1, R2) and L3 is given an action, which the mod reports as the game's own
+// button for it: Jump as Cross, Fire as Circle, Wrench as Square, Aim as L1, Crouch as R1, Quick
+// Select as Triangle, and strafing as L2 (Wrench Throw presses none: the caller throws).
 //
 // Going Commando strafes while L2 or R2 is held: the hero's update tests the pad's held word
 // against 3 (L2 | R2) and keeps his strafe timer (hero +0x1454) up while it is (rac2-decomp
@@ -67,16 +67,16 @@ constexpr int kR2Pressure = 17;
 
 // What a shoulder does. The values are the manifest's choices, in this order. None is the mouse
 // buttons' only (older OpenRAC): a shoulder always does something.
-// Hold: while the button is held (Hold Strafe turns Lock Strafe the other way, Aim aims). Toggle: a
+// Hold: while the button is held (Hold to Strafe turns Lock Strafe the other way, Hold to Aim aims). Toggle: a
 // press switches it on, the next off. Each Hold beside its Toggle, the menu's order.
-// Throw: the wrench thrown, as Crouch + Square would (on the run the mod's toss, standing the game's
-// own throw: the caller's, crouch.ipp); it presses no game button itself.
+// Throw: the wrench thrown, as Crouch + Square would (the mod's toss, or with Wrench/Crouch on Going
+// Commando the game's own throw: the caller's, crouch.ipp); it presses no game button itself.
 enum class Action : std::uint8_t { HoldStrafe = 0, ToggleStrafe, Jump, Fire, Crouch, Aim, ToggleAim, Wrench, Throw, QuickSelect, None };
 constexpr int kActionCount = 11;
 
 struct ActionInfo {
     const char* value;  // the manifest's value
-    const char* name;   // the manifest's name (the menu capitalises each word)
+    const char* name;   // the manifest's name (the menu capitalizes each word)
 };
 
 // Each action is the game's own button (Jump Cross, Fire Circle, Crouch R1, Aim L1), named for what
@@ -151,18 +151,28 @@ struct Config {
     // L3 (the left stick pressed in), free in the game: an action of its own, Wrench Throw by default.
     Action l3 = Action::Throw;
     // The game's buttons the actions press, for a body other than Ratchet's (the Hypnomatic's
-    // robot): Fire and Wrench may swap, Crouch may press the wrench's button (the robot's Hypnomatic
-    // beam), and Aim may let the strafe go.
+    // robot): Fire and Wrench may swap, and Crouch may press the wrench's button (the robot's
+    // Hypnomatic beam).
     std::uint8_t fire_button = kCircle;
     std::uint8_t wrench_button = kSquare;
     bool crouch_is_wrench = false;
-    bool aim_releases_strafe = false;
     // Aim presses the game's L1 (its look). The Hypnomatic's robot's does not: the game's look stands
     // it still and takes the camera, so its Aim is the mod's own (camera.ipp zooms in).
     bool aim_to_game = true;
     // The face buttons Circle and Square swapped (the robot: its shot on Circle and its beam on
     // Square, as Ratchet's fire and wrench sit).
     bool swap_circle_square = false;
+
+    // Whether any of the mod's inputs is set to `action` (a shoulder another mod takes is not the mod's).
+    bool has(Action action) const {
+        for (int i = 0; i < kShoulderCount; ++i) {
+            if ((passed & (1u << i)) == 0 && actions[i] == action) return true;
+        }
+        for (const Action m : mouse) {
+            if (m == action) return true;
+        }
+        return l3 == action;
+    }
 };
 
 // The pressure byte of a face button.
@@ -184,9 +194,13 @@ enum class Gate {
 // The on/off actions' state, kept by the caller between reports: each switch, and which of its
 // inputs were held last time (a press is caught once).
 struct Latches {
+    static constexpr std::uint32_t kAllHeld = 0xFFFFFFFFu;
     bool strafe = false;
     bool aim = false;
-    std::uint32_t held = 0;  // the inputs (bits: the shoulders, L3, the mouse's buttons) held last report
+    // The inputs (bits: the shoulders, L3, the mouse's buttons) held last report. After a report that
+    // was not the hero's (Gate::Off) all count as held: one held through a menu, or pressed in it and
+    // still down when play is back, is no new press.
+    std::uint32_t held = 0;
     // Let go of the aim (a menu, a scene, the ship): it is not held across them.
     void release_aim() { aim = false; }
 };
@@ -215,7 +229,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     if (report == nullptr || size < 2 || gate == Gate::Off) {
         if (latches != nullptr) {
             latches->release_aim();
-            latches->held = 0;
+            latches->held = Latches::kAllHeld;
         }
         return out;
     }
@@ -279,13 +293,17 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     }
     if (latches != nullptr) {
         latches->held = held_now;
+        // A switch with no input set to it any longer (the buttons changed while it was on) is off:
+        // nothing could switch it back.
+        if (!config.has(Action::ToggleStrafe)) latches->strafe = false;
+        if (!config.has(Action::ToggleAim)) latches->aim = false;
         if (latches->strafe) toggle = !toggle;  // switched on: as Toggle strafe held
         if (latches->aim) {
             out.aim = true;
             aim = 0xFF;
         }
     }
-    out.strafe = gate == Gate::Active && config.lock_strafe != toggle && !(config.aim_releases_strafe && out.aim);
+    out.strafe = gate == Gate::Active && config.lock_strafe != toggle;
 
     // The shoulders are the mod's now (but those another mod takes, left as they are): all up, then
     // the ones its actions press.
@@ -518,7 +536,7 @@ inline std::optional<int> step_choice(Intent intent, int current, int count, int
     }
 }
 
-// Crouch: Deadlocked (dev notes rac4-wrench-throw.md). Going Commando crouches a running hero the
+// Wrench/Crouch: Deadlocked. Going Commando crouches a running hero the
 // moment R1 comes, and the run is lost; Deadlocked never crouches him on the run, so Crouch held on
 // the run is a modifier: with Jump it long jumps from the run, with Square it throws the wrench
 // (here the mod's toss: wrench_toss.hpp), and nothing stops him. So while he moves (or is in the
@@ -530,7 +548,7 @@ inline std::optional<int> step_choice(Intent intent, int current, int count, int
 class RunCrouch {
 public:
     static constexpr int kTap = 10;        // ticks held back that still make a tap
-    static constexpr int kTapReports = 2;  // reports a held-back tap is given afterwards
+    static constexpr int kTapReports = 2;  // reports a held-back tap is given afterward
 
     enum class R1 { Pass, Hide, Press };  // the game's R1 this tick: as it is, held back, or pressed
 

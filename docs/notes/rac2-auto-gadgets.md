@@ -172,7 +172,7 @@ options:
 - (b) No game calls: walk the moby list (AC already reads the table, AC/src/mod.cpp:2052, 2507-2515) with the tests
   above and our `game_line` for the LOS. Mask 2 needs passing as `mask_override`; check this against the camera
   mask. The cuboid exclusion (`IsPointInCuboid(pos, vars+0x1C)`) cannot be copied without the level's cuboid
-  table (unknown). Its cone uses the same scorer maths.
+  table (unknown). Its cone uses the same scorer math.
 
 **After equip, read the game's own fields (H).** For "ready to press", require `has(Swingshot)` and that the target
 the preview found is the one the game now reports (+0xAA4 / +0xAD0 / +0xB10 with its ready flag). If it is gone,

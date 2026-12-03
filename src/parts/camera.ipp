@@ -195,7 +195,7 @@ constexpr ByDisc kDrawnEye{0x001B5340, 0x001B52C0, 0x001B5340};      // vec: g_c
 constexpr ByDisc kDrawnForward{0x001B5570, 0x001B54F0, 0x001B5570};  // vec: the active camera's matrix row 0, the picture's forward
 constexpr float kRobotAimLength = 2.5f;  // the Hypnomatic's robot aiming: the camera this far in
 constexpr float kRobotZoomTicks = 9.0f;  // and the ease in or out (0.15 s)
-// Free Movement's ease into first person: this many ticks, the boom in along the view to the shortest,
+// Aim Movement's ease into first person: this many ticks, the boom in along the view to the shortest,
 // its hang point down to the first-person eye's height (the one view_from_camera gives the game).
 constexpr int kAimEaseTicks = 10;
 constexpr float kAimEaseEye = 1.5f;
@@ -454,22 +454,24 @@ bool moby_touching(const openrac::Mod& mod, const openrac::Memory& memory, V3 p,
 }
 
 // Ratchet faded to `alpha` (0x80 his own): his model, his items and what he wears, Clank on his back.
-// While faded it is given every tick, so an item drawn meanwhile fades too; a new level's mobys (or
-// the same level's made again) are given it once whatever it is.
+// While faded it is given every tick, so an item drawn meanwhile fades too. Never faded, nothing is
+// written (Standard's every tick; a new level's mobys come with their own).
 void fade_hero(const openrac::Mod& mod, const openrac::Memory& memory, int alpha) {
-    const auto loads = mod.play_status().loads;
-    if (loads != s.faded_loads) {
-        s.faded_loads = loads;
-        s.faded = -1;
-    }
     if (alpha == 0x80 && s.faded == 0x80) return;
-    if (loads != s.backpack_loads) {
-        s.backpack_loads = loads;
+    // Clank on his back: the one found, while it is still him (a new level's mobys, or his place
+    // given to another, are not); else looked for, each half second a fade lasts without him.
+    const auto clank = [&](gaddr m) {
+        return moby_live(memory, m) && memory.read<std::int16_t>(m + kMobyClass) == kClankOnBack;
+    };
+    if (!clank(s.backpack)) {
         s.backpack = 0;
-        for (const gaddr m : moby_table(mod, memory)) {
-            if (memory.read<std::uint8_t>(m + 0x20) < 0x80 && memory.read<std::int16_t>(m + kMobyClass) == kClankOnBack) {
-                s.backpack = m;
-                break;
+        if (alpha != 0x80 && s.frame_no >= s.backpack_seek) {
+            s.backpack_seek = s.frame_no + 30;
+            for (const gaddr m : moby_table(mod, memory)) {
+                if (clank(m)) {
+                    s.backpack = m;
+                    break;
+                }
             }
         }
     }
@@ -494,9 +496,9 @@ void fade_hero(const openrac::Mod& mod, const openrac::Memory& memory, int alpha
 // tick then looks along the boom exactly. (Pressed against something, Oozla's tall platforms, his
 // steps come and go and that guess missed him by up to 0.3: close in, the view turned 10-14 degrees
 // back and forth every few ticks.) On a build without it, align_view's guess stands.
-bool g_view_hook = false;
 void view_hook_after(std::uint32_t camera) {
-    if (s.mod == nullptr || s.view_state == 0 || s.view_tick + 1 < s.frame_no || !s.boom_owned) return;
+    // (Only in the tick after one the boom wrote the camera in: on_frame, where it writes, follows each tick.)
+    if (s.view_state == 0 || s.view_tick != static_cast<long long>(s.frame_no) || !s.boom_owned) return;
     const auto memory = s.mod->memory();
     const gaddr state = memory.read<gaddr>(camera + kCamState);
     if (state != s.view_state) return;  // another camera than the boom's
@@ -616,7 +618,9 @@ void hold_springs(bool hold) {
 void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, float pitch) {
     const gaddr state = memory.read<gaddr>(camera + kCamState);
     if (state == 0) return;
-    const bool game_has_it = s.stick_live || !mod_camera_here(mod, memory, camera);
+    // (Called only where the boom is the view, frame.ipp.) The right stick still the game's this tick
+    // (the view just came back to the boom with it pushed): taken afresh from the game's camera next tick.
+    const bool game_has_it = s.stick_live;
     if (game_has_it) {
         fade_hero(mod, memory, 0x80);
         s.boom_owned = false;
@@ -636,8 +640,10 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     const V3 orbit = fr.to_local(read_v3(memory, state + kStateOrbits[1]));
     const float ground = std::sqrt(orbit.x * orbit.x + orbit.y * orbit.y);
     if (!s.boom_owned) {
-        // Taken at once, from where the game's camera is (after a scene, a swing, Clank: no stock
-        // camera until the player turns it, as Up Your Arsenal hands back).
+        // Taken at once, from where the game's camera is (the first time, on a change to Modern, and
+        // where the view came back with the right stick pushed). Otherwise the boom keeps its own
+        // lift and length across the game's cameras, and takes the game's direction only on a jump
+        // of it (kAutoJump, below).
         s.boom_lift = std::atan2(orbit.z, ground);
         s.boom_length = std::sqrt(ground * ground + orbit.z * orbit.z);
         s.boom_owned = true;
@@ -680,8 +686,14 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         s.boom_yaw = game_yaw;
     } else {
         s.boom_yaw += s.boom_turn;
-        const float jump = wrap_pi(game_yaw - (s.boom_yaw_written + s.boom_turn));
-        if (std::fabs(jump) > per_tick(kAutoJump) && s.fp_grace == 0 && s.last_want >= kStuckLength) {
+        // OpenRAC's own mouse and gyro turn the game's orbit too, inside the tick, by the turn the
+        // mod reads for itself: that much of it is no jump of the game's (a fast flick of the mouse,
+        // past kAutoJump in a tick, was taken for one, and the boom given the turn twice). The turn
+        // read for the tick just run, or this one's (the gyro's, where it is read off the camera).
+        const float turned = wrap_pi(game_yaw - (s.boom_yaw_written + s.boom_turn));
+        float jump = std::fabs(turned);
+        for (const float own : {s.builtin_turn_before, s.builtin_turn}) jump = std::fmin(jump, std::fabs(wrap_pi(turned - own)));
+        if (jump > per_tick(kAutoJump) && s.fp_grace == 0 && s.last_want >= kStuckLength) {
             s.boom_yaw = game_yaw;
         }
     }
@@ -820,7 +832,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     // Coming in close (by last tick's length): toward his eyes, eased and rate-limited, never lower
     // than his eyes (a roof may have brought it down further already).
     {
-        const float L = s.boom_owned ? s.boom_length : distance;
+        const float L = s.boom_length;  // (the boom's own by here)
         const float t = std::clamp((kCloseFrom - L) / (kCloseFrom - kCloseTo), 0.0f, 1.0f);
         const float want_drop = (kHangHeight - kCloseEye) * t * t * (3.0f - 2.0f * t);
         s.close_drop += std::clamp(want_drop - s.close_drop, -per_tick(kCloseRate), per_tick(kCloseRate));

@@ -122,8 +122,11 @@ kCollLineV200/V101 tables came from the same files (row `func_002761F8`). In the
 discs and every level, CollSphere = CollLine + 0x1060, the moby query (§5) = CollLine + 0x2C38, and
 func_00276158 (the octree cell lookup) = CollLine − 0xA0.** On the v2 disc I checked every level L00-L26:
 the copy starts with the VU word 0x4A2004D8, and its `lui t7 / addiu t7` at **+0x04/+0x08** decode to the
-same block as CollLine's +0x14/+0x18, which equals kCollBlockV200. L30 is not in the ISO's level
-archives that tools/levels.py reads, so it was not checked.
+same block as CollLine's +0x14/+0x18. L30 is not in the ISO's level archives that tools/levels.py
+reads, so it was not checked there. (CollLine's own +0x14/+0x18 were later read in the running game
+in every level that has one, L30 too, on all three discs: the `lui/addiu` is there in each, so the
+tables of blocks the mod once carried for a level without them, kCollBlockV200 and kCollBlockPal,
+were never reached and went in 0.3.1.)
 
 ```cpp
 constexpr gaddr kCollSphereV200[31] = {   // = kCollLineV200[i] + 0x1060
@@ -145,7 +148,7 @@ constexpr gaddr kCollHitV101[31] = {      // = kCollLineV101[i] + 0x2C38
 ```
 Results block, three equivalent ways:
 1. Decode the `lui/addiu` at CollSphere+0x04/+0x08 (opcodes 0x0F/0x09).
-2. Reuse kCollBlockV200 or CollLine's decode.
+2. Reuse CollLine's decode.
 3. `mod.relocate(v2 ? 0x1BAF00 : 0x1BAF80)`. The exe addresses are relocated (H): the native body
    computes its block exactly this way (`openrac_relocate_data(0x1baf00)` in func_00277268,
    `0x1baf80` in the ntsc build), and the API's relocate_data is the same range check plus call.
@@ -383,7 +386,7 @@ static bool sweep_triangle(V3 A, V3 d, float r, V3 v0, V3 v1, V3 v2, float& t_be
 }
 ```
 (V3 with +, −, ×scalar, dot and cross, as in mod.cpp.) Cost: 1-2 game calls per piece, plus cheap host
-maths over at most 63 triangles.
+math over at most 63 triangles.
 
 ### 7c. Cheap alternative: the game's own way
 Sample CollSphere along the path the way the arm sweep does (§4: 6 spheres growing 0.35 → 0.85). Or use
@@ -415,7 +418,7 @@ otherwise d = |P − closest|, and you have contact when d ≤ r + ε, else adva
     max 1.0); src/game/00287BD8.c:61 (camera turn ease, 0.000582 rad/tick², max 0.0524 rad/tick).
   - Note: it never zeroes speed by itself, so with error exactly 0 and speed ≠ 0 it dithers by ±brake.
     UYA's version snaps instead.
-  - **Re-implement it in C++** rather than calling the game (pure maths, no guest memory needed).
+  - **Re-implement it in C++** rather than calling the game (pure math, no guest memory needed).
 - `ApproachValue` func_002AA2E8 (src/game/002A7750.c:833): `float (float *v, float target, float step)`:
   move by at most step, return |remaining|.
 - The follow camera's own easing is the spring `math_step_spring_damper_clamped` func_002702C8

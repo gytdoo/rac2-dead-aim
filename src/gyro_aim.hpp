@@ -6,7 +6,7 @@
 // OpenRAC's built-in gyro would; only the names follow this repository (members end in an
 // underscore, the gyro button is this file's Button rather than an SDL_GamepadButton number).
 //
-// Each sample goes through: the gyro's resting offset (learnt while the controller lies still),
+// Each sample goes through: the gyro's resting offset (learned while the controller lies still),
 // the space (which twist turns the camera), a dead zone, a soft smoothing of the smallest motion
 // (hand shake), then the sensitivity. The camera turns by what comes out: at sensitivity 1, as far
 // as the controller turned. SDL's axes (SDL_sensor.h): x right, y up, z toward the player; a turn
@@ -56,11 +56,6 @@ enum class Button : std::uint8_t {
     Paddle4,        // "paddle4": the lower left paddle
     Touchpad,       // "touchpad": the PS4 and PS5 touchpad click
 };
-
-// A button's bit in a set of held buttons, none for Button::None.
-constexpr std::uint16_t button_bit(Button b) {
-    return b == Button::None ? 0 : static_cast<std::uint16_t>(1u << static_cast<unsigned>(b));
-}
 
 // The gyro button's setting: SDL's name for a gamepad button, Button::None for "none" or any other
 // text (as OpenRAC's gyro_button_of gives -1).
@@ -323,7 +318,7 @@ public:
         yaw_ = pitch_ = 0.0f;
     }
 
-    // A new controller, or none: all learnt state starts over.
+    // A new controller, or none: all learned state starts over.
     void reset() {
         const GyroOptions options = options_;
         *this = GyroAim{};

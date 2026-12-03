@@ -146,7 +146,7 @@ update function, then its gun class, then where it aims from (source, file:line)
   -> AimAndSpawnBeamWithMuzzleFlashes, class 3076): +0x760 (L00_003A3B58-g8.c:37-51; L00_003E4508-g8.c:43-53).
   Same limit and fix. H.
 - **Seeker Gun** (seeker_gun_update -> hero_fire_effect_from_facing, class 1486): +0x760 (L00_003AB8B8.c:38-44). Its
-  seeker (3329) homes afterwards. Same limit and fix. H.
+  seeker (3329) homes afterward. Same limit and fix. H.
 - **HK-22** (hk22_update, class 3310): +0x760 (L00_003F3D70-g8.c:74-82). Same limit and fix. H.
 - **Plasma Storm** (charged_beam_weapon_update, class 1482): +0x760 (L00_003A0F30-eye.c:186-192; v2 0x3A2884). Same
   limit and fix. H.
@@ -226,7 +226,7 @@ write_v3(memory, kHeroWeaponBasis + 0x20, up);   memory.write<float>(kHeroWeapon
 - Result: the rays and the visuals both center on the crosshair, with vanilla first-person spread. A lock (+0x1450)
   still wins, as in vanilla.
 - The same write window as the mod's lob row: after on_frame, read by the next tick's weapon update, replaced by
-  hero_update_items_frame afterwards.
+  hero_update_items_frame afterward.
 - Side effects:
   - The muzzle effects that read these rows turn with the aim (SpawnLayeredParticleBurst,
     part_spawn_fragment_fan_and_smoke, weapon_spawn_muzzle_burst). That is good.

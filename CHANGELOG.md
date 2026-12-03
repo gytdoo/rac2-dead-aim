@@ -2,7 +2,9 @@
 
 ## 0.3.1
 
-A smaller library that holds only what the mod uses, after the mod index held 0.3.0 for review.
+A pass over the whole mod after 0.3.0: fixes for aiming, the toggle buttons, the wrench throw and the
+menu, and a library half the size that holds only what the mod uses. It also answers the review
+that held 0.3.0 on OpenRAC's mod index.
 
 ### Why 0.3.0 was held
 
@@ -16,10 +18,84 @@ A smaller library that holds only what the mod uses, after the mod index held 0.
   but its code was still in the file. The functions that start programs are general ones of SDL's
   that Dead Aim never calls.
 - **What it means for 0.3.0**: it does not watch the keyboard or the screen, and starts no programs.
+  It was withdrawn from the index all the same, on 2026-12-03, so that this version is checked on
+  its own.
 - **The fix**: the raw input driver is no longer built in, and neither is SDL's table of all its
-  functions, which had kept the unused ones in the file. The gyro is read as before.
+  functions, which had kept the unused ones in the file. Windows' other ways to a controller that
+  give no gyro (XInput, Windows Gaming Input, GameInput) are left out as well, and so is SDL's video
+  side. The gyro is read as before.
 - **What remains**: the index still lists the mod as loading code at run time. That is SDL opening the
   system's own controller libraries, which the gyro needs.
+- **So that it stays fixed**: every build's libraries are now read the way the index reads them
+  (`tools/check_imports.py`), and one that would be held fails the build before a version is tagged.
+
+### The library and the gyro's reader
+
+- **Half the size**: Linux's library is 1.2 MB, from 2.6 MB in 0.3.0.
+- **It rests while no gyro is wanted**: it looks at the controllers every 50 ms instead of every 2,
+  and its turn is not read at all under the Standard camera on development builds (OpenRAC turns
+  that one itself) or beside Steam Deck Pack.
+- **More controllers without a gyro are left to OpenRAC alone** (Stadia, Shield, Luna and the
+  Nintendo Classic pads), and SDL's environment variables can no longer switch them back on.
+- **Closing the game** stops the reader for good; it could be started again by a late call.
+
+### Aiming and the camera
+
+- **Aim Assist in first person** (Aim Movement: On) slows and follows at the enemy under the
+  crosshair. It measured from the third-person camera, which stays behind while Aim is held, so it
+  took hold of little there. The same view now decides when the Pulse Rifle's and Vaporizer's
+  crosshair blinks on a target.
+- **A fast flick of the mouse or gyro** on development builds is no longer taken for one of the
+  game's own camera cuts, which gave the camera the turn twice.
+- **A cutscene that starts while the camera is in close** shows Ratchet whole, not faded.
+- **Leaving first-person aim on a planetoid** sets the camera by the ground Ratchet stands on then,
+  not the ground where the aim began.
+- **OpenRAC's own mouse and gyro settings** (development builds) are read from wherever OpenRAC
+  keeps its data, on every system. 0.3.0 looked in one Linux folder, and went by the settings as
+  they were when the game started where the file was elsewhere. To find the file, Dead Aim asks
+  OpenRAC for its own data folder, so an empty `mod-data/rac2-dead-aim` folder appears there.
+
+### Buttons
+
+- **Toggle Strafe and Toggle Aim**: a button held through a menu, or pressed in the pause menu and
+  still down when play is back, no longer counts as a new press.
+- **A toggle left on when its button is given another action** switches off; nothing could have
+  switched it back.
+- **Leaving the pause menu while steering a bot** no longer blows the bot up with the Cross or
+  Triangle that closed the menu.
+
+### The wrench throw and Auto Gadgets
+
+- **Wrench Throw on a Gravity Boots surface**, with Wrench/Crouch on Deadlocked, throws with the
+  game's own throw. It did nothing there, or put the weapon away and brought it back.
+- **A throw given up before the wrench is out** no longer brings the wrench out afterward.
+- **A throw asked for where Ratchet cannot throw** is dropped. It could go off when he next could.
+- **Wrench Throw with an Auto Gadget in hand** gives back the weapon held before the gadget.
+- **Picking the weapon held before in the Quick Select while an Auto Gadget is out** is taken as the
+  player's choice: Auto Gadgets leaves it in hand.
+- **Pausing in the middle of a Wrench Throw press** (Wrench/Crouch on Going Commando) no longer
+  carries the press into the menu.
+
+### The menu
+
+- **Sliders stop at their ends** on the drawn page: one step past Aim Assist's highest went round to
+  Off. Cross still steps a slider round.
+- **Restore Defaults** asks "Restore every Dead Aim setting?", which is what it does.
+- **The launcher's settings page** uses the menu's names (Style, Position), and its mouse and gyro
+  sections say which OpenRAC they are for: the 1.1.0 release. Newer builds use OpenRAC's own.
+- **The controller drawing** no longer draws 746 invisible rectangles each frame.
+- **The previews keep their smoothness** however long the game has been open; their clock lost
+  precision by the hour.
+- **The page reads the game's font and shapes more carefully**: it waits for both to be in memory,
+  and checks that each piece lies inside the game's memory before reading it.
+
+### Under the hood
+
+- Removed: two tables of addresses the mod never reached (checked in every level of all three
+  discs), an unused gyro helper, a setting's leftover switch, and the help lines of pages that show
+  none.
+- The build fails if the version in the manifest and the one the menu shows differ, and the tests
+  check that every text of the menu has its line in each language.
 
 ## 0.3.0
 
@@ -222,7 +298,7 @@ A new menu, more camera settings, the Modern camera in the arenas, true aim on c
   framing, closer in (about 4.7) and looking 6.3 degrees down at the ground ahead.
 - **Invert Camera** (new): Off, Vertical, Horizontal or Both. It reads and sets the game's own
   Options → Camera rows (Up/Down and Left/Right movement), so the two always agree. A new game
-  starts on **Both** (up looks up, left looks left: the game as it comes has both the other way); a
+  starts on **Both** (up looks up, left looks left: as the game shipped, both are the other way); a
   loaded save keeps its own. The Modern camera, and the mouse and gyro turning the game's cameras,
   read Left/Right as the game's own camera does.
 - **Vertical Sensitivity** is one slider, 30 to 200 percent of the turning speed, with Deadlocked's
@@ -272,7 +348,7 @@ A new menu, more camera settings, the Modern camera in the arenas, true aim on c
 ## 0.1.2
 
 - Auto Gadgets: the Tractor Beam keeps hold of what it carries through a jump (it let go at once),
-  and when it does let go with Fire held, your weapon comes back without firing.
+  and when it does let go with Fire held, the weapon comes back without firing.
 - Fixed: with the game's first-person option on, L1 and L2 were held back in menus and scenes too.
 - Planetoids: first person stays level through a vendor or a lift too, and a respawn no longer turns
   the view. The Classic camera leaves the game's own first person as it is there.
@@ -282,7 +358,7 @@ A new menu, more camera settings, the Modern camera in the arenas, true aim on c
 Planetoids and first person.
 
 - Planetoids: first person (holding Aim, or with the game's first-person option on) stays level with
-  the planetoid's surface as you walk round. The game's own keeps its view fixed and tips toward the
+  the planetoid's surface as Ratchet walks round. The game's own keeps its view fixed and tips toward the
   ground, then off into space. Holding Aim there now goes into first person, as everywhere else.
 - Planetoids: shots go where the crosshair points, up and down included, instead of always along the
   ground. In flight they keep their angle to the surface, as the game's own first-person shots do.
@@ -303,9 +379,9 @@ launcher.
   and Crouch + Square throws the wrench while running), **Joe Wrench** (the throw in the air too),
   or **Standard** (the game's crouch).
 - Auto Gadgets: Fire at a gadget's target uses the Swingshot, Dynamo, Tractor Beam, Thermanator or
-  Hypnomatic, then switches back to your weapon.
+  Hypnomatic, then switches back to the weapon.
 - Fire also shoots turrets and detonates a thrown Spiderbot or Visibomb, and the Hypnomatic's robot
-  uses your layout.
+  uses the same layout.
 - The game's own controls stay in water, at cranks and vendors, in vehicles, and as Clank or Giant
   Clank.
 
@@ -319,7 +395,7 @@ launcher.
 - Aim Control: **Free Movement** (hold Aim for first person and keep walking; with the game's
   first-person option on, Aim switches to third person instead) or **Standard**.
 - Deadlocked's five stick speeds. Holding the stick fully sideways turns faster.
-- Vertical sensitivity: Deadlocked's, Up Your Arsenal's, or your own.
+- Vertical sensitivity: Deadlocked's, Up Your Arsenal's, or a custom one.
 - Aim assist with Deadlocked's or Up Your Arsenal's values. The mouse and gyro are not affected.
 - In tight spaces the camera moves in close and Ratchet fades out.
 

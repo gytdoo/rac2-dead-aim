@@ -143,13 +143,6 @@ struct Pen {
         if (dry || image == 0 || !game_font) return;
         o->image(o->context, image, cx, cy, w, h, angle, c);
     }
-    // The part (u0, v0)-(u1, v1) of a picture of the mod's over the box, tinted.
-    void picture_uv(int image, float x, float y, float w, float h, float u0, float v0, float u1, float v1, std::uint32_t c) const {
-        if (dry || image == 0 || !game_font) return;
-        const float xy[8] = {x, y, x + w, y, x, y + h, x + w, y + h};
-        const float uv[8] = {u0, v0, u1, v0, u0, v1, u1, v1};
-        o->image_quad(o->context, image, xy, uv, c);
-    }
     // A picture of the mod's over the box, tinted.
     void picture(int image, float x, float y, float w, float h, std::uint32_t c) const {
         picture_part(image, x, y, w, h, 0, 0, 1, 1, c);
@@ -242,12 +235,6 @@ struct Pen {
         if (w / ax < h) on_pixels(x, x1, px_x);
         else on_pixels(y, y1, px_y);
         rect(x, y, x1 - x, y1 - y, c);
-    }
-    void edge(float x, float y, float w, float h, float t, std::uint32_t c) const {
-        rect(x, y, w, t, c);
-        rect(x, y + h - t, w, t, c);
-        rect(x, y + t, t * ax, h - 2 * t, c);
-        rect(x + w - t * ax, y + t, t * ax, h - 2 * t, c);
     }
     // Text in the game's font (the page is drawn only with it), in the mixed case its menus use.
     float width(float h, const std::string& utf8) const {
@@ -421,7 +408,6 @@ ArtAnchors draw_dualsense(const Pen& p, float cx, float cy, float k, std::uint32
     const float ox = cx - art::kPadW * cell * p.ax / 2, oy = cy - art::kPadH * cell / 2;
     std::uint32_t color[art::kSlotCount] = {};
     // Flat dark slate, as the game's Help > Controls draws its controller.
-    color[art::kGlow] = 0x00000000u;
     color[art::kEdge] = 0x1E242BFFu;
     color[art::kBodyTop] = 0x48515CFFu;
     color[art::kBodyMid] = 0x424A54FFu;
@@ -470,7 +456,7 @@ ArtAnchors draw_dualsense(const Pen& p, float cx, float cy, float k, std::uint32
     return a;
 }
 
-// ---- The page in the game's own art (OpenRAC 1.41 and newer) ----
+// ---- The page in the game's own art (mod interface 1.41 and newer) ----
 // The helpers below draw with the game's 2D models (Pen::shape, nine-sliced for frames so every
 // edge is as thick), its font, its HUD's pictures and the mod's own art and screenshots.
 
@@ -618,16 +604,18 @@ void art_grid(const Pen& p, float x, float y, float w, float h) {
     for (float gy = y0 + cell; gy < y1 - 2; gy += cell) p.hair(x0, gy, x1 - x0, 0.6f, 0x8FC4FF22u);
 }
 
-// Seconds since the page first drew, for its animations.
+// Seconds since the page first drew, for its animations. (A double: a float's steps grow with the
+// hours the game has been open, and the previews, played by the time between two frames, would
+// stutter after a day of it.)
 #ifdef DEAD_AIM_TEST_CLOCK
 // Test builds only: the page's clock is its frames drawn, a 60th of a second each, so pictures of
-// an animation taken by the tick are the same each run (dev/bench/menu_shots.py).
+// an animation taken by the tick are the same each run.
 int g_test_frames = 0;
-float art_clock() { return static_cast<float>(g_test_frames) / 60.0f; }
+double art_clock() { return g_test_frames / 60.0; }
 #else
-float art_clock() {
+double art_clock() {
     static const auto start = std::chrono::steady_clock::now();
-    return std::chrono::duration<float>(std::chrono::steady_clock::now() - start).count();
+    return std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
 }
 #endif
 

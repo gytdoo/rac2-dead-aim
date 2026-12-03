@@ -28,15 +28,26 @@ if(NOT OpenRACMod_DIR)
 endif()
 find_package(OpenRACMod 1.20 REQUIRED)
 
+# The version is written twice (the manifest's, and the one the menu shows): the two kept the same.
+file(READ "${CMAKE_CURRENT_SOURCE_DIR}/openrac-mod.json" manifest)
+string(JSON manifest_version GET "${manifest}" version)
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/src/mod.cpp" shown_version REGEX "^#define DEAD_AIM_VERSION ")
+if(NOT shown_version MATCHES "\"${manifest_version}\"")
+  message(FATAL_ERROR "openrac-mod.json says version ${manifest_version}, src/mod.cpp says: ${shown_version}")
+endif()
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS openrac-mod.json src/mod.cpp)
+
 openrac_add_mod(rac2_dead_aim MANIFEST openrac-mod.json SOURCES src/mod.cpp src/stb_image_impl.cpp)
 # The sources are UTF-8 (the menu's languages); Visual Studio's compiler takes them for Windows-1252.
 if(MSVC)
   target_compile_options(rac2_dead_aim PRIVATE /utf-8)
 endif()
 # The NDK builds with debug info in every configuration: the Android library stripped (about 13
-# times smaller).
+# times smaller). Linux's release library too (its symbol table, a tenth of it, is no use to the game).
 if(ANDROID)
   target_link_options(rac2_dead_aim PRIVATE -s)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_link_options(rac2_dead_aim PRIVATE "$<$<CONFIG:Release>:-s>")
 endif()
 
 # The gyro reader (src/gyro_sdl.cpp) has an SDL of its own, the version OpenRAC is built with: only its
@@ -51,10 +62,12 @@ if(NOT ANDROID)
   foreach(off SDL_SHARED SDL_TEST_LIBRARY SDL_TESTS SDL_EXAMPLES SDL_INSTALL SDL_AUDIO SDL_VIDEO SDL_GPU SDL_RENDER
               SDL_CAMERA SDL_DIALOG SDL_TRAY SDL_HAPTIC SDL_POWER SDL_DBUS SDL_IBUS SDL_LIBURING
               SDL_VIRTUAL_JOYSTICK
+              SDL_SENSOR  # (a controller's gyro comes with its HIDAPI driver, not through this)
+              SDL_XINPUT  # (no gyro: with it SDL starts a thread and a message window of its own)
               SDL_HIDAPI_LIBUSB)  # (libusb takes a controller for itself, from OpenRAC)
     set(${off} OFF CACHE BOOL "" FORCE)
   endforeach()
-  foreach(on SDL_STATIC SDL_JOYSTICK SDL_HIDAPI SDL_SENSOR SDL_UNIX_CONSOLE_BUILD)
+  foreach(on SDL_STATIC SDL_JOYSTICK SDL_HIDAPI SDL_UNIX_CONSOLE_BUILD)
     set(${on} ON CACHE BOOL "" FORCE)
   endforeach()
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux")  # (without it SDL builds all the same, and finds no gyro)
@@ -72,6 +85,9 @@ if(NOT ANDROID)
     "$<IF:$<C_COMPILER_ID:MSVC>,/FI${beside}/beside.h,SHELL:-include ${beside}/beside.h>")
   set_source_files_properties("${sdl}/src/joystick/hidapi/SDL_hidapi_ps4.c" "${sdl}/src/joystick/hidapi/SDL_hidapi_ps5.c"
     TARGET_DIRECTORY SDL3-static PROPERTIES COMPILE_DEFINITIONS "SDL_HIDAPI_SendRumbleAndUnlock=DeadAim_QuietSend;SDL_HIDAPI_SendRumble=DeadAim_QuietRumble")
+  # SDL's assertion prompt is the one thing that held its video side in the library (beside.c).
+  set_source_files_properties("${sdl}/src/SDL_assert.c"
+    TARGET_DIRECTORY SDL3-static PROPERTIES COMPILE_DEFINITIONS "SDL_ShowMessageBox=DeadAim_NoMessageBox")
   target_sources(rac2_dead_aim PRIVATE src/gyro_sdl.cpp src/sdl/beside.c)
   target_link_libraries(rac2_dead_aim PRIVATE SDL3-static)
   # Only what the reader uses of it is kept.
@@ -92,3 +108,9 @@ foreach(test controls_test gyro_test)
   target_compile_features(${test} PRIVATE cxx_std_17)
   add_test(NAME ${test} COMMAND ${test})
 endforeach()
+# Every text the menu shows has its line in each language (tools/check_words.py).
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME menu_words COMMAND "${Python3_EXECUTABLE}" -X utf8 tools/check_words.py
+           WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+endif()

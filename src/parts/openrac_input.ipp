@@ -8,8 +8,8 @@
 // pad's. So the mod leaves the mouse and that gyro to it everywhere it works, and fills in only
 // where the mod's camera would throw its turn away: Modern's third-person boom (which owns its
 // direction). There it turns as OpenRAC would, by OpenRAC's own settings (kbm::DirectLook: 0.0015
-// rad a pixel), read as the built-in reads them this run (mod_setting), else from its `kbm_<key>`
-// lines in the settings file.
+// rad a pixel), read from its `kbm_<key>` lines in the settings file (OpenRAC writes a change there at
+// once), else as the built-in read them at the start of this run (mod_setting).
 
 // The built-in's index among the loaded mods (mod_entry), -1 none; found once.
 int kbm_index(const openrac::Mod& mod) {
@@ -43,9 +43,10 @@ std::string kbm_live(const openrac::Mod& mod, const char* key) {
     return "";
 }
 
-// The port's settings file: its --settings, else the launcher's (the home's share folder), else the
-// data folder's. The places are worked out once; until one of them has the file (OpenRAC writes it
-// at its first change), each call looks again.
+// The port's settings file: its --settings, else the one in OpenRAC's data folder (the mod's own
+// folder, data_dir, is two below it: wherever this system and its player keep it), else the home's
+// share folder, else the folder it runs in. The places are worked out once; until one of them has
+// the file (OpenRAC writes it at its first change), each call looks again.
 std::string kbm_settings_path(const openrac::Mod& mod) {
     static std::string found;
     static std::vector<std::string> tries;
@@ -68,6 +69,7 @@ std::string kbm_settings_path(const openrac::Mod& mod) {
                 if (args[i] == "--settings") tries.push_back(args[i + 1]);
             }
         }
+        if (const std::string own = mod.data_dir(); !own.empty()) tries.push_back(own + "/../../settings/" + game + ".ini");
         if (const char* home = std::getenv("HOME")) tries.push_back(std::string(home) + "/.local/share/openrac/settings/" + game + ".ini");
         tries.push_back("settings/" + game + ".ini");
     }
@@ -75,14 +77,15 @@ std::string kbm_settings_path(const openrac::Mod& mod) {
         if (FILE* f = std::fopen(t.c_str(), "r")) {
             std::fclose(f);
             found = t;
+            mod.info("OpenRAC's mouse and gyro settings: " + found);
             break;
         }
     }
     return found;
 }
 
-// OpenRAC's mouse and gyro settings, at once and then every second: as the built-in reads them,
-// else the file's. None while there is no built-in (older OpenRAC).
+// OpenRAC's mouse and gyro settings, at once and then every second: the file's, else as the
+// built-in read them. None while there is no built-in (older OpenRAC).
 void kbm_refresh(const openrac::Mod& mod) {
     if (!g_builtin_known) {
         g_builtin_known = true;
@@ -122,7 +125,8 @@ void kbm_refresh(const openrac::Mod& mod) {
         const std::string v = get(key);
         char* end = nullptr;
         const float x = std::strtof(v.c_str(), &end);
-        return !v.empty() && end != v.c_str() && std::isfinite(x) ? x : fallback;
+        // (Far past anything OpenRAC's own menu sets: a file edited by hand stays a turn that can be made.)
+        return !v.empty() && end != v.c_str() && std::isfinite(x) ? std::clamp(x, -1000.0f, 1000.0f) : fallback;
     };
     const auto yes = [&](const char* key, bool fallback) {
         const std::string v = get(key);

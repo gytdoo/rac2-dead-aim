@@ -106,29 +106,9 @@ def path(pts):
     return "M" + " L".join(f"{x:.1f},{y:.1f}" for x, y in pts) + " Z"
 
 
-def shard(pts, fill="url(#metal)"):
-    return (f'<path d="{path(pts)}" fill="{fill}" stroke="{WHITE}" stroke-width="12" stroke-linejoin="miter" '
-            f'paint-order="stroke"/>')
-
-
-def meet(a0, a1, b0, b1):
-    """Where the line through a0, a1 meets the one through b0, b1."""
-    d1 = (a1[0] - a0[0], a1[1] - a0[1])
-    d2 = (b1[0] - b0[0], b1[1] - b0[1])
-    den = d1[0] * d2[1] - d1[1] * d2[0]
-    t = ((b0[0] - a0[0]) * d2[1] - (b0[1] - a0[1]) * d2[0]) / den
-    return (a0[0] + d1[0] * t, a0[1] + d1[1] * t)
-
-
-def arc(cx, cy, r, a0, a1, n=24):
-    """Points on a circle from angle a0 to a1 (degrees, y down)."""
-    return [(cx + r * math.cos(math.radians(a0 + (a1 - a0) * i / n)), cy + r * math.sin(math.radians(a0 + (a1 - a0) * i / n)))
-            for i in range(n + 1)]
-
-
 def poly_paths(geom):
     """A shapely (multi)polygon as one SVG path (holes as further rings)."""
-    from shapely.geometry import MultiPolygon, Polygon
+    from shapely.geometry import Polygon
     polys = [geom] if isinstance(geom, Polygon) else list(getattr(geom, "geoms", []))
     out = []
     for p in polys:
@@ -137,15 +117,14 @@ def poly_paths(geom):
     return " ".join(out)
 
 
-def emblem(tx=0, ty=0, two_tone=True):
+def emblem(tx=0, ty=0):
     """The emblem in a 1000x760 box (center x 500), moved by tx, ty, built as Deadlocked's mark is:
     a rim round the outline, a light ground inside, and on it dark pieces, each apart from the next
     and from the rim by the same light gap: the diamond in the middle holding the crosshair; under
     it the chevron body, notched round the diamond's point, with the glowing V set inside it (dark
     all round the V); and in each wing a long shard toward the tip and a slanting bar between it and
     the body. (Needs shapely.)"""
-    from shapely.geometry import LineString, Point, Polygon
-    from shapely.ops import unary_union
+    from shapely.geometry import Point, Polygon
     right = [(500, 60), (548, 192), (612, 236),    # the crown: a sword's point, then its shoulder
              (924, 190), (690, 404),               # a wing, swept up and out to a sharp tip, then back in
              (652, 448), (500, 652)]               # down to the chin
@@ -298,8 +277,6 @@ def main():
     write("logo", svg(1282, 850, "59 30 1282 850", emblem(200, 0) + word), 1282)
     # The emblem alone.
     write("emblem", svg(1000, 668, "0 30 1000 668", emblem()), 1000)
-    if os.environ.get("LOGO_VARIANTS"):
-        write("emblem-one-tone", svg(1000, 620, "0 42 1000 620", emblem(two_tone=False)), 1000)
     # The wordmark alone.
     word, w, h = wordmark(lambda w: 60, 60, 1.75, "word")
     write("wordmark", svg(int(w + 120), int(h + 90), f"0 0 {int(w + 120)} {int(h + 90)}", word), int(w + 120))

@@ -88,14 +88,15 @@ void on_pad(int port, std::uint8_t* report, int size) {
     const bool in_play = mod.play_status().phase == OPENRAC_PLAY_PLAYING && memory.read<std::int32_t>(kPadMode) == 0;
     const std::int16_t glove_class = remote ? bot_glove(memory) : 0;
     const bool bot = glove_class != 0;
-    // The buttons held since before the bot was steered (remote_bot).
+    // The buttons held since before the bot was steered, or since a pause while it was (remote_bot):
+    // the Cross or Triangle that left the pause menu blows up no bot.
     static bool bot_was = false;
     static std::uint8_t stale[2] = {0, 0};
     if (size >= 2) {
         const std::uint8_t down[2] = {static_cast<std::uint8_t>(~raw_high), static_cast<std::uint8_t>(~raw_low)};
         for (int i = 0; i < 2; ++i) stale[i] = !bot ? 0 : bot_was ? static_cast<std::uint8_t>(stale[i] & down[i]) : down[i];
     }
-    bot_was = bot;
+    bot_was = bot && in_play;
     if ((s.in_turret || remote) && in_play && gate == strafe::Gate::Off) {
         // Steering a bot, Triangle opens no Quick Select: it is the mod's (it blows the bot up), and
         // only Start leaves the report raw.
@@ -126,8 +127,10 @@ void on_pad(int port, std::uint8_t* report, int size) {
         }
     }
     if (form == 0) auto_pad(report, size, gate);
-    // Crouch: Deadlocked's on the run, and the wrench toss (crouch_pad). In play only.
+    // Crouch: Deadlocked's on the run, and the wrench toss (crouch_pad). In play only: the game's own
+    // throw being pressed for a Throw button stops where the report is a menu's.
     const bool on_foot = form == 0 && in_play && !menu && gate == strafe::Gate::Active;
+    if (!in_play || menu) g_toss.game_throw = 0;
     crouch_pad(mod, memory, report, size, s.crouch != CrouchMode::Standard && on_foot, done.throw_wrench && on_foot, done.strafe);
     s.aim_held = done.aim;
     // Aim with movement: the aim button asks for the other view (first person, or third person for a
@@ -142,7 +145,7 @@ void on_pad(int port, std::uint8_t* report, int size) {
         && (gate == strafe::Gate::Active
             || ((s.fp_active || s.tp_active || swinging) && gate == strafe::Gate::Busy));
     if (!done.aim) s.fp_refused = false;
-    // In the game's first person (the player's own, or Free Movement's) its L1 and L2 fire: the mod
+    // In the game's first person (the player's own, or Aim Movement's) its L1 and L2 fire: the mod
     // never holds them there in play, lock-strafe included (the game strafes in first person itself).
     if ((s.fp_want && !s.fp_refused) || s.fp_active || s.tp_active
         || (gate != strafe::Gate::Off && first_person_on(mod, memory))) {

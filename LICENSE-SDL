@@ -1,7 +1,9 @@
 SDL (Simple DirectMedia Layer) 3.4.18, by Sam Lantinga and contributors:
 https://github.com/libsdl-org/SDL. Dead Aim's desktop builds have it linked in, its source as
 released, to read controllers' gyro. src/sdl holds the few names Dead Aim gives it at build time so
-that it runs beside OpenRAC's own SDL. Its license:
+that it runs beside OpenRAC's own SDL, and CMakeLists.txt and src/sdl/beside.h leave out the parts
+Dead Aim has no use for (its table of all its functions, its video, audio and other subsystems, and
+on Windows the joystick drivers for controllers without a gyro). Its license:
 
 Copyright (C) 1997-2026 Sam Lantinga <slouken@libsdl.org>
   

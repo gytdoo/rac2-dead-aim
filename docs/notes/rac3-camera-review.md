@@ -304,7 +304,7 @@ feels the camera "push" him along the wall.
    along the boom.
 3. Fade by length: start at about 1.0 and reach alpha 0 (if alpha 0 draws nothing; test) by about 0.35. With the view
    along the boom he fills less of the frame, so the fade can start later than 1.3.
-4. Hang point: see the judgement below. Do not push it sideways off the wall while short (anchor_push): with an owned
+4. Hang point: see the judgment below. Do not push it sideways off the wall while short (anchor_push): with an owned
    view that only slides the picture.
 5. Recovery: as now (the 30-tick hold, then the UYA ease).
 

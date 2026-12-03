@@ -28,7 +28,7 @@ constexpr float kPi = 3.14159265358979323846f;
 // ---- OpenRAC's filter (gyro_aim.hpp), OpenRAC's tests/gyro_test.cpp ported ----
 //
 // A turn of the controller turns the camera by as much times the sensitivity; the resting offset
-// is learnt while it lies still, not while it turns slowly; the spaces pick the right twist; the
+// is learned while it lies still, not while it turns slowly; the spaces pick the right twist; the
 // button and the dead zone gate it. The same cases and numbers as OpenRAC's; only the button is
 // this repository's Button rather than an SDL_GamepadButton number.
 
@@ -132,7 +132,7 @@ void test_shake_or_turn_is_not_still() {
     GyroOptions o = on();
     o.auto_calibrate = true;
     g.set_options(o);
-    // A slow but steady turn (0.2 rad/s, over kMaxOffset) is not learnt as drift.
+    // A slow but steady turn (0.2 rad/s, over kMaxOffset) is not learned as drift.
     feed(g, {0.0f, 0.2f, 0.0f}, 1000, 0);
     CHECK(!g.calibrated());
     // Nor is a hand's shake.
@@ -292,7 +292,6 @@ void test_parse() {
     CHECK(gyro::gyro_button_of("misc1") == Button::Misc1);
     CHECK(gyro::gyro_button_of("none") == Button::None);
     CHECK(gyro::gyro_button_of("") == Button::None);
-    CHECK(gyro::button_bit(Button::None) == 0);
 }
 
 // What a driver or a player may throw at it.
@@ -328,7 +327,7 @@ void test_edges() {
     back.take(yaw, pitch);
     CHECK(yaw == 0.0f);
 
-    // A sensitivity below zero (a hand-edited settings file) turns nothing, never backwards.
+    // A sensitivity below zero (a hand-edited settings file) turns nothing, never backward.
     GyroOptions neg = on();
     neg.sensitivity_x = -3.0f;
     neg.sensitivity_y = -3.0f;
@@ -377,7 +376,7 @@ void test_edges() {
     d.take(yaw, pitch);
     CHECK(yaw == 0.0f);
 
-    // reset() keeps the options and forgets what it learnt.
+    // reset() keeps the options and forgets what it learned.
     GyroOptions cal = on();
     cal.auto_calibrate = true;
     GyroAim r;

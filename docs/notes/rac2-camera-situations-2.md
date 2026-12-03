@@ -172,7 +172,7 @@ What the mod should do:
     here, so level.
   - Never hang the arm lower than ~1.0 above P. Use max(h, 1.0), or the game's B = st+0xB0 plus the probe's 0.95
     clearance.
-  - Honour D.
+  - Honor D.
   - This is a lot of special-casing for one boss. Standing aside is safer.
 
 ---

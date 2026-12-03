@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// The wrench tossed on the run (Crouch: Deadlocked), free of the game so it can be tested.
+// The wrench tossed without stopping (Wrench/Crouch: Deadlocked or Joe Wrench), free of the game so it
+// can be tested.
 //
 // Adapted from Joebannerlord's Contextual Wrench and Fire
 // (https://github.com/Joebannerlord/openRAC-RC2-contextual-wrench-throw, GPL-3.0-or-later), whose

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Dead Aim, a part of mod.cpp (included there in order, inside its namespace): the drawn page in the
-// game's own language (OpenRAC 1.35 and newer say which: game_language), English, French, German,
+// game's own language (mod interface 1.35 and newer says which: game_language), English, French, German,
 // Spanish or Italian, as the PAL disc has them. The page's words are looked up by their English
 // (tr, trf: "{0}" and on filled in); the game's own words for its things, as its own text has them
 // on the PAL disc (its weapons, gadgets, Quick Select, the camera's options), and its address to the
@@ -62,7 +62,7 @@ std::string trf(const std::string& en, std::initializer_list<std::string> args) 
     return t;
 }
 
-// The game's text language (OpenRAC 1.35 and newer), else English.
+// The game's text language (mod interface 1.35 and newer), else English.
 Lang game_lang(const openrac::Mod& mod) {
     const openrac_api& api = mod.api();
     if (api.api_minor < 35 || api.size < offsetof(openrac_api, game_language) + sizeof(void*) || api.game_language == nullptr) return Lang::En;

@@ -91,7 +91,7 @@ gate (L1 and +0x1500 == 0).
 - hero +0x22B4 == 0 (normal Ratchet, no vehicle or other form), +0x229C != 0x14, health +0x24CC != 0;
 - state +0x2294 is not 0x6F, 0x31, 0x1C or 0x8C.
 When any of these fails the game is plain third person while the toggle stays on, and first person comes back by
-itself afterwards. The mod's `first_person_on` (mod.cpp:1726) leaves out the game-mode and the four state checks.
+itself afterward. The mod's `first_person_on` (mod.cpp:1726) leaves out the game-mode and the four state checks.
 The functions are present in all 27 levels (`config/levels/functions.tsv`, UpdateHeroAimAndTransitions etc.).
 
 ### 2c. What it does each tick, in update order (hero_l00_update_frame_2, `L00_002A6DD0.c:77-128`; v2 `src/us2/levels/shared/L00_002A67F8.c:53-141`)
