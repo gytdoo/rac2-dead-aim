@@ -62,6 +62,14 @@ Speed and Aim Assist, and a Quick Select button.
   shapes, at their size, the letters centered and in color: Xbox's own, and on a Nintendo controller
   the Super Famicom's.
 
+### Fixes
+
+- **Pausing in the middle of a wrench throw or an Auto Gadget** no longer runs out its waits, which
+  could leave Ratchet without the weapon he had in hand.
+- **Changing Wrench/Crouch to Going Commando in the middle of a throw** gives the weapon back.
+- **The game's own camera keeps its smoothing** after Ratchet sinks in deadly liquid with the Modern
+  camera on.
+
 Saved settings carry over: Turn Speed's and Aim Assist's old choices are steps on their sliders.
 
 ## 0.2.2
