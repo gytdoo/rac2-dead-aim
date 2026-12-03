@@ -47,7 +47,7 @@ gaddr boot_global(const openrac::Mod& mod, ByDisc a) { return mod.relocate(on_di
 gaddr level0_global(const openrac::Mod& mod, ByDisc a) { return mod.relocate_level(0, on_disc(a)); }
 
 // A function of each level's program, by level (0 to 30; 0 where a level has none): the v1.01 list,
-// then the v2.00 one.
+// the v2.00 one, then PAL's.
 constexpr int kLevels = 31;
 struct PerLevel {
     gaddr v101[kLevels], v200[kLevels], pal[kLevels];

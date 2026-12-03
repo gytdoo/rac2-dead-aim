@@ -51,43 +51,38 @@ void run_crouch_tests() {
     using R = RunCrouch::R1;
     {
         RunCrouch c;
-        for (int i = 0; i < 40; ++i) c.step(true, true, false, false, false);
-        check(c.step(true, true, false, false, false) == R::Hide, "crouch: held on the run, never given");
-        check(c.step(false, true, false, false, false) == R::Pass, "crouch: he stops: given (a crouch)");
-        check(c.step(true, false, false, false, false) == R::Pass, "crouch: let go after it was seen: nothing owed");
+        for (int i = 0; i < 40; ++i) c.step(true, true, false, false);
+        check(c.step(true, true, false, false) == R::Hide, "crouch: held on the run, never given");
+        check(c.step(false, true, false, false) == R::Pass, "crouch: he stops: given (a crouch)");
+        check(c.step(true, false, false, false) == R::Pass, "crouch: let go after it was seen: nothing owed");
     }
     {
         RunCrouch c;
-        c.step(true, true, false, false, false);
-        check(c.step(true, true, true, false, false) == R::Pass, "crouch: Cross on the run: R1 with it (long jump)");
-        check(c.step(true, true, false, false, false) == R::Hide, "crouch: after the jump, held back again (a run on landing)");
-        check(c.step(true, false, false, false, false) == R::Pass, "crouch: let go: nothing owed");
+        c.step(true, true, false, false);
+        check(c.step(true, true, true, false) == R::Pass, "crouch: Cross on the run: R1 with it (long jump)");
+        check(c.step(true, true, false, false) == R::Hide, "crouch: after the jump, held back again (a run on landing)");
+        check(c.step(true, false, false, false) == R::Pass, "crouch: let go: nothing owed");
     }
     {
         RunCrouch c;
-        c.step(true, true, false, false, false);
-        check(c.step(true, true, false, false, true) == R::Hide, "crouch: the toss spends it, still held back");
-        check(c.step(true, false, false, false, false) == R::Pass, "crouch: let go after a toss: nothing owed");
-    }
-    {
-        RunCrouch c;
-        c.step(true, true, false, false, false);
-        check(c.step(true, true, false, true, false) == R::Pass, "crouch: Square with no toss: R1 to the game's throw");
+        c.step(true, true, false, false);
+        check(c.step(true, true, false, true) == R::Hide, "crouch: the toss spends it, still held back");
+        check(c.step(true, false, false, false) == R::Pass, "crouch: let go after a toss: nothing owed");
     }
     {   // A double tap on the run (the Charge Boots): each tap reaches the game, a little late.
         RunCrouch c;
-        c.step(true, true, false, false, false);
-        c.step(true, true, false, false, false);
-        check(c.step(true, false, false, false, false) == R::Press, "crouch: a tap is given");
-        check(c.step(true, false, false, false, false) == R::Press, "crouch: for two reports");
-        check(c.step(true, false, false, false, false) == R::Pass, "crouch: then let go");
-        check(c.step(true, true, false, false, false) == R::Hide, "crouch: the second tap waits");
-        check(c.step(true, false, false, false, false) == R::Press, "crouch: and is given too");
+        c.step(true, true, false, false);
+        c.step(true, true, false, false);
+        check(c.step(true, false, false, false) == R::Press, "crouch: a tap is given");
+        check(c.step(true, false, false, false) == R::Press, "crouch: for two reports");
+        check(c.step(true, false, false, false) == R::Pass, "crouch: then let go");
+        check(c.step(true, true, false, false) == R::Hide, "crouch: the second tap waits");
+        check(c.step(true, false, false, false) == R::Press, "crouch: and is given too");
     }
     {   // A long hold let go on the run gives nothing.
         RunCrouch c;
-        for (int i = 0; i <= RunCrouch::kTap; ++i) c.step(true, true, false, false, false);
-        check(c.step(true, false, false, false, false) == R::Pass, "crouch: a long hold let go: nothing");
+        for (int i = 0; i <= RunCrouch::kTap; ++i) c.step(true, true, false, false);
+        check(c.step(true, false, false, false) == R::Pass, "crouch: a long hold let go: nothing");
     }
 }
 
@@ -286,6 +281,14 @@ void menu_stick_tests() {
     d[kLeftStickY] = 0xF0;
     menu_stick(d.data(), kFullReport, pad);
     check(down_low(d, kUp) && !down_low(d, kDown), "menu stick: the d-pad held is left alone");
+}
+
+// The game's own layout: no lock strafe, L1 aim, R1 crouch, L2 and R2 strafe.
+constexpr Config stock_config() {
+    Config c;
+    c.lock_strafe = false;
+    c.actions = {Action::Aim, Action::HoldStrafe, Action::Crouch, Action::HoldStrafe};
+    return c;
 }
 
 int main() {

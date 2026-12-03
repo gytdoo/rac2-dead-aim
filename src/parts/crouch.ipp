@@ -15,7 +15,8 @@
 // from Christian's RC1 wrench-throw mod. Started on the run only, as Deadlocked throws.
 
 // The launch, by level (rac2-decomp config/levels/functions.tsv and config/us2/levels/functions.tsv:
-// the same code, fingerprint 4c09cfa931c9e530, on both discs).
+// the same code, fingerprint 4c09cfa931c9e530, on both USA discs; PAL's
+// differs by addresses and a 50 Hz constant).
 constexpr PerLevel kWrenchLaunch{
     {0x2BA508, 0x2B9EF0, 0x2BD988, 0x2BF620, 0x2E01D8, 0x2D2D88, 0x2F9C88, 0x2B8348,
      0x2CB418, 0x2BC1C0, 0x2D5288, 0x2D1FF8, 0x2BFD38, 0x2C5490, 0x2C1E08, 0x2D3388,
@@ -325,7 +326,7 @@ void crouch_pad(const openrac::Mod& mod, const openrac::Memory& memory, std::uin
     }
     g_toss.sampled = true;
     using R1 = strafe::RunCrouch::R1;
-    const R1 r1 = s.run_crouch.step(moving, crouch, down(strafe::kCross), false, used);
+    const R1 r1 = s.run_crouch.step(moving, crouch, down(strafe::kCross), used);
     if (r1 == R1::Hide && size >= 2) {
         report[strafe::kButtonsHigh] = static_cast<std::uint8_t>(report[strafe::kButtonsHigh] | strafe::kR1);
         if (size >= strafe::kFullReport) report[strafe::kR1Pressure] = 0;

@@ -75,9 +75,8 @@ void aim_move_tick(openrac::Mod& mod) {
     // On a planetoid too: the game's first person, its look carried round with him (first_person_carry).
     const bool held = s.fp_want && !s.fp_refused && memory.read<std::uint8_t>(kHeroForm) == 0
         && memory.read<gaddr>(kHeroVehicle) == 0 && mod.play_status().phase == OPENRAC_PLAY_PLAYING;
-    const bool want = held;
     if (s.fp_grace > 0) --s.fp_grace;
-    if (!want) s.fp_ease = 0;  // let go before it was in: the boom eases back out
+    if (!held) s.fp_ease = 0;  // let go before it was in: the boom eases back out
     // The player's own first person, swapped for third person while held.
     if (s.tp_active) {
         if (held) return;
@@ -99,7 +98,6 @@ void aim_move_tick(openrac::Mod& mod) {
             s.tp_active = true;
             return;
         }
-        if (!want) return;
         // Modern: first a short ease in, the boom along the view down into his eyes (Up Your Arsenal
         // blends into its look view over about 13 frames), then first person from there.
         if (s.modern && s.boom_owned && s.fp_ease < ticks_for(kAimEaseTicks)) {
@@ -114,15 +112,15 @@ void aim_move_tick(openrac::Mod& mod) {
         return;
     }
     if (!s.fp_active) return;
-    if (want) ++s.fp_wait;
-    if (want && s.fp_wait == 3 && !first_person_on(mod, memory)) {
+    if (held) ++s.fp_wait;
+    if (held && s.fp_wait == 3 && !first_person_on(mod, memory)) {
         // Not taken: back, and the game's own aim for the rest of this press.
         memory.write<std::int32_t>(toggle, s.fp_saved);
         s.fp_active = false;
         s.fp_refused = true;
         return;
     }
-    if (want) return;
+    if (held) return;
     memory.write<std::int32_t>(toggle, s.fp_saved);
     s.fp_active = false;
     boom_behind_view(mod, memory);
@@ -213,14 +211,14 @@ void frame() {
     aim_move_tick(mod);
     {
         // A new game: the first tick of play after the title (or the start) with no save slot (a
-        // loaded game has its slot): the game's camera rows as Invert Camera is set.
+        // loaded game has its slot): the game's camera rows as Invert Settings is set.
         const int phase = mod.play_status().phase;
         if (phase == OPENRAC_PLAY_FRONT_END) s.invert_pending = true;
         if (s.invert_pending && phase == OPENRAC_PLAY_PLAYING) {
             s.invert_pending = false;
             if (mod.save_slot_current() < 0) {
                 set_camera_invert(s.camera_invert);
-                mod.info(std::string("a new game: the camera's Up/Down and Left/Right as Invert Camera ") + kInvertNames[s.camera_invert]);
+                mod.info(std::string("a new game: the camera's Up/Down and Left/Right as Invert Settings ") + kInvertNames[s.camera_invert]);
             }
         }
     }

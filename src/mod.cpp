@@ -51,6 +51,7 @@
 #include <array>
 #include <fstream>
 #include <sstream>
+#include <unordered_map>
 #include <vector>
 
 // The controller gyro reader (gyro_sdl.cpp) is on every desktop. Android's SDL needs the app's own Java

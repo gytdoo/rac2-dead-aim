@@ -148,7 +148,7 @@ struct Config {
     // Shoulders another mod takes (1 << Shoulder each): left as the player presses them, no action.
     std::uint8_t passed = 0;
     std::array<Action, kMouseButtonCount> mouse{Action::Fire, Action::Wrench, Action::None};  // (older OpenRAC)
-    // L3 (the left stick pressed in), free in the game: an action of its own, Nothing by default.
+    // L3 (the left stick pressed in), free in the game: an action of its own, Wrench Throw by default.
     Action l3 = Action::Throw;
     // The game's buttons the actions press, for a body other than Ratchet's (the Hypnomatic's
     // robot): Fire and Wrench may swap, Crouch may press the wrench's button (the robot's Hypnomatic
@@ -168,14 +168,6 @@ struct Config {
 // The pressure byte of a face button.
 constexpr int pressure_of(std::uint8_t button) {
     return button == kCircle ? kCirclePressure : button == kCross ? kCrossPressure : button == kTriangle ? kTrianglePressure : kSquarePressure;
-}
-
-// The game's own layout: no lock strafe, L1 aim, R1 crouch, L2 and R2 strafe.
-constexpr Config stock_config() {
-    Config c;
-    c.lock_strafe = false;
-    c.actions = {Action::Aim, Action::HoldStrafe, Action::Crouch, Action::HoldStrafe};
-    return c;
 }
 
 // Where the shoulders stand this report.
@@ -532,7 +524,6 @@ inline std::optional<int> step_choice(Intent intent, int current, int count, int
 // (here the mod's toss: wrench_toss.hpp), and nothing stops him. So while he moves (or is in the
 // air), the game's R1 (Crouch) is held back for as long as Crouch is held:
 // - Cross: R1 goes to the game with it, on the same tick (the long jump reads R1 held on the X tick).
-// - `to_game` (Square with no toss to make): the same, for the game's own throw.
 // - Stopped: R1 goes to the game from then on (a crouch, the high jump, the game's throw).
 // - A tap the game never saw is given after its release, for two reports, so a double tap still
 //   starts the Charge Boots (their 30-tick window: rac2-decomp L00_002C9448-g8.c).
@@ -544,9 +535,9 @@ public:
     enum class R1 { Pass, Hide, Press };  // the game's R1 this tick: as it is, held back, or pressed
 
     // One tick: `moving` he moves on foot or is in the air (the setting on), `crouch` the game's R1
-    // as the player's buttons make it, `cross` the game's Cross, `to_game` R1 wanted by the game this
-    // tick, `used` Crouch spent this tick on the mod's toss.
-    R1 step(bool moving, bool crouch, bool cross, bool to_game, bool used) {
+    // as the player's buttons make it, `cross` the game's Cross, `used` Crouch spent this
+    // tick on the mod's toss.
+    R1 step(bool moving, bool crouch, bool cross, bool used) {
         if (!crouch) {
             if (held_ > 0 && held_ <= kTap && !seen_ && !spent_) owed_ = kTapReports;
             held_ = 0;
@@ -559,9 +550,9 @@ public:
         }
         owed_ = 0;
         if (used) spent_ = true;
-        if (!moving || cross || to_game) {
+        if (!moving || cross) {
             seen_ = true;
-            if (cross || to_game) spent_ = true;
+            if (cross) spent_ = true;
             return R1::Pass;
         }
         ++held_;

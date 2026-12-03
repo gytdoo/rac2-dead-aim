@@ -180,7 +180,7 @@ V3 lob_row(const Lob& lob, V3 hero, V3 gun, V3 p) {
 constexpr ByDisc kMarkers{0x1B7600, 0x1B7580, 0x1B7600};  // the executable's (boot_global, not level0_global)
 constexpr int kMarkersMax = 6;
 constexpr gaddr kMarkerSize = 0x30, kMarkerCount = 0x120;
-// g_current_game_mode (s32, the same on both discs): 2 while a cinematic plays, when the game adds no
+// g_current_game_mode (s32, the same on the three discs): 2 while a cinematic plays, when the game adds no
 // markers (hud_add_moby_marker).
 constexpr ByDisc kGameMode{0x1A8BB0, 0x1A8BB0, 0x1A8C60};
 
@@ -519,7 +519,7 @@ bool aim_follow_now(const openrac::Mod& mod, const openrac::Memory& memory, gadd
 // round the curve climbs away from it and passes over. The direction that the turning carries to
 // `at`: in the plane of the turn the shot's parts along and across the up stay as they set out, so
 // it runs on a log spiral (r = r0 + a t, angle = (b / a) ln(r / r0)); along a strip's axis, straight.
-// g_origin_vector, a point of a strip's axis: the same address on both discs (the boot code that
+// g_origin_vector, a point of a strip's axis: the same address on the three discs (the boot code that
 // builds it, vec_compute_flat_direction_from_point, matched instruction for instruction).
 constexpr ByDisc kGravityAxis{0x001A8CB0, 0x001A8CB0, 0x001A8D60};
 // The center the up turns about (on a strip: its axis at the muzzle's height), checked against his

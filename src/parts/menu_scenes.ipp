@@ -4,9 +4,9 @@
 
 // ---- The Camera tab's little scene ----
 // A training ground drawn live in the preview box: the level's own sky (its 360-degree picture), a
-// floor of the menu's blue grid in perspective, and the mod's own marks: a pawn (a capsule on a
-// ring, a chevron for where it faces) and a red dummy. Its camera moves as the mod's own does, from
-// the same numbers (Deadlocked's stick: its speeds, ramps and tilt shares; the aim assist's cut).
+// floor of the menu's blue grid in perspective, and on it Ratchet and the enemies as the game's
+// holograms. Its camera moves as the mod's own does, from the same numbers (Deadlocked's stick: its
+// speeds, ramps and tilt shares; the aim assist's cut).
 
 // Seconds since the preview's holograms were switched on: the page opened, or another row's preview
 // (visual_camera); a value changed plays on with them lit.
@@ -67,29 +67,10 @@ struct Scene {
         static const float uv[8] = {0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f, 0.5f};
         if (!p.dry) p.o->image_quad(p.o->context, g_art.white, xy, uv, c);
     }
-    // A picture laid flat on the floor, its middle at (cx, cy), `r` from it to each side.
-    void flat(int image, float cx, float cy, float r, std::uint32_t c) const {
-        const V3 q[4] = {{cx - r, cy + r, 0}, {cx + r, cy + r, 0}, {cx - r, cy - r, 0}, {cx + r, cy - r, 0}};
-        float xy[8];
-        for (int k = 0; k < 4; ++k) {
-            if (depth(q[k]) < 0.5f || !to_box(q[k], xy[2 * k], xy[2 * k + 1])) return;
-            if (xy[2 * k] < x || xy[2 * k] > x + w || xy[2 * k + 1] < y || xy[2 * k + 1] > y + h) return;
-        }
-        static const float uv[8] = {0, 0, 1, 0, 0, 1, 1, 1};
-        if (!p.dry && image != 0) p.o->image_quad(p.o->context, image, xy, uv, c);
-    }
-    // A standing mark (the capsule) from its foot `at`, `tall` high: its picture facing the camera.
-    void stand(V3 at, float tall, float wide, std::uint32_t c) const {
-        float fx, fy, hx, hy;
-        if (!to_box(at, fx, fy) || !to_box(vec::add(at, {0, 0, tall}), hx, hy)) return;
-        const float hgt = fy - hy, wd = hgt * wide / tall * p.ax;
-        if (fx - wd / 2 < x || fx + wd / 2 > x + w || hy < y || fy > y + h) return;
-        p.picture(g_art.capsule, fx - wd / 2, hy, wd, hgt, c);
-    }
     void sky_and_floor() const {
         // The sky: the level's picture (u by the direction, v by the height; its horizon in the
         // middle), else a plain one.
-        const float hfov = 2 * std::atan((w / p.ax / 2) / f), vfov = 50.4f * kDeg;
+        const float hfov = 2 * std::atan((w / p.ax / 2) / f), vfov = 2 * std::atan((h / 2) / f);
         const float horizon = y + h / 2 + f * std::tan(pitch);
         if (g_art.sky != 0) {
             const float u_left = -(yaw + hfov / 2) / (2 * kPi), u_right = -(yaw - hfov / 2) / (2 * kPi);
@@ -389,17 +370,6 @@ struct Scene {
         if (aiming) parts.push_back({pt(0.30f, -0.02f, 1.2f + bob), pt(0.8f, -0.02f, 1.24f + bob), 0.08f, false});  // the weapon
         hologram(at, parts, c, hologram_age(at), 1.7f, 0.7f);
     }
-    // The pawn: a ring at its feet, a chevron ahead of it (it faces `facing`), a capsule.
-    void pawn(V3 at, float facing, std::uint32_t c = 0x8DDEFFFFu) const {
-        flat(g_art.disc, at.x, at.y, 0.9f, (c & 0xFFFFFF00u) | 0x50);
-        flat(g_art.ring, at.x, at.y, 0.8f, c);
-        const V3 tip = {at.x + std::cos(facing) * 1.5f, at.y + std::sin(facing) * 1.5f, 0};
-        const V3 l = {at.x + std::cos(facing + 2.5f) * 0.6f, at.y + std::sin(facing + 2.5f) * 0.6f, 0};
-        const V3 r = {at.x + std::cos(facing - 2.5f) * 0.6f, at.y + std::sin(facing - 2.5f) * 0.6f, 0};
-        line(l, tip, 0.9f, c);
-        line(r, tip, 0.9f, c);
-        stand(at, 1.7f, 0.8f, (c & 0xFFFFFF00u) | 0xE0);
-    }
 };
 
 // ---- What plays in it ----
@@ -590,9 +560,9 @@ void scene_position(const Pen& p, float x, float y, float w, float h) {
 
 // Aim Assist: over the shoulder, the view swept from one side of a dummy to the other and back: in its
 // cone the assist cuts the stick's speed (half at its middle); Off leaves it.
-constexpr V3 kDummy{14, 0, 0};
+constexpr V3 kDummy{5.5f, 0, 0};  // (within the weakest assist's reach of the camera, 12)
 constexpr float kAssistPitchAt = -0.1f;
-constexpr LookPoint kAssistPoints[] = {{-0.6f, kAssistPitchAt, 0.35f}, {0.6f, kAssistPitchAt, 0.35f}};
+constexpr LookPoint kAssistPoints[] = {{-0.95f, kAssistPitchAt, 0.35f}, {0.95f, kAssistPitchAt, 0.35f}};
 float dummy_weight() {
     const float strength = kAssistSteps[std::clamp(s.assist_style, 0, kAssistSteps_count - 1)].strength;
     if (strength <= 0) return 0;
@@ -891,7 +861,7 @@ constexpr Preview kPreviews[] = {
     {"crosshair_size", [](float) {}, [](const Pen& p, float x, float y, float w, float h) { scene_crosshair(p, x, y, w, h, g_play.t); }, 0.6f, 0},
     {"vertical_sensitivity", [](float h) { play_points(kVerticalPoints, 4, kPointsPush, h); }, scene_points, 0.6f, -0.42f},
     {"camera_invert", [](float h) { play_points(kInvertPoints, 4, kPointsPush, h); }, scene_points, 0.6f, -0.2f},
-    {"aim_assist", play_assist, scene_aim_assist, 0.6f, kAssistPitchAt}};
+    {"aim_assist", play_assist, scene_aim_assist, 0.95f, kAssistPitchAt}};
 
 // The Camera tab's picture: the option under the cursor, with the settings as they are now, played in
 // the little scene above. Another option starts its own; a value changed is seen in the one playing.

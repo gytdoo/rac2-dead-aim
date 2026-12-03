@@ -20,8 +20,8 @@
 // +0xC and +0xE the width's and height's log2; the bank's address in a word), and each font's
 // glyphs in a table of 4 bytes a character (u, v, top, advance) that FontPrintScaled (0x0027F640)
 // draws 16 x 16 texels a glyph from. The mod reads them from the running game, so it ships none of
-// the game's pictures, and draws its menu's text with them; anything unexpected and the port's own
-// font stays.
+// the game's pictures, and draws its menu's text with them; anything unexpected and the
+// settings are text pages.
 // ---------------------------------------------------------------------------------------------
 constexpr ByDisc kFxTable = {0x001B9740, 0x001B96C0, 0x001B9740};
 constexpr ByDisc kFxBank = {0x001B1604, 0x001B1584, 0x001B1604};
@@ -71,7 +71,6 @@ constexpr int kPlateX0 = 3, kPlateX1 = 25, kPlateSide = 2;
 // instead.
 constexpr ByDisc kResidentBase = {0x001A8CFC, 0x001A8D04, 0x001A8DAC};
 constexpr gaddr kModelTable = 0x8710;
-constexpr ByDisc kHudTables = {0x001B188C, 0x001B180C, 0x001B188C};  // elements, pairs, images, palettes
 
 struct GameShape {
     std::vector<std::array<float, 8>> quads;  // corners: top left, top right, bottom left, bottom right; 0 to 1, y down
@@ -79,9 +78,8 @@ struct GameShape {
 };
 struct GameArt {
     bool ok = false;
-    int white = 0, grid = 0;
-    int ring = 0, disc = 0, capsule = 0;  // the mod's own marks for its little scene: a ring, a soft disc, a capsule
-    int hoop = 0;                         // and a thin ring, for a large circle
+    int white = 0;
+    int ring = 0, disc = 0;  // the mod's own marks for its little scene: a ring, a soft disc
     int dot = 0;                          // and a hard-edged disc (the figures' joints)
     int header = 0, header_w = 0, header_h = 0;  // the page's title: our emblem and wordmark (header_art.hpp)
     // Its emblem's crosshair and visor (the V), each a glow and the part itself, on canvases
@@ -247,7 +245,6 @@ void button_pictures(const openrac::Mod& mod, GameFont& font, const std::vector<
     }
 }
 
-// An 8-bit picture and its palette (the GS's CSM1 order, 0x80 full) as an overlay picture.
 // An effect texture entry's layout (game_font_tick): its log2 sizes as bytes (v2.00's) or s16s.
 bool g_fx_bytes = false;
 int fx_size_log2(const openrac::Memory& memory, gaddr entry, bool height) {
@@ -267,30 +264,6 @@ int picture_8bit(const openrac::Mod& mod, const openrac::Memory& memory, gaddr t
     return mod.overlay_image_create(w, h, rgba.data(), true);
 }
 
-// HUD sheet `key`'s frame as an overlay picture; 0 when it is not loaded.
-int hud_picture(const openrac::Mod& mod, const openrac::Memory& memory, std::uint16_t key, int frame) {
-    const gaddr tables = boot_global(mod, kHudTables);
-    const gaddr elements = memory.read<std::uint32_t>(tables), pairs = memory.read<std::uint32_t>(tables + 4);
-    const gaddr images = memory.read<std::uint32_t>(tables + 8), palettes = memory.read<std::uint32_t>(tables + 12);
-    if (!in_ram(elements) || !in_ram(pairs) || !in_ram(images) || !in_ram(palettes)) return 0;
-    for (int row = 0; row < 1024; ++row) {
-        const gaddr e = elements + static_cast<gaddr>(8 * row);
-        const std::uint16_t k = memory.read<std::uint16_t>(e);
-        if (k == 0xFFFF) return 0;
-        if (k != key) continue;
-        if (frame >= memory.read<std::uint16_t>(e + 2)) return 0;
-        const gaddr t = static_cast<gaddr>(memory.read<std::uint16_t>(e + 4) + frame);
-        const int pal = memory.read<std::int16_t>(pairs + 4 * t), img = memory.read<std::int16_t>(pairs + 4 * t + 2);
-        if (pal < 0 || img < 0) return 0;
-        const std::uint32_t pdata = memory.read<std::uint32_t>(palettes + static_cast<gaddr>(8 * pal));
-        const gaddr ie = images + static_cast<gaddr>(8 * img);
-        const std::uint32_t idata = memory.read<std::uint32_t>(ie);
-        const int wl = memory.read<std::uint8_t>(ie + 6), hl = memory.read<std::uint8_t>(ie + 7);
-        if (((pdata | idata) & 0x80000000u) || !in_ram(pdata) || !in_ram(idata) || wl < 2 || wl > 9 || hl < 2 || hl > 9) return 0;
-        return picture_8bit(mod, memory, idata, pdata, 1 << wl, 1 << hl);
-    }
-    return 0;
-}
 
 // The game's 2D models (as above): how many were taken.
 int read_shapes(const openrac::Mod& mod, const openrac::Memory& memory, std::vector<GameShape>& out) {
@@ -347,8 +320,6 @@ int read_shapes(const openrac::Mod& mod, const openrac::Memory& memory, std::vec
     return taken;
 }
 
-// Reads the fonts from the game once, in a level (its effect bank loaded): each texture checked to
-// be the 256 x 128 the fonts are, their glyphs' letters to have widths.
 // The level's sky as the player's own data has it (<data>/port/<version>/level_NN/sky.png: its
 // 360-degree picture, which the port's level extraction makes from their disc), for the Camera tab's
 // little scene; read when a level starts, halved to 1024 x 512.
@@ -471,8 +442,8 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
             // 2's lower half (under its middle bar) mirrored across the digit makes a 3.
             const int u = font.glyph[0][0x16][0], v = font.glyph[0][0x16][1];
             std::vector<std::uint8_t> cell(24 * 16 * 4);
-            for (int y = 0; y < 16; ++y)
-                for (int x = 0; x < 24; ++x)
+            for (int y = 0; y < 16 && v + y < 128; ++y)
+                for (int x = 0; x < 24 && u + x < 256; ++x)
                     std::memcpy(&cell[4 * (y * 24 + x)], &rgba[4 * ((v + y) * 256 + u + x)], 4);
             const auto bright = [&](int x, int y) { return cell[4 * (y * 24 + x)] > 220 && cell[4 * (y * 24 + x) + 3] > 200; };
             int x0 = 24, x1 = -1, y0 = 16, y1 = -1;
@@ -490,7 +461,7 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
     }
     g_font = font;
     g_font.ok = true;
-    // Its menu art: the 2D models, a white picture for them, the blueprint grid and the dark inset.
+    // Its menu art: the 2D models, a white picture for them, the weapons' reticles.
     GameArt art;
     const std::uint8_t white[4 * 4 * 4] = {255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
                                            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
@@ -545,10 +516,6 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
         const float ends = std::clamp(std::fmin(u, 1.0f - u) * 4.0f, 0.0f, 1.0f);
         return across * ends;
     });
-    art.hoop = make(256, 256, [](float u, float v) {
-        const float d = std::hypot(u - 0.5f, v - 0.5f) * 2;
-        return std::clamp((1 - d) * 128, 0.0f, 1.0f) * std::clamp((d - 0.985f) * 128, 0.0f, 1.0f);
-    });
     art.dot = make(64, 64, [](float u, float v) {
         const float d = std::hypot(u - 0.5f, v - 0.5f) * 2;
         return std::clamp((1 - d) * 24, 0.0f, 1.0f);
@@ -557,15 +524,7 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
         const float d = std::hypot(u - 0.5f, v - 0.5f) * 2;
         return std::clamp((1 - d) * 3, 0.0f, 1.0f);
     });
-    art.capsule = make(32, 80, [](float u, float v) {
-        // A rounded column, brighter at its rim and its top, fading to its foot.
-        const float r = 0.5f, cx = std::fabs(u - 0.5f), cy = v < r * 0.4f ? (r * 0.4f - v) / 0.4f : 0;
-        const float d = std::hypot(cx, cy * 0.4f) / r;
-        const float edge = std::clamp((1 - d) * 16, 0.0f, 1.0f);
-        return edge * (0.55f + 0.45f * std::clamp((d - 0.6f) * 2.5f, 0.0f, 1.0f)) * (1.0f - 0.35f * v);
-    });
     const int shapes = read_shapes(mod, memory, art.shapes);
-    art.grid = hud_picture(mod, memory, 0xEAA8, 0);
     for (int type = 31; type <= 39; ++type) {  // the reticles, from the same bank as the fonts
         const gaddr e = table + static_cast<gaddr>(16 * type);
         const int wl = fx_size_log2(memory, e, false), hl = fx_size_log2(memory, e, true);

@@ -138,7 +138,8 @@ void restore_defaults() {
     save_setting("vertical_sensitivity", std::string("deadlocked"));
     save_setting("vertical_sensitivity_custom", 0.7);
     save_setting("aim_assist", std::string("deadlocked"));
-    save_setting("camera_invert", std::string("vertical"));
+    save_setting("camera_invert", std::string("both"));
+    set_camera_invert(3);  // (the game's own rows, as the page shows them)
     own_restore_defaults();  // (older OpenRAC)
     read_config(*s.mod);
 }
@@ -247,7 +248,7 @@ std::vector<float> vertical_steps() {
         v.push_back(t == 7 ? kVerticalShare[0] : t == 13 ? kVerticalShare[1] : t / 10.0f);
     return v;
 }
-// The game's camera rows as Invert Camera's choice: Vertical when Up/Down is Inverted, Horizontal when
+// The game's camera rows as Invert Settings' choice: Vertical when Up/Down is Inverted, Horizontal when
 // Left/Right is, Both, or Off.
 int camera_invert_now() {
     const openrac::Mod& mod = *s.mod;
@@ -402,7 +403,7 @@ std::vector<Row> camera_rows() {
     };
     vertical.help = tr("The ratio the stick turns on its axes.");
     rows.push_back(vertical);
-    // Invert Camera: the game's own camera rows, read and set as they are now.
+    // Invert Settings: the game's own camera rows, read and set as they are now.
     Row invert;
     invert.label = tr("Invert Settings");
     invert.key = "camera_invert";
@@ -499,7 +500,6 @@ void on_fancy(const openrac::UiEvent& event) {
         g_page_opened = art_clock();  // the header comes in again (header_draw)
         g_tab_step = 0;
         g_square = false;
-        g_asking = false;
         g_confirm = false;
         g_confirm_answer = -1;
         show_main();
@@ -507,7 +507,7 @@ void on_fancy(const openrac::UiEvent& event) {
         if (g_shown == -1) g_shown = -2;
     } else if (event.is(OPENRAC_UI_FRAME)) {
         g_cursor = event.cursor();
-        if (g_tab_step != 0 && !g_asking) {
+        if (g_tab_step != 0) {
             g_tab = (g_tab + g_tab_step + n) % n;
             g_cursor = 0;
             show_main();
@@ -532,13 +532,6 @@ void on_fancy(const openrac::UiEvent& event) {
             g_main.sound(yes ? OPENRAC_UI_SOUND_SELECT : OPENRAC_UI_SOUND_CURSOR);
             show_page();
         }
-    } else if (event.is(OPENRAC_UI_ANSWER) && event.tag() == kAskRestore) {
-        g_asking = false;
-        if (event.value() == 1) {
-            restore_defaults();
-            g_main.sound(OPENRAC_UI_SOUND_SELECT);
-        }
-        show_page();
     } else if (event.is(OPENRAC_UI_CHOOSE) || event.is(OPENRAC_UI_CHANGE)) {
         // The port reads Cross itself (not through the pad the mod rewrites): the confirm's Cross also
         // came to it as a change of the row under the cursor. Not taken while the confirm is up or

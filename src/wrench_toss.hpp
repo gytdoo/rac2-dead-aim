@@ -40,7 +40,6 @@ public:
     // release. (A press a moment before the catch still throws; one early in the flight is let go:
     // kept 1.5 s, as Joebannerlord's queues one, it threw by itself when the wrench came back.)
     static constexpr int kWait = 12;
-    static constexpr int kBuffer = kWait + kRelease + 1;
     static constexpr int kFinal = 21;    // the swing's last tick
 
     // The game's tick in 60ths of a second (PAL's game runs 50 a second: 1.2): the swing and its
@@ -50,7 +49,7 @@ public:
     int final_tick() const { return std::max(1, static_cast<int>(std::lround(kFinal / tick_))); }
     int buffer() const { return static_cast<int>(std::lround(kWait / tick_)) + release() + 1; }
 
-    // A press: a throw is wanted (kept kBuffer ticks while the wrench is out).
+    // A press: a throw is wanted (kept buffer() ticks while the wrench is out).
     void request() {
         if (pending_ == 0) pending_ = buffer();
     }

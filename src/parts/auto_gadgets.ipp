@@ -30,7 +30,7 @@ constexpr BootData kHeroBlocked = kHero + 0x22BC;         // u8: equip requests 
 constexpr BootData kHeroTucked = kHero + 0x22BF;          // u8: the item tucked away
 constexpr BootData kHeroRequest = kHero + 0x22C8;         // s32: the item asked for (ApplyHeroEquipmentRequest)
 constexpr BootData kHeroChosen = kHero + 0x22E4;          // s32: the item chosen for the hand
-// g_menu_choice_table[0] (s32, the same on both discs): the item Circle draws from the wrench.
+// g_menu_choice_table[0] (s32, the same on the three discs): the item Circle draws from the wrench.
 constexpr BootData kMenuChoice{0x001A7398};
 constexpr ByDisc kOwned{0x001A7AF8, 0x001A7B00, 0x001A7B80};       // u8 an item: owned
 constexpr int kAutoTimeout = 100;  // ticks for the game to answer an equip (Joe's and glawks')

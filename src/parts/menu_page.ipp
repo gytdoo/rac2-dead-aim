@@ -158,19 +158,12 @@ void art_page(const Pen& p) {
             p.shape(156, tx0, ty, tw, 5, kArtDeep, 0.1f);
             p.shape(156, tx0, ty, std::fmax(1.0f, at_(v) - tx0), 5, kArtOrange, 0.1f);
             p.shape(157, tx0, ty, tw, 5, kArtEdge, 0.1f);
-            std::vector<std::pair<int, std::string>> marks = row.marks;
-            if (marks.empty()) {
-                for (int i = 0; i < n; ++i) {
-                    if (!std::any_of(values[i].begin(), values[i].end(), [](char ch) { return std::isdigit(static_cast<unsigned char>(ch)); }))
-                        marks.emplace_back(i, values[i]);
-                }
-            }
             float free_from = x0;  // where the next name may start (each kept clear of the one before)
-            for (const auto& [i, name] : marks) {
+            for (const auto& [i, name] : row.marks) {
                 if (i < 0 || i >= n) continue;
                 p.hair(at_(i) - 0.5f * ax, ty - 3, 1.0f * ax, 11, i == v ? kArtOrange : kArtBright);
                 if (name.empty()) continue;  // (a tick alone)
-                const std::string mark = tr(name == "Up Your Arsenal" ? "UYA" : name);
+                const std::string mark = tr(name);
                 const float mw = art_width(p, 1, 8.5f, mark);
                 const float mx = std::clamp(at_(i) - mw / 2, free_from, std::fmax(free_from, x0 + text_w - mw));
                 art_text(p, 1, mx, ty + 11, 8.5f, i == v ? kArtOrange : kArtTextDim, mark);
@@ -217,7 +210,7 @@ void art_page(const Pen& p) {
 bool page_drawn() { return g_fancy && g_font.ok && g_art.ok && openrac_input(); }
 
 void menu_overlay(void*, const openrac_overlay* o) {
-    if (!g_drawn || g_asking || g_shown != -1 || o == nullptr || o->rect == nullptr || o->text == nullptr) return;
+    if (!g_drawn || g_shown != -1 || o == nullptr || o->rect == nullptr || o->text == nullptr) return;
     if (o->size < offsetof(openrac_overlay, phase) + sizeof(uint32_t) || o->phase != OPENRAC_OVERLAY_MENU) return;
     if (g_tab >= tab_count()) g_tab = 0;
     if (g_tab < 0 || g_tab >= tab_count()) return;

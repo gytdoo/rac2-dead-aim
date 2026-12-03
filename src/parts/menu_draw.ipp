@@ -2,8 +2,6 @@
 // Dead Aim, a part of mod.cpp (included there in order, inside its namespace): drawing the page:
 // the pen, the buttons as the player's device has them, the controller.
 
-// The picture is 512 x 448 units, stretched to the window; the overlay's text keeps its shape, so
-// its width tells the stretch: a font cell is 6 by 8 pixels.
 // A text (UTF-8) in the game's own codes: ASCII as it is; the PAL font's accented vowels (0x80 on:
 // A a E e I i O o U u, each acute, grave, circumflex, diaeresis; drawn as the letter and its accent),
 // then Ñ ñ Ç ç ß … ¡ ¿ œ (0xA8 on), as the PAL disc's own text has them. Anything else: "?".
@@ -67,6 +65,8 @@ void on_pixels(float& lo, float& hi, float px) {
     lo = from / px, hi = (from + thick) / px;
 }
 
+// The picture is 512 x 448 units, stretched to the window; the overlay's text keeps its shape, so
+// its width tells the stretch: a font cell is 6 by 8 pixels.
 struct Pen {
     const openrac_overlay* o;
     float ax = 1.0f;  // horizontal units for one vertical unit of true length (round things stay round)
@@ -258,18 +258,6 @@ struct Pen {
     void text(float x, float y, float h, std::uint32_t c, const std::string& t) const {
         if (!dry && game_font) game_text(x, y, h, c, t);
     }
-    void text_centered(float cx, float y, float h, std::uint32_t c, const std::string& t) const { text(cx - width(h, t) / 2, y, h, c, t); }
-    // A filled ellipse: radii in true units (rx is scaled by ax), drawn in rows.
-    void ellipse(float cx, float cy, float rx, float ry, std::uint32_t c) const {
-        constexpr float step = 0.5f;
-        for (float y = -ry; y < ry; y += step) {
-            const float yc = y + step / 2;
-            const float k = 1.0f - (yc * yc) / (ry * ry);
-            if (k <= 0) continue;
-            const float hw = rx * std::sqrt(k) * ax;
-            rect(cx - hw, cy + y, 2 * hw, step, c);
-        }
-    }
     // A plate with its corners cut (Going Commando's buttons): `cut` true units. Rows only where
     // the corners are; the middle in one.
     void plate(float x, float y, float w, float h, float cut, std::uint32_t c) const {
@@ -281,25 +269,6 @@ struct Pen {
             rect(x + in, y + h - d - step, w - 2 * in, step, c);
         }
         rect(x, y + band, w, h - 2 * band, c);
-    }
-    // A line `t` thick (true units): one rectangle when it runs straight across or down, else small
-    // squares along it.
-    void line(float x0, float y0, float x1, float y1, float t, std::uint32_t c) const {
-        if (std::fabs(y1 - y0) < 1e-3f) {
-            rect(std::fmin(x0, x1) - t * ax / 2, y0 - t / 2, std::fabs(x1 - x0) + t * ax, t, c);
-            return;
-        }
-        if (std::fabs(x1 - x0) < 1e-3f) {
-            rect(x0 - t * ax / 2, std::fmin(y0, y1) - t / 2, t * ax, std::fabs(y1 - y0) + t, c);
-            return;
-        }
-        const float dx = (x1 - x0) / ax, dy = y1 - y0;
-        const float len = std::sqrt(dx * dx + dy * dy);
-        const int n = std::max(1, static_cast<int>(len / (t * 0.5f)));
-        for (int i = 0; i <= n; ++i) {
-            const float f = static_cast<float>(i) / n;
-            rect(x0 + (x1 - x0) * f - t * ax / 2, y0 + (y1 - y0) * f - t / 2, t * ax, t, c);
-        }
     }
 };
 
@@ -424,39 +393,8 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
         p.text(x + 3 * p.ax, y + (h - th) / 2 - 0.4f, th, 0x1A2028FFu, label);
         return w;
     }
-    const bool shoulder = bit == OPENRAC_PAD_L1 || bit == OPENRAC_PAD_L2 || bit == OPENRAC_PAD_R1 || bit == OPENRAC_PAD_R2;
-    if (shoulder) {
-        const char* name = bit == OPENRAC_PAD_L1 ? "L1" : bit == OPENRAC_PAD_L2 ? "L2" : bit == OPENRAC_PAD_R1 ? "R1" : "R2";
-        const float w = h * 1.7f * p.ax, th = h * 0.62f;
-        p.plate(x, y, w, h, 2.5f, edge);
-        p.plate(x + 0.9f * p.ax, y + 0.9f, w - 1.8f * p.ax, h - 1.8f, 2.0f, kIconFill);
-        p.text_centered(x + w / 2, y + (h - th) / 2, th, kWhite, name);
-        return w;
-    }
-    const bool face = bit == OPENRAC_PAD_TRIANGLE || bit == OPENRAC_PAD_CIRCLE || bit == OPENRAC_PAD_CROSS || bit == OPENRAC_PAD_SQUARE;
-    if (face) {
-        const float r = h / 2, cx = x + r * p.ax, cy = y + r, k = r * 0.5f;
-        p.ellipse(cx, cy, r, r, edge);
-        p.ellipse(cx, cy, r - 0.9f, r - 0.9f, kIconFill);
-        if (bit == OPENRAC_PAD_TRIANGLE) {
-            const std::uint32_t c = 0x48D08CFFu;
-            p.line(cx, cy - k, cx + k * 0.95f * p.ax, cy + k * 0.7f, 0.9f, c);
-            p.line(cx, cy - k, cx - k * 0.95f * p.ax, cy + k * 0.7f, 0.9f, c);
-            p.line(cx - k * 0.95f * p.ax, cy + k * 0.7f, cx + k * 0.95f * p.ax, cy + k * 0.7f, 0.9f, c);
-        } else if (bit == OPENRAC_PAD_CIRCLE) {
-            p.ellipse(cx, cy, k, k, 0xE84A5AFFu);
-            p.ellipse(cx, cy, k - 0.9f, k - 0.9f, kIconFill);
-        } else if (bit == OPENRAC_PAD_CROSS) {
-            const std::uint32_t c = 0x7C9CF0FFu;
-            p.line(cx - k * p.ax, cy - k, cx + k * p.ax, cy + k, 0.9f, c);
-            p.line(cx - k * p.ax, cy + k, cx + k * p.ax, cy - k, 0.9f, c);
-        } else {
-            p.edge(cx - k * p.ax, cy - k, 2 * k * p.ax, 2 * k, 0.8f, 0xE07CC0FFu);
-        }
-        return 2 * r * p.ax;
-    }
     // Start, Select and the rest: the device's name for it.
-    if (label.empty() || static_cast<unsigned char>(label[0]) < 0x20) label = bit == OPENRAC_PAD_START ? "START" : "SELECT";
+    if (label.empty() || static_cast<unsigned char>(label[0]) < 0x20) label = bit == OPENRAC_PAD_START ? "START" : bit == OPENRAC_PAD_L3 ? "L3" : "SELECT";
     const float th = h * 0.55f, w = p.width(th, label) + 6 * p.ax;
     p.plate(x, y, w, h, 3.0f, edge);
     p.plate(x + 0.9f * p.ax, y + 0.9f, w - 1.8f * p.ax, h - 1.8f, 2.5f, kIconFill);
@@ -537,7 +475,6 @@ ArtAnchors draw_dualsense(const Pen& p, float cx, float cy, float k, std::uint32
 // edge is as thick), its font, its HUD's pictures and the mod's own art and screenshots.
 
 constexpr std::uint32_t kArtBase = 0x040E16E8u;  // under every panel: the port's own page is under the mod's
-// A panel of the game's: its glass and its double edge (model 228, nine-sliced).
 // A panel of the game's: its glass (model 229, the shape inside frame 228) and its double edge (228),
 // both nine-sliced alike so the glass stays inside the edge at every corner.
 void art_panel(const Pen& p, float x, float y, float w, float h, std::uint32_t fill = kArtDeep, float unit = 70,
@@ -628,10 +565,6 @@ void art_leader(const Pen& p, float x0, float y0, float px, float py) {
     p.hair(px - 0.4f * p.ax, std::fmin(y0, py), 0.8f * p.ax, std::fabs(py - y0), c);
 }
 
-// The crosshair as the game draws it, `scale` of its size on the screen (a smaller picture of the
-// screen shows it smaller). Measured against the game's own in play (the Lancer's ring at 30 percent,
-// a 16:9 window): its ring 1.078 times the 40 units a scale, its side ticks reaching 34.8 where the
-// top and bottom ones reach 32.
 // One of the game's reticles (its effect texture `type`, 31 to 39) at the size the game draws it
 // (`scale`: its scale of 40 units, as the marker list has it), in the game's color; false when the
 // game's picture of it was not read.
@@ -646,6 +579,10 @@ bool reticle_picture(const Pen& p, float ccx, float ccy, int type, float scale, 
     if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ALPHA);
     return true;
 }
+// The crosshair as the game draws it, `scale` of its size on the screen (a smaller picture of the
+// screen shows it smaller). Measured against the game's own in play (the Lancer's ring at 30 percent,
+// a 16:9 window): its ring 1.078 times the 40 units a scale, its side ticks reaching 34.8 where the
+// top and bottom ones reach 32.
 void reticle_preview(const Pen& p, float ccx, float ccy, float scale = 1.0f) {
     const float k = 40.0f / 64.0f * 1.078f * reticle_base(38, 1.0f) * s.crosshair_size * scale, kx = k * p.ax;
     if (!crosshair_shown()) return;

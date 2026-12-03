@@ -33,9 +33,9 @@ constexpr float kVerticalShare[] = {0.0349f / 0.05236f, 0.0349f / 0.02618f};
 constexpr double kTenths[] = {0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2, 1.3, 1.4, 1.5, 1.6, 1.7, 1.8, 1.9, 2.0};
 double tenths(double v) { return kTenths[std::clamp(static_cast<int>(std::lround(v * 10)), 0, 20)]; }
 constexpr int kVerticalCustomLowest = 3, kVerticalCustomHighest = 20;  // tenths: 30 to 200 percent
-// Invert Camera: the game's own Options > Camera rows (Up/Down movement, Left/Right movement; 1 is its
-// Normal, 0 Inverted), set from the mod's page and, for a new game, from this setting (Vertical: up
-// looks up, as games do now).
+// Invert Settings: the game's own Options > Camera rows (Up/Down movement, Left/Right movement; 1 is its
+// Normal, 0 Inverted), set from the mod's page and, for a new game, from this setting (Both: up looks
+// up and left looks left, as games do now).
 constexpr const char* kInvertValues[] = {"off", "vertical", "horizontal", "both"};
 constexpr const char* kInvertNames[] = {"Off", "Vertical", "Horizontal", "Both"};
 constexpr ByDisc kCameraUpDown{0x001A7BA4, 0x001A7BAC, 0x001A7C2C};     // u8: Up/Down movement (g_invert_aim_option)
@@ -45,7 +45,7 @@ constexpr ByDisc kCameraLeftRight{0x001A7BA8, 0x001A7BB0, 0x001A7C30};  // u8: L
 constexpr ByDisc kCameraRotationSpeed{0x001A7BAC, 0x001A7BB4, 0x001A7C34};
 constexpr const char* kGameSpeedNames[] = {"Slow", "Medium", "Fast"};
 
-// Aim Control: Free Movement (Aim switches view and he keeps moving) or Standard (the game's aim).
+// Aim Movement: On (Aim switches view and he keeps moving) or Off (the game's aim).
 constexpr const char* kAimValues[] = {"free", "standard"};
 constexpr const char* kAimNames[] = {"On", "Off"};
 // Turn Speed (Modern): Deadlocked's five speeds, their names kept as the saved values (older
@@ -83,7 +83,7 @@ constexpr int kAssistUya = 10, kAssistDeadlocked = 15;
 
 // Auto Gadgets (see its part, further down).
 enum class AutoTier { Off, Swingshot, All };
-// Crouch Behavior: Standard, the game's own; Deadlocked's (held on the run it never stops him); Joe Wrench
+// Wrench/Crouch: Going Commando's own (Standard here); Deadlocked's (held on the run it never stops him); Joe Wrench
 // (Deadlocked's, and the wrench tossed in the air too, as Joebannerlord's Contextual Wrench throws it).
 enum class CrouchMode { Standard = 0, Deadlocked = 1, JoeWrench = 2 };
 constexpr const char* kCrouchValues[] = {"game", "deadlocked", "joe"};
@@ -281,7 +281,6 @@ bool g_fancy = false;   // the page can be drawn: OpenRAC 1.41 and newer, its me
 bool g_drawn = false;   // this showing of the page is drawn, else the text pages (decided as it opens)
 int g_tab = 0;          // the tab shown on it
 int g_cursor = 0;       // the row under the game's cursor
-bool g_asking = false;  // the game's question is up (drawn by the game: the page stands aside)
 int g_tab_step = 0;     // L1 / R1 pressed on the page
 bool g_square = false;  // Square pressed on the page
 // Restore Defaults asked on the drawn page: its own confirm, drawn over the page (menu_page.ipp),
