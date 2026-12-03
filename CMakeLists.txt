@@ -29,6 +29,10 @@ endif()
 find_package(OpenRACMod 1.20 REQUIRED)
 
 openrac_add_mod(rac2_dead_aim MANIFEST openrac-mod.json SOURCES src/mod.cpp src/stb_image_impl.cpp)
+# The sources are UTF-8 (the menu's languages); Visual Studio's compiler takes them for Windows-1252.
+if(MSVC)
+  target_compile_options(rac2_dead_aim PRIVATE /utf-8)
+endif()
 # The NDK builds with debug info in every configuration: the Android library stripped (about 13
 # times smaller).
 if(ANDROID)
