@@ -179,8 +179,8 @@ arena drum, Oozla's tractor-beam platforms, the wrench throw (standing, running 
 a weapon out and on Gravity Boots surfaces), the thrown bots, the mouse and the DualSense gyro.
 Earlier versions were played on Android too, with OpenRAC's touch controls.
 
-0.3.0 was played by hand on the USA v1.01 and PAL discs, on a development build. On v2.00 and on the
-1.1.0 release it has had automated runs only.
+0.3.0 was played by hand on the USA v1.01 and PAL discs on a development build, and on the 1.1.0
+release. On v2.00 it has had automated runs only.
 
 Not yet verified: the wrench toss and Auto Gadgets on v2.00, gyro on controllers other than the
 DualSense, the mod's own mouse, multiplayer parties, and Windows and macOS.

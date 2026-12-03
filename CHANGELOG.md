@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.3.1
+
+A smaller library that holds only what the mod uses, after the mod index held 0.3.0 for review.
+
+### Why 0.3.0 was held
+
+- **What happened**: OpenRAC's mod index reads what each new version's libraries are able to call,
+  without running them. In 0.3.0 it found `RegisterRawInputDevices`, a Windows function that can be
+  used to watch the keyboard, so it held the version for a person to look at. It also listed
+  functions that start programs, which do not hold a version.
+- **Where it came from**: SDL, the library 0.3.0 began using to read controllers' gyros. SDL's
+  raw input driver, for Xbox controllers, is what calls that function. Dead Aim had the driver turned
+  off, since those controllers have no gyro, but its code was still in the file. The functions that
+  start programs are general ones of SDL's that Dead Aim never calls. Dead Aim 0.3.0 did not watch the
+  keyboard through them or start any program.
+- **The fix**: the raw input driver is no longer built in, and neither is SDL's table of all its
+  functions, which had kept the unused ones in the file. The gyro is read as before.
+- **What remains**: the index still lists the mod as loading code at run time. That is SDL opening the
+  system's own controller libraries, which the gyro needs.
+
 ## 0.3.0
 
 The PAL disc, the Spiderbot and Tankbot under the Modern camera, a clearer menu, sliders for Turn
