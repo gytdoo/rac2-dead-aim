@@ -1,0 +1,39 @@
+{
+  "media": {
+    "videos": [
+      { "youtube": "_hLd2oR6oQk", "caption": "Trailer" }
+    ],
+    "icon": "index/media/rac2-dead-aim/a914d7bfe03d.png",
+    "banner": "index/media/rac2-dead-aim/527df2b76308.png",
+    "screenshots": [
+      {
+        "src": "docs/images/standard-and-modern.jpg",
+        "caption": "Standard and Modern from the same place: the free camera looks up too, with each weapon's own crosshair"
+      },
+      {
+        "src": "docs/images/buttons-tab.png",
+        "caption": "Pause > Options > Dead Aim, in the game's own look: lock-strafe, Wrench/Crouch, the buttons (L3 too) and Auto Gadgets"
+      },
+      {
+        "src": "docs/images/camera-tab.png",
+        "caption": "The Camera tab: each setting previewed live, here Aim Assist slowing the stick near a target"
+      },
+      {
+        "src": "docs/images/tankbot.jpg",
+        "caption": "A thrown Tankbot under the Modern camera, firing at the crosshair"
+      },
+      {
+        "src": "index/media/rac2-dead-aim/6fa655999892.png",
+        "caption": "Joba's arena drum: the Modern camera up the walls, and shots land on the crosshair round the curve"
+      },
+      {
+        "src": "docs/images/planetoid-first-person.jpg",
+        "caption": "First person on the planetoids: level with the ground, firing where the crosshair points"
+      },
+      {
+        "src": "index/media/rac2-dead-aim/bbb1b5b17c97.png",
+        "caption": "Auto Gadgets (adapted from Joebannerlord's): Fire at a bomb, the Tractor Beam carries it, then the weapon is back"
+      }
+    ]
+  }
+}

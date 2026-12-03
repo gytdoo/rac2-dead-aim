@@ -56,6 +56,16 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 | The menu | On current OpenRAC development builds, a page in Going Commando's own look (its font, icons and menu shapes, read from the running game) under an animated logo, with live previews of each camera setting in a training room under the level's sky. It fills any screen shape, 4:3 to 32:9, the left stick moves through it and changes values as in the game's own menus, its button icons follow the controller in use (PlayStation, or a letter pad's: Xbox, Switch, Steam Deck), and it speaks the game's language (English, French, German, Spanish or Italian on the PAL disc). Older builds, the 1.1.0 release included, show the same settings as text pages. |
 
 <p align="center">
+<img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/standard-and-modern.jpg" width="70%" alt="The same place with the Standard and the Modern camera"><br>
+<sub>The Standard camera, and the Modern one looking up from the same place.</sub>
+</p>
+
+<p align="center">
+<img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/tankbot.jpg" width="70%" alt="Steering a Tankbot with the Modern camera"><br>
+<sub>A thrown Tankbot under the Modern camera, firing at the crosshair.</sub>
+</p>
+
+<p align="center">
 <img src="https://raw.githubusercontent.com/gytdoo/rac2-dead-aim/main/docs/images/planetoid-first-person.jpg" width="70%" alt="First person on a planetoid, firing upward"><br>
 <sub>First person on the Jamming Array's planetoids: level with the ground, firing where the crosshair points.</sub>
 </p>
@@ -162,13 +172,15 @@ and controller gets.
 
 ## Status
 
-Tested by hand on Linux, on the 1.1.0 release and the latest development build: the camera, aiming,
-crosshairs, menus, Auto Gadgets, grinding, cranks, swimming, the Glider, the Levitator, the Charge
-Boots with Deadlocked crouch, Giant Clank, the planetoids in first and third person, Maktar's arena
-and Joba's arena drum, Oozla's tractor-beam platforms, the wrench throw (standing, running and in
-the air, with a weapon out and on Gravity Boots surfaces), the mouse and the DualSense gyro. Automated runs cover a pass through every level, the planetoids, turrets, the
-Hypnomatic's robot and Wrench/Crouch.
-Played on Android too, with OpenRAC's touch controls.
+Tested by hand on Linux over its versions, mostly on USA v1.01: the camera, aiming, crosshairs,
+menus, Auto Gadgets, grinding, cranks, swimming, the Glider, the Levitator, the Charge Boots with
+Deadlocked crouch, Giant Clank, the planetoids in first and third person, Maktar's arena and Joba's
+arena drum, Oozla's tractor-beam platforms, the wrench throw (standing, running and in the air, with
+a weapon out and on Gravity Boots surfaces), the thrown bots, the mouse and the DualSense gyro.
+Earlier versions were played on Android too, with OpenRAC's touch controls.
+
+0.3.0 was played by hand on the USA v1.01 and PAL discs, on a development build. On v2.00 and on the
+1.1.0 release it has had automated runs only.
 
 Not yet verified: the wrench toss and Auto Gadgets on v2.00, gyro on controllers other than the
 DualSense, the mod's own mouse, multiplayer parties, and Windows and macOS.
