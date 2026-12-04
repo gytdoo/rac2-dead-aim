@@ -82,8 +82,9 @@ void on_pad(int port, std::uint8_t* report, int size) {
     }
     // In a turret, or steering a thrown Visibomb (state 0x1C), the pad otherwise the game's: the
     // player's Fire is its Circle (the trigger; the remote's detonation). Steering a Spiderbot or a
-    // Tankbot (the glove in his hand says which): the Tankbot's Fire shoots and Crouch charges, Jump and the wrench's buttons blow the bot up (remote_bot). Only in play: paused, or with the pad
-    // masked, the report is the menu's.
+    // Tankbot (the glove in his hand says which): the Tankbot's Fire shoots, Crouch and the wrench's
+    // buttons charge, Jump and Wrench Throw blow the bot up (remote_bot). Only in play: paused, or
+    // with the pad masked, the report is the menu's.
     const bool remote = memory.read<std::int32_t>(kHeroState) == kRemoteState;
     const bool in_play = mod.play_status().phase == OPENRAC_PLAY_PLAYING && memory.read<std::int32_t>(kPadMode) == 0;
     const std::int16_t glove_class = remote ? bot_glove(memory) : 0;

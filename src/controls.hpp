@@ -393,10 +393,11 @@ inline void fire_only(std::uint8_t* report, int size, const Config& config, std:
 // Steering a thrown Spiderbot or Tankbot (docs/notes/rac2-robot-and-turret-controls.md): the game's
 // Circle blows the bot up (the remote's own button); the Tankbot's handler fires its gun on Square
 // and a charged shot on Cross. The player's buttons, for the Tankbot: Fire (and Circle, Fire's own)
-// shoots; Crouch charges the shot (each body's own move on Crouch: the robot's beam, the Tankbot's
-// charge); Jump (and Cross), Square, Wrench, Wrench Throw and Triangle (the weapon swap) blow it
-// up. The Spiderbot has nothing else: Fire, Crouch and those blow it up. Aim presses nothing (it is the mod camera's zoom), nor
-// do the strafe buttons (the mod turns the bot itself): returned, held or not.
+// shoots; Crouch, Wrench and Square (the wrench's own) charge the shot (each body's own move on
+// them: the robot's beam, the Tankbot's charge); Jump (and Cross), Wrench Throw, Quick Select and
+// Triangle (the weapon swap) blow it up. The Spiderbot has nothing else: Fire, Crouch, Wrench and
+// those blow it up. Aim presses nothing (it is the mod camera's zoom), nor do the strafe buttons
+// (the mod turns the bot itself): returned, held or not.
 // Shoulders another mod takes are left alone; the rest of the report as it is. `stale`: the buttons held
 // since before the steering began (a jump-throw's Jump), their bits set in the report's two bytes
 // (kButtonsHigh, kButtonsLow): they neither shoot nor blow the bot up until pressed again.
@@ -412,19 +413,20 @@ inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& confi
     const bool full = size >= kFullReport;
     std::uint8_t high = report[kButtonsHigh];
     const std::uint8_t fresh = static_cast<std::uint8_t>(high | stale[0]);  // (those held before, as if up)
-    bool shoot = held(fresh, kCircle), aim = false, crouch = false;
-    bool boom = held(fresh, kSquare) || held(fresh, kCross) || held(fresh, kTriangle);  // (Triangle: the weapon swap)
+    bool shoot = held(fresh, kCircle), aim = false;
+    bool heavy = held(fresh, kSquare);  // Crouch, Wrench and Square: the Tankbot's charged shot
+    bool boom = held(fresh, kCross) || held(fresh, kTriangle);  // (Triangle: the weapon swap)
     const auto act = [&](Action a, bool old = false) {
         if (old && a != Action::Aim && a != Action::ToggleAim && a != Action::HoldStrafe && a != Action::ToggleStrafe) return;
         switch (a) {
             case Action::Fire: shoot = true; break;
             case Action::Aim:
             case Action::ToggleAim: aim = true; break;
-            case Action::Crouch: crouch = true; break;
+            case Action::Crouch:
+            case Action::Wrench: heavy = true; break;
             case Action::HoldStrafe: out.hold_strafe = true; break;
             case Action::ToggleStrafe: out.toggle_strafe = true; break;
             case Action::Jump:
-            case Action::Wrench:
             case Action::Throw:
             case Action::QuickSelect: boom = true; break;
             default: break;
@@ -440,9 +442,9 @@ inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& confi
         act(config.l3, (stale[1] & kL3) != 0);
         report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kL3);  // the mod's: the game sees it up
     }
-    const bool charge = tank && crouch;  // (Aim: the mod camera's zoom, not a button of the bot's)
+    const bool charge = tank && heavy;  // (Aim: the mod camera's zoom, not a button of the bot's)
     if (!tank) {  // no gun: what would shoot blows it up
-        boom = boom || shoot || crouch;
+        boom = boom || shoot || heavy;
         shoot = false;
     }
     // Circle, Square, Cross and Triangle are the mod's now: up (Triangle's weapon wheel shut), then

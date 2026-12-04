@@ -123,9 +123,10 @@ void toss_tests() {
     check(toss::catch_reach(10.0f) == 0.0f && toss::catch_reach(1.5f) == 1.0f, "toss: the reach from distance");
 }
 
-// Steering a thrown bot. Tankbot: Fire and Circle shoot (the game's Square), Crouch charges (Cross),
-// Aim presses nothing (the camera's zoom), Jump, Cross, Square and Wrench Throw blow it up (Circle).
-// Spiderbot: Fire, Crouch and Jump blow it up, Aim does nothing.
+// Steering a thrown bot. Tankbot: Fire and Circle shoot (the game's Square), Crouch, Wrench and
+// Square charge (Cross), Aim presses nothing (the camera's zoom), Jump, Cross, Triangle and Wrench
+// Throw blow it up (Circle). Spiderbot: Fire, Crouch, Wrench, Square and Jump blow it up, Aim does
+// nothing.
 void remote_bot_tests() {
     const Config c;  // the defaults: L1 Jump, L2 Aim, R1 Crouch, R2 Fire, L3 Wrench Throw
     const auto run = [&](std::uint8_t high_bits, bool tank, bool l3 = false) {
@@ -144,7 +145,23 @@ void remote_bot_tests() {
     check(only(run(kR1, true), kCross), "tankbot: Crouch (R1) charges (Cross)");
     check(only(run(kL1, true), kCircle), "tankbot: Jump (L1) blows it up (Circle)");
     check(only(run(kCross, true), kCircle), "tankbot: Cross blows it up");
-    check(only(run(kSquare, true), kCircle), "tankbot: Square blows it up");
+    check(only(run(kSquare, true), kCross), "tankbot: Square charges (Cross), as Crouch does");
+    check(only(run(kSquare | kR1, true), kCross), "tankbot: Square and Crouch together charge once");
+    check(down(run(kSquare | kCross, true), kCircle), "tankbot: Cross beside Square still blows it up");
+    {
+        Config wrench_on_r1;  // a shoulder given the Wrench: the same charge
+        wrench_on_r1.actions[2] = Action::Wrench;
+        Report r = report(kR1);
+        remote_bot(r.data(), kFullReport, wrench_on_r1, true);
+        check(only(r, kCross), "tankbot: the Wrench button (R1) charges (Cross)");
+        Report sp = report(kR1);
+        remote_bot(sp.data(), kFullReport, wrench_on_r1, false);
+        check(only(sp, kCircle), "spiderbot: the Wrench button blows it up");
+        Report st = report(kSquare);
+        const std::uint8_t held_before[2] = {kSquare, 0};
+        remote_bot(st.data(), kFullReport, wrench_on_r1, true, 0, held_before);
+        check(!down(st, kCross) && !down(st, kCircle) && !down(st, kSquare), "tankbot: Square held from the throw charges nothing");
+    }
     const Report w = run(kTriangle, true);
     check(only(w, kCircle) && !down(w, kTriangle), "tankbot: Triangle (the weapon swap) blows it up, no wheel");
     const Report t = run(0, true, true);
@@ -153,6 +170,7 @@ void remote_bot_tests() {
     check(!down(n, kCircle) && !down(n, kSquare) && !down(n, kCross), "tankbot: nothing held, nothing pressed");
     check(only(run(kR2, false), kCircle), "spiderbot: Fire blows it up");
     check(only(run(kR1, false), kCircle), "spiderbot: Crouch blows it up");
+    check(only(run(kSquare, false), kCircle), "spiderbot: Square blows it up");
     check(only(run(kL1, false), kCircle), "spiderbot: Jump blows it up");
     const Report a = run(kL2, false);
     check(!down(a, kCircle) && !down(a, kSquare) && !down(a, kCross), "spiderbot: Aim does nothing");

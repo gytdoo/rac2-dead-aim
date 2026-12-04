@@ -48,7 +48,7 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 | Aim assist | Near an enemy, the stick slows down and the camera follows the target. A slider for its strength: Off, or 30% up to Deadlocked's own, with Up Your Arsenal's (75%) marked. The mouse and gyro are not affected. |
 | Tight spaces | With little room behind Ratchet, the camera moves in close and Ratchet fades out. |
 | Turrets and remotes | Fire shoots turrets, and with the Modern camera style the right stick, mouse and gyro aim them. Fire detonates Visibombs. |
-| Spiderbot and Tankbot | A thrown bot gets the Modern camera: the stick turns it, Aim zooms in, and the bot walks where the view points; with Lock Strafe it strafes, facing the view. The Tankbot's Fire shoots (at the crosshair while strafing, straight ahead otherwise) and Crouch charges its shot; Jump, the wrench's buttons and Triangle blow a bot up, and so do the Spiderbot's Fire and Crouch. |
+| Spiderbot and Tankbot | A thrown bot gets the Modern camera: the stick turns it, Aim zooms in, and the bot walks where the view points; with Lock Strafe it strafes, facing the view. The Tankbot's Fire shoots (at the crosshair while strafing, straight ahead otherwise), and Crouch, Wrench and Square charge its shot; Jump, Wrench Throw and Triangle blow a bot up, and so do the Spiderbot's Fire, Crouch and Wrench. |
 | Hypnomatic robot | The robot uses the same button layout and the Modern camera: Fire shoots, Wrench and Crouch fire the beam, the strafe buttons strafe, and Triangle blows it up, as the game shipped. Its shots fly at the crosshair, it shows the same crosshair, and Aim zooms in over its shoulder while it keeps walking. |
 | Arenas | The Modern camera stays on in Maktar's and Joba's arenas, up the walls of Joba's drum too. |
 | Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair round the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), and the camera turns with the gravity. First person stays level with the ground all the way round, where the game's own tips over. |
@@ -196,9 +196,8 @@ arena drum, Oozla's tractor-beam platforms, the wrench throw (standing, running 
 a weapon out and on Gravity Boots surfaces), the thrown bots, the mouse and the DualSense gyro.
 Earlier versions were played on Android too, with OpenRAC's touch controls.
 
-0.3.0 was played by hand on the USA v1.01 and PAL discs on a development build, and on the 1.1.0
-release. On v2.00 it has had automated runs only. 0.3.1's changes have had automated runs on all
-three discs, on the 1.1.0 release and a development build.
+0.3.1 was played by hand on the USA v1.01 and PAL discs on a development build, with a DualSense
+and its gyro, and on the 1.1.0 release. On v2.00 it has had automated runs only.
 
 Not yet verified: the wrench toss and Auto Gadgets on v2.00, gyro on controllers other than the
 DualSense, the mod's own mouse, multiplayer parties, and Windows and macOS.
