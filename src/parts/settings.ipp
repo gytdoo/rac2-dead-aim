@@ -233,6 +233,10 @@ struct State {
     bool boom_fresh = false;
     float boom_yaw = 0, boom_turn = 0, boom_yaw_written = 0;  // in the up's frame (the world's on level ground)
     float builtin_turn = 0, builtin_turn_before = 0;  // the turn of OpenRAC's own mouse and gyro, this tick and the last
+    // The mouse's part of it, and whether OpenRAC's own mouse turns the follow camera's eye by it too
+    // (camera.ipp: the boom written that turn short).
+    float mouse_turn = 0, mouse_turn_before = 0;
+    bool builtin_mouse = true;
     // The boom's heading and the one last written, as directions in the world: carried along the
     // ground as the up turns (a planetoid's), so the frame's own turning never turns the view.
     V3 boom_heading{1, 0, 0}, boom_heading_written{1, 0, 0};
@@ -419,6 +423,7 @@ bool openrac_input() {
 // (> 0 up).
 struct Look {
     float yaw = 0, pitch = 0;
+    float mouse_yaw = 0;  // the mouse's part of the turn
 };
 
 // A thrown Spiderbot or Tankbot while it is steered (the hero's state 0x1C), Modern: the follow

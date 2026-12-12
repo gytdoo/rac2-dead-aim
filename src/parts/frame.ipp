@@ -181,7 +181,8 @@ Look builtin_look(const openrac::Input& input, bool mod_view, bool aiming, bool 
     if (!mod_view) return look;
     if (g_kbm.capture && input.raw().captured) {
         const float dx = input.mouse_dx(), dy = input.mouse_dy();
-        look.yaw -= dx * g_kbm.sens_x * kRadiansPerPixel;
+        look.mouse_yaw = -dx * g_kbm.sens_x * kRadiansPerPixel;
+        look.yaw += look.mouse_yaw;
         look.pitch -= (g_kbm.invert_y ? -dy : dy) * g_kbm.sens_y * kRadiansPerPixel;
     }
     if (gyro_read && (g_kbm.gyro != "aiming" || aiming)) {
@@ -231,6 +232,8 @@ void frame() {
     ++s.frame_no;
     s.builtin_turn_before = s.builtin_turn;
     s.builtin_turn = 0.0f;
+    s.mouse_turn_before = s.mouse_turn;
+    s.mouse_turn = 0.0f;
     // However the tick ends: the game's eye springs stilled for the next tick only if the boom wrote
     // the camera in this one.
     struct SpringGuard {
@@ -399,6 +402,7 @@ void frame() {
     const Look look = others().steam_deck || !openrac_input() ? Look{}
                                                               : builtin_look(input, mod_view, aiming_for_gyro, gyro_read, gyro_turn);
     if (openrac_input() && !others().steam_deck) s.builtin_turn = look.yaw;
+    if (boom_view) s.mouse_turn = look.mouse_yaw;
     const float yaw = stick_yaw + track_yaw + look.yaw, pitch = stick_pitch + track_pitch + look.pitch;
     const bool moved = yaw != 0.0f || pitch != 0.0f;
     if (turret_aim_on) {

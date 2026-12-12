@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.1
+
+A small fix for the camera snapping back when the mouse stops suddenly.
+
+- **Snap back**: on the Dead Aim camera in third person (Modern, and Hybrid while strafing), each
+  turn of the mouse was shown twice for a moment: the view ran a step ahead of the mouse and
+  snapped back when the mouse stopped, by about 9 degrees after a hard flick that ended at once.
+  The view now turns with the mouse exactly. A controller's stick or gyro that reaches OpenRAC as a
+  mouse (through Steam Input, for one) took the same path and is fixed with it. First-person aim
+  and Going Commando's own camera were not affected.
+
 ## 0.4.0
 
 A Hybrid camera, now the default, a Buttons tab rebuilt around a hologram of the controller in use,

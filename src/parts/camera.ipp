@@ -216,6 +216,7 @@ constexpr float kFloorMet = 0.4f;     // the moby he stands on is his floor wher
 constexpr float kFloorFacing = 0.5f;  // or a face of it turned up at him more than this
 constexpr int kWantHold = 30;  // ticks the nearest want is held
 constexpr float kAutoJump = 0.5f;  // radians in a tick: a turn this big in one tick is the game's own (a respawn, a door)
+constexpr float kMouseSeen = 0.003f;  // radians: a mouse's turn in a tick (2 pixels) big enough to tell whose it was
 constexpr float kRideTurnMost = 0.15f;  // radians in a tick: a moby turning faster under him is set anew, not ridden
 // Hybrid's switch from the game's camera to the boom: the game's look down at his feet eased away over
 // this long (its eye and view kept the tick it changes, boom_tick).
@@ -797,6 +798,12 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         // past kAutoJump in a tick, was taken for one, and the boom given the turn twice). The turn
         // read for the tick just run, or this one's (the gyro's, where it is read off the camera).
         const float turned = wrap_pi(game_yaw - (s.boom_yaw_written + s.boom_turn));
+        // Whether OpenRAC's own mouse turns the eye as well, seen in a tick the mouse alone turned
+        // (the boom's write just before it): it did by that turn, or it did not turn at all.
+        if (const float m = s.mouse_turn_before; std::fabs(m) > kMouseSeen && s.builtin_turn_before == m && s.boom_wrote + 1 == s.frame_no) {
+            if (std::fabs(wrap_pi(turned - m)) < 0.25f * std::fabs(m)) s.builtin_mouse = true;
+            else if (std::fabs(turned) < 0.25f * std::fabs(m)) s.builtin_mouse = false;
+        }
         float jump = std::fabs(turned);
         for (const float own : {s.builtin_turn_before, s.builtin_turn}) jump = std::fmin(jump, std::fabs(wrap_pi(turned - own)));
         if (jump > per_tick(kAutoJump) && s.fp_grace == 0 && s.last_want >= kStuckLength) {
@@ -805,8 +812,17 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     }
     s.boom_fresh = false;
     s.boom_turn = 0.0f;
-    s.boom_yaw_written = s.boom_yaw;
-    s.boom_heading = s.boom_heading_written = fr.to_world({std::cos(s.boom_yaw), std::sin(s.boom_yaw), 0.0f});
+    // OpenRAC's own mouse turns the eye's two offsets about up once more this tick, after the camera's
+    // stick read (port_look.ipp) and so after this write: by the mouse's turn, which the boom has
+    // already. Written whole, the picture showed that turn twice until the next write took the second
+    // away: a turn one tick ahead while the mouse moved, and a step back by the last tick's turn when
+    // it stopped (a slam of the mouse and a stop: 8.6 degrees back after 100 pixels in a tick). So
+    // the offsets are written that turn short, and OpenRAC's turn ends on the boom's heading. Where
+    // OpenRAC's mouse leaves the eye alone (builtin_mouse, above), written whole.
+    const float ahead = s.builtin_mouse ? s.mouse_turn : 0.0f;
+    s.boom_yaw_written = s.boom_yaw - ahead;
+    s.boom_heading = fr.to_world({std::cos(s.boom_yaw), std::sin(s.boom_yaw), 0.0f});
+    s.boom_heading_written = fr.to_world({std::cos(s.boom_yaw_written), std::sin(s.boom_yaw_written), 0.0f});
     const float hx = std::cos(s.boom_yaw), hy = std::sin(s.boom_yaw);
     const V3 dir = fr.to_world({std::cos(s.boom_lift) * hx, std::cos(s.boom_lift) * hy, std::sin(s.boom_lift)});
     float distance = memory.read<float>(state + kStateDistance);
@@ -1173,10 +1189,17 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         look_drop += (s.take_drop - look_drop) * e * e * (3.0f - 2.0f * e);
     }
     align_view(memory, state, fr.u, anchor, height, look_drop);
-    write_v3(memory, state + kStateOrbits[0], v);
-    write_v3(memory, state + kStateOrbits[1], v);
-    write_v3(memory, state + kStateEyes[0], {pivot.x + v.x, pivot.y + v.y, pivot.z + v.z});
-    write_v3(memory, state + kStateEyes[1], {pivot.x + v.x, pivot.y + v.y, pivot.z + v.z});
+    // (Short of OpenRAC's own mouse turn to come, above: the same boom turned back about up by it.)
+    V3 w = v;
+    if (ahead != 0.0f) {
+        const V3 l = fr.to_local(v);
+        const float c = std::cos(-ahead), sn = std::sin(-ahead);
+        w = fr.to_world({l.x * c - l.y * sn, l.x * sn + l.y * c, l.z});
+    }
+    write_v3(memory, state + kStateOrbits[0], w);
+    write_v3(memory, state + kStateOrbits[1], w);
+    write_v3(memory, state + kStateEyes[0], {pivot.x + w.x, pivot.y + w.y, pivot.z + w.z});
+    write_v3(memory, state + kStateEyes[1], {pivot.x + w.x, pivot.y + w.y, pivot.z + w.z});
     // Where the picture is drawn from (the active camera's eye, g_camera_eye_state, after the game's
     // blend between cameras) against where the boom put the camera the tick before. Taking over the
     // Hypnomatic's robot, the game eases the picture from its takeover shot (looking down from high
@@ -1190,9 +1213,9 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         const V3 drawn = unit(read_v3(memory, boot_global(mod, kDrawnForward)), {0, 0, 0}), view = unit(read_v3(memory, camera), {0, 0, 0});
         s.picture_turn = std::acos(std::clamp(vec::dot(drawn, view), -1.0f, 1.0f));
     }
-    s.eye_written = {anchor.x + v.x, anchor.y + v.y, anchor.z + v.z};
+    s.eye_written = {anchor.x + v.x, anchor.y + v.y, anchor.z + v.z};  // (where the picture's eye is to be, OpenRAC's turn made)
     s.eye_written_ok = true;
-    write_v3(memory, camera + kCamEye, s.eye_written);
+    write_v3(memory, camera + kCamEye, {anchor.x + w.x, anchor.y + w.y, anchor.z + w.z});
     for (gaddr off : kStateEyeSprings) memory.write<float>(state + off, 0.0f);
     s.boom_wrote = s.frame_no;
     memory.write<float>(state + kStateShortfall, distance - s.boom_length);

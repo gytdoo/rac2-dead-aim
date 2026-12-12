@@ -201,6 +201,10 @@ turrets, the gadgets on All Auto, Auto No-Swing and D-Pad, the Hypnomatic's robo
 first-person Aim Movement, and the new menu. On v2.00 and PAL it has had automated runs only, the menu in
 each of the PAL disc's languages included.
 
+0.4.1's mouse fix was measured in automated runs on all three discs (mouse motion fed to the game,
+the turn of the picture read back tick by tick), then played by hand on the USA v1.01 disc with the
+stick, the mouse and the DualSense's gyro.
+
 Not yet verified: the wrench toss and Auto Gadgets on v2.00, the gyro and the menu's hologram with
 controllers other than the DualSense (the other models were checked by telling the game which
 controller it has), multiplayer parties, and Windows and macOS.
