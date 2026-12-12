@@ -495,7 +495,8 @@ void no_first_person_crosshair(const openrac::Mod& mod, const openrac::Memory& m
 constexpr std::int16_t kBladeClass = 2170;
 
 void aim_blades(const openrac::Mod& mod, const openrac::Memory& memory, V3 point) {
-    std::vector<gaddr> now;
+    static std::vector<gaddr> now;  // (kept, so its room is: no allocation a tick)
+    now.clear();
     for (const gaddr m : moby_table(mod, memory)) {
         if (memory.read<std::uint8_t>(m + 0x20) >= 0x80) continue;
         if (memory.read<std::int16_t>(m + kMobyClass) != kBladeClass) continue;
@@ -512,7 +513,7 @@ void aim_blades(const openrac::Mod& mod, const openrac::Memory& memory, V3 point
         write_v3(memory, vars, {to.x / far * speed, to.y / far * speed, to.z / far * speed});
         write_v3(memory, vars + 0x40, point);
     }
-    s.blades = now;
+    s.blades.swap(now);
 }
 
 // Modern, in play: the gun aims where the boom's camera looks (`camera`).
@@ -603,7 +604,8 @@ void robot_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
     const gaddr robot = tank ? g_bot.bot : memory.read<gaddr>(kHeroMoby);
     V3 point;
     if (!moby_live(memory, robot) || !crosshair_point(mod, memory, camera, point)) return;
-    std::vector<gaddr> now;
+    static std::vector<gaddr> now;  // (kept, so its room is: no allocation a tick)
+    now.clear();
     for (const gaddr m : moby_table(mod, memory)) {
         if (memory.read<std::uint8_t>(m + 0x20) >= 0x80) continue;
         const std::int16_t c = memory.read<std::int16_t>(m + kMobyClass);
@@ -629,7 +631,7 @@ void robot_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
         memory.write<float>(m + 0xF8, std::atan2(way.y, way.x));
         memory.write<float>(m + 0xF4, -std::atan2(way.z, std::sqrt(way.x * way.x + way.y * way.y)));
     }
-    s.robot_shots = now;
+    s.robot_shots.swap(now);
     // Its crosshair once the camera is the mod's (not while the takeover's camera still settles), at
     // the Crosshair setting's size; the list then filled, as in first person, so a full-size one of
     // the game's own is refused.
@@ -646,13 +648,20 @@ void robot_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
     }
 }
 
+bool first_person_lock(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera);  // auto_target.ipp
+
 void aim_frame() {
     openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
     // Standard: the game's own crosshairs and aim, untouched; and nothing out of play.
     const auto status = mod.play_status();
-    if (!s.modern || status.phase != OPENRAC_PLAY_PLAYING || raw_level(status.level)) return;
-    if (crosshair_shown()) {
+    if (!s.modern || status.phase != OPENRAC_PLAY_PLAYING || raw_level(status.level)) {
+        forget_lock();
+        return;
+    }
+    // Auto Target: On, in first person: its lock's marker in the reticle's place.
+    if (first_person_lock(mod, memory, find_camera(mod))) {
+    } else if (crosshair_shown()) {
         const gaddr cam = find_camera(mod);
         if (cam != 0) first_person_crosshair(mod, memory, cam);
     } else if (!s.crosshair_first_person) {
@@ -710,7 +719,7 @@ void aim_frame() {
             write_v3(memory, kHeroLookRow + 0x20, up);
             memory.write<float>(kHeroLookRow + 0x2C, 0.0f);
         }
-        if (const Lob* lob = lob_of(gun_class)) {
+        if (const Lob* lob = lob_of(gun_class); lob != nullptr && in_ram(memory.read<gaddr>(kHeroMoby))) {
             const gaddr hero_moby = memory.read<gaddr>(kHeroMoby);
             const V3 from = read_v3(memory, hero_moby + 0x10);
             write_v3(memory, kHeroLookRow, lob_row(*lob, from, muzzle, at));

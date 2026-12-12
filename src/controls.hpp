@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <utility>
 #include <cstdint>
 #include <cstdlib>
@@ -65,8 +66,8 @@ constexpr int kR1Pressure = 15;
 constexpr int kL2Pressure = 16;
 constexpr int kR2Pressure = 17;
 
-// What a shoulder does. The values are the manifest's choices, in this order. None is the mouse
-// buttons' only (older OpenRAC): a shoulder always does something.
+// What a shoulder does. The values are the manifest's choices, in this order. None is L3's only: a
+// shoulder always does something.
 // Hold: while the button is held (Hold to Strafe turns Lock Strafe the other way, Hold to Aim aims). Toggle: a
 // press switches it on, the next off. Each Hold beside its Toggle, the menu's order.
 // Throw: the wrench thrown, as Crouch + Square would (the mod's toss, or with Wrench/Crouch on Going
@@ -125,29 +126,12 @@ constexpr std::array<ShoulderInfo, kShoulderCount> kShoulderInfo{{
     {"r2", "R2", kR2, kR2Pressure},
 }};
 
-// The mouse's buttons, in the menu's order (OPENRAC_MOUSE_LEFT, _RIGHT, _MIDDLE): the mod's own
-// mouse (older OpenRAC), where OpenRAC has no built-in keyboard and mouse binding them itself.
-enum MouseButton { kMouseLeft = 0, kMouseRight, kMouseMiddle, kMouseButtonCount };
-
-struct MouseButtonInfo {
-    const char* key;
-    const char* name;
-    std::uint32_t bit;  // of openrac_input.mouse_held
-};
-
-constexpr std::array<MouseButtonInfo, kMouseButtonCount> kMouseButtonInfo{{
-    {"mouse_left", "Left click", 1u},
-    {"mouse_right", "Right click", 4u},
-    {"mouse_middle", "Middle click", 2u},
-}};
-
 struct Config {
     // Strafe on foot without holding anything; a Toggle strafe shoulder held then runs free.
     bool lock_strafe = true;
     std::array<Action, kShoulderCount> actions{Action::Jump, Action::Aim, Action::Crouch, Action::Fire};
     // Shoulders another mod takes (1 << Shoulder each): left as the player presses them, no action.
     std::uint8_t passed = 0;
-    std::array<Action, kMouseButtonCount> mouse{Action::Fire, Action::Wrench, Action::None};  // (older OpenRAC)
     // L3 (the left stick pressed in), free in the game: an action of its own, Wrench Throw by default.
     Action l3 = Action::Throw;
     // The game's buttons the actions press, for a body other than Ratchet's (the Hypnomatic's
@@ -167,9 +151,6 @@ struct Config {
     bool has(Action action) const {
         for (int i = 0; i < kShoulderCount; ++i) {
             if ((passed & (1u << i)) == 0 && actions[i] == action) return true;
-        }
-        for (const Action m : mouse) {
-            if (m == action) return true;
         }
         return l3 == action;
     }
@@ -197,7 +178,7 @@ struct Latches {
     static constexpr std::uint32_t kAllHeld = 0xFFFFFFFFu;
     bool strafe = false;
     bool aim = false;
-    // The inputs (bits: the shoulders, L3, the mouse's buttons) held last report. After a report that
+    // The inputs (bits: the shoulders, L3) held last report. After a report that
     // was not the hero's (Gate::Off) all count as held: one held through a menu, or pressed in it and
     // still down when play is back, is no new press.
     std::uint32_t held = 0;
@@ -219,12 +200,9 @@ struct Outcome {
 
 inline bool held(std::uint8_t byte, std::uint8_t bit) { return (byte & bit) == 0; }
 
-// Rewrites the shoulders of one report for `gate`, with the mouse's buttons held (`mouse_held`,
-// openrac_input.mouse_held's bits) as more inputs: the mod's own mouse (older OpenRAC). With
-// OpenRAC's built-in keyboard and mouse the caller passes none (OpenRAC binds them to the pad's
-// buttons itself).
-inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gate gate, std::uint32_t mouse_held = 0,
-                       Latches* latches = nullptr) {
+// Rewrites the shoulders of one report for `gate` (OpenRAC's keyboard and mouse bind their keys and
+// buttons to the pad's buttons, so they come in the report).
+inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gate gate, Latches* latches = nullptr) {
     Outcome out;
     if (report == nullptr || size < 2 || gate == Gate::Off) {
         if (latches != nullptr) {
@@ -282,11 +260,6 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
             take(config.actions[i], full ? std::max<std::uint8_t>(report[s.pressure], 1) : 0xFF, 1u << i);
         }
     }
-    for (int i = 0; i < kMouseButtonCount; ++i) {  // (older OpenRAC)
-        if ((mouse_held & kMouseButtonInfo[i].bit) != 0) {
-            take(config.mouse[i], 0xFF, 1u << (8 + i));
-        }
-    }
     if (config.l3 != Action::None && held(report[kButtonsLow], kL3)) {
         take(config.l3, 0xFF, 1u << 4);
         report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kL3);  // the mod's: the game sees it up
@@ -337,7 +310,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
 
 // Quick Select kept open: the game shuts its wheel once Triangle is let go, and the buttons are its own
 // meanwhile (Gate::Off). The held inputs set to Quick Select press Triangle alone; whether any is held.
-inline bool quick_select_only(std::uint8_t* report, int size, const Config& config, std::uint32_t mouse_held = 0) {
+inline bool quick_select_only(std::uint8_t* report, int size, const Config& config) {
     if (report == nullptr || size < 2) return false;
     const bool full = size >= kFullReport;
     bool any = false;
@@ -347,9 +320,6 @@ inline bool quick_select_only(std::uint8_t* report, int size, const Config& conf
         any = true;
         report[kButtonsHigh] = static_cast<std::uint8_t>(report[kButtonsHigh] | s.bit);
         if (full) report[s.pressure] = 0;
-    }
-    for (int i = 0; i < kMouseButtonCount; ++i) {  // (older OpenRAC)
-        any = any || (config.mouse[i] == Action::QuickSelect && (mouse_held & kMouseButtonInfo[i].bit) != 0);
     }
     if (config.l3 == Action::QuickSelect && held(report[kButtonsLow], kL3)) {
         any = true;
@@ -361,9 +331,8 @@ inline bool quick_select_only(std::uint8_t* report, int size, const Config& conf
     return true;
 }
 
-// Only the Fire action, on Circle, the rest of the report left as it is (a turret). The mouse's
-// buttons held (`mouse_held`) as in rewrite (older OpenRAC).
-inline void fire_only(std::uint8_t* report, int size, const Config& config, std::uint32_t mouse_held = 0) {
+// Only the Fire action, on Circle, the rest of the report left as it is (a turret).
+inline void fire_only(std::uint8_t* report, int size, const Config& config) {
     if (report == nullptr || size < 2) return;
     const bool full = size >= kFullReport;
     std::uint8_t pressure = 0;
@@ -373,12 +342,6 @@ inline void fire_only(std::uint8_t* report, int size, const Config& config, std:
         if ((config.passed & (1u << i)) == 0 && config.actions[i] == Action::Fire && held(report[kButtonsHigh], s.bit)) {
             fire = true;
             pressure = std::max<std::uint8_t>(pressure, full ? std::max<std::uint8_t>(report[s.pressure], 1) : 0xFF);
-        }
-    }
-    for (int i = 0; i < kMouseButtonCount; ++i) {  // (older OpenRAC)
-        if (config.mouse[i] == Action::Fire && (mouse_held & kMouseButtonInfo[i].bit) != 0) {
-            fire = true;
-            pressure = 0xFF;
         }
     }
     if (config.l3 == Action::Fire && held(report[kButtonsLow], kL3)) {
@@ -406,7 +369,7 @@ struct RemoteHeld {
     bool hold_strafe = false;   // Hold to strafe held
     bool toggle_strafe = false; // Toggle strafe held (the caller takes its presses)
 };
-inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& config, bool tank, std::uint32_t mouse_held = 0,
+inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& config, bool tank,
                              const std::uint8_t (&stale)[2] = {0, 0}) {
     RemoteHeld out;
     if (report == nullptr || size < 2) return out;
@@ -434,9 +397,6 @@ inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& confi
     };
     for (int i = 0; i < kShoulderCount; ++i) {
         if ((config.passed & (1u << i)) == 0 && held(high, kShoulderInfo[i].bit)) act(config.actions[i], (stale[0] & kShoulderInfo[i].bit) != 0);
-    }
-    for (int i = 0; i < kMouseButtonCount; ++i) {  // (older OpenRAC)
-        if ((mouse_held & kMouseButtonInfo[i].bit) != 0) act(config.mouse[i]);
     }
     if (config.l3 != Action::None && held(report[kButtonsLow], kL3)) {
         act(config.l3, (stale[1] & kL3) != 0);
@@ -585,6 +545,107 @@ private:
     int held_ = 0;
     int owed_ = 0;
     bool seen_ = false, spent_ = false;
+};
+
+// A stick byte as the game reads it (rac2-decomp game/002B7E28-pad.c:63-79): nothing within 0x30 of
+// the middle (0x7F), then a full push 0x4C further; < 0 left or up.
+inline float game_stick(std::uint8_t b) {
+    const int d = static_cast<int>(b) - 0x7F, a = std::abs(d);
+    if (a < 0x30) return 0.0f;
+    const float f = std::min(1.0f, static_cast<float>(a - 0x30) / 0x4C);
+    return d < 0 ? -f : f;
+}
+// The byte the game reads as `f` (not 0), or a hair under it; never back in the dead zone.
+inline std::uint8_t game_stick_byte(float f) {
+    const int a = 0x30 + std::max(1, static_cast<int>(std::floor(std::fabs(f) * 0x4C)));
+    return static_cast<std::uint8_t>(f < 0 ? 0x7F - a : 0x7F + a);
+}
+// How far the stick is pushed, as the hero's code takes it (hero_get_stick_magnitude, rac2-decomp
+// L00_002AFBC0.c:783): the larger axis and the length, halved, at most 1.
+inline float game_stick_push(float x, float y) {
+    return std::min(1.0f, (std::max(std::fabs(x), std::fabs(y)) + std::hypot(x, y)) / 2.0f);
+}
+
+// Strafe Jump: Deadlocked. Going Commando's jump while strafing, with the stick pushed past 0.9
+// sideways or back, is a side flip or back flip (state 0xB: no double jump, no Heli-Pack; rac2-decomp
+// L00_002C2DE8.c:290-318, hero_try_start_move_from_buffer); Deadlocked's is always the jump (state 7)
+// with its double jump. The game decides on the tick it takes the press, from a Jump held ready a few
+// ticks (6 to 9 by state and disc): for that long after Jump comes down, while he strafes on the ground,
+// the left stick it reads is kept to kMost, its direction and the axes it pushes kept (the game's
+// direction bits, which the crouch flip reads, are as they were). From the next state on (the jump's)
+// the whole stick is his again: the jump's drift, the long jump and the double jump read it all.
+class StrafeJump {
+public:
+    static constexpr int kWindow = 9;      // reports a Jump press is held ready for (the longest: walking, USA)
+    static constexpr float kMost = 0.85f;  // under the game's 0.9 (its running jump's 0.85 is not strafing's)
+
+    // One report, as it goes to the game (`armed`: the setting on, he strafes, in a state a jump starts
+    // from). True if the stick was kept under.
+    bool step(std::uint8_t* report, int size, bool armed) {
+        const bool cross = size > kButtonsHigh && held(report[kButtonsHigh], kCross);
+        if (cross && !cross_was_) since_ = 0;
+        else if (since_ < kWindow) ++since_;
+        cross_was_ = cross;
+        if (!armed || since_ >= kWindow || size <= kLeftStickY) return false;
+        const float x = game_stick(report[kLeftStickX]), y = game_stick(report[kLeftStickY]);
+        if (game_stick_push(x, y) <= kMost) return false;
+        // (By its length before the game's cap at 1: a diagonal's is past it.)
+        const float k = kMost / ((std::max(std::fabs(x), std::fabs(y)) + std::hypot(x, y)) / 2.0f);
+        if (x != 0.0f) report[kLeftStickX] = game_stick_byte(x * k);
+        if (y != 0.0f) report[kLeftStickY] = game_stick_byte(y * k);
+        return true;
+    }
+
+    void reset() { *this = StrafeJump{}; }
+
+private:
+    int since_ = kWindow;
+    bool cross_was_ = false;
+};
+
+// Gadgets on the d-pad (the Gadgets setting's D-Pad): each direction a gadget, pressed for it; pressed
+// again with that gadget in hand, the weapon or wrench held last comes back (not a gadget before it).
+// The directions as kButtonsLow bits, in the order of their gadgets.
+constexpr std::uint8_t kDpadWays[4] = {kUp, kRight, kDown, kLeft};
+constexpr std::uint8_t kDpadAll = kUp | kRight | kDown | kLeft;
+
+// The item a fresh press asks for: `gadget` (its direction's), or with it in hand or asked for already
+// (`now`) the weapon or wrench held last (`last`; `wrench` with none).
+inline int dpad_item(int gadget, int now, int last, int wrench) {
+    return now == gadget ? (last != 0 ? last : wrench) : gadget;
+}
+
+// The d-pad kept from the game: its buttons up, their pressures none.
+inline void hide_dpad(std::uint8_t* report, int size) {
+    if (report == nullptr || size <= kButtonsLow) return;
+    report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kDpadAll);
+    if (size >= kFullReport) report[kRightPressure] = report[kLeftPressure] = report[kUpPressure] = report[kDownPressure] = 0;
+}
+
+// The d-pad's presses, a report at a time: the directions newly down (one a report: the first of
+// kDpadWays, the others kept for the reports after while still held).
+class DpadPresses {
+public:
+    // The index into kDpadWays of a fresh press, or -1.
+    int step(const std::uint8_t* report, int size) {
+        const std::uint8_t down = report != nullptr && size > kButtonsLow ? static_cast<std::uint8_t>(~report[kButtonsLow] & kDpadAll) : 0;
+        const std::uint8_t fresh = static_cast<std::uint8_t>(down & ~seen_);
+        seen_ = static_cast<std::uint8_t>(seen_ & down);  // (let go: free to press again)
+        for (int i = 0; i < 4; ++i) {
+            if (fresh & kDpadWays[i]) {
+                seen_ = static_cast<std::uint8_t>(seen_ | kDpadWays[i]);
+                return i;
+            }
+        }
+        return -1;
+    }
+    // Held through what came before (a load, a menu): no press until let go.
+    void hold_all(const std::uint8_t* report, int size) {
+        seen_ = report != nullptr && size > kButtonsLow ? static_cast<std::uint8_t>(~report[kButtonsLow] & kDpadAll) : 0;
+    }
+
+private:
+    std::uint8_t seen_ = kDpadAll;  // (held at load is no press)
 };
 
 }  // namespace strafe

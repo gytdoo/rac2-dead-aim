@@ -108,6 +108,32 @@ hero_update_items_frame overwrites it): M-H
 Auto-aim off (optional): no global switch. Per weapon: clear the lock fields each tick (Lancer state =
 *(gun+0x68): +0x00 target, +0x30 candidate, +0x34 timer) and clear hero+0x1450 to stop the L2+R2 lock. Pointing
 +0x774 away (e.g. -1.5) kills the Lancer/target_lock searches but not the +0x760-axis ones. M
+Built in 0.4 as Auto Target: Off (src/parts/auto_target.ipp), another way: every weapon search goes through
+SelectBestTargetInCone, which passes by a moby whose shown byte (+0x31) is 0. With a targeting gun in hand
+(Lancer, Chopper, Minirocket, Plasma Coil, Bomb Glove, Gravity Bomb and their upgrades), the creatures and
+crates of g_target_l00_list (level 0: v1.01 0x1FACE0, v2.00 0x1FAC60, PAL 0x1FAD20) are marked not shown for
+the hero's update (hook rac2.player.update, which runs the held weapon's update) and marked back after it.
+Taking them out of the list instead also stops the Clank Zapper, the Box Breaker, the wrench's turn to its
+target and his look at what is near (they read the list without +0x31), and a list empty for every weapon
+stops the ones whose search is what they do (the Zodiac's pulse, the Sheepinator). H (bench:
+dev/bench/auto_target_test.py, all three discs).
+Auto Target: On (0.4, the same file): the lock in first person too. With +0x1500 set, lancer_update and
+weapon_update_target_lock (Chopper, Multi-Star) skip their search and clear their lock each tick; the held
+gun's update runs there from UpdateHeroHeldObject, inside UpdateHeroAimAndTransitions, with no hook about it.
+What still works: lancer_update copies its lock (vars +0x00) into the local it later fires at *before* it
+clears it, so a lock written before the hero's update (on_frame) aims that tick's shot
+(CreateTargetedMovingEffect / SpawnAimedShot take it as their target) and sets +0xBF8. The Chopper clears
++0x14 at the top of its update and reads it again in guided_rocket_create(…, hint) after
+weapon_spend_ammo, so the lock is written from the rac2.weapon.take_ammo hook and the blade homes on it
+(flag 1: vars->target = hint). The mod runs the search itself from the eye along the view, with each gun's own
+numbers (Lancer: angle 6 deg, vertical 6 deg, range 20 / Heavy 30, near 35 / 45 deg, crates too; Chopper:
+10, 20, 30, near 35 / 45, no crates; the cone narrows by 1 - (1 - d/range)^3; score 3*turn + 0.2*tilt*d +
+0.1*d, a crate's times 0.8*range; line of sight mask 18), holds a find 4 ticks before it locks, and queues
+the game's lock marker (type 38, scale |0.9 - d*0.00433|) on the target with the marker list filled after it,
+so the gun's center reticle is refused (the gun draws no lock marker there: its lock is cleared by then).
+The Minirocket, Plasma Coil and the bombs already search in first person. H (bench: PARTS=first, all three
+discs: a crate 7 deg off the crosshair broken with On, standing with Standard; the Chopper's handoff seen on
+every first-person shot in a one-off build that let it take crates, never with Standard).
 Optional upper-body pitch: the arm block +0x694 pitch / +0x690 yaw (attach block, used by the wall pose,
 -30..-70 deg raises the gun) or torso +0x114: untested whether a mod write survives; L.
 

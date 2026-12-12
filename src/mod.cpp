@@ -9,13 +9,15 @@
 //     camera speeds and aim assist for the right stick, and the game's own camera inversion;
 //   - Deadlocked's crouch (the long jump and the wrench tossed without stopping);
 //   - Auto Gadgets: Fire at a gadget's target uses the gadget, then the weapon is back;
-//   - on OpenRAC builds without their own keyboard, mouse and gyro, the mod's own (older OpenRAC).
+//   - OpenRAC's own mouse and gyro (its keyboard, mouse and gyro settings) on the Modern camera.
 // A page of the pause menu's Options (Dead Aim) sets them all, as the launcher does: drawn in the
-// game's own look on development builds (mod interface 1.41 and newer), text pages elsewhere.
+// game's own look (from the running game's art), else as text pages. OpenRAC 1.2.0 (mod interface
+// 1.42) and newer.
 //
 // The mod is one translation unit: this file and its parts in src/parts, included below in order
-// inside its namespace (each part uses what the ones before it define). controls.hpp, gyro_aim.hpp and
-// wrench_toss.hpp are its self-contained pieces, with their own tests; gyro_sdl.cpp is the gyro reader.
+// inside its namespace (each part uses what the ones before it define). controls.hpp, gyro_aim.hpp,
+// wrench_toss.hpp, texture_pack.hpp and sharp_font.hpp are its self-contained pieces, with their own
+// tests; gyro_sdl.cpp is the gyro reader.
 //
 // The on-foot check and the weapon list follow Joebannerlord's Contextual Wrench and Fire
 // (GPL-3.0-or-later); the follow camera's turn follows the Keyboard and mouse mod in openrac-mods
@@ -24,12 +26,15 @@
 #include "controls.hpp"
 
 // The mod's version: the one it declares (OPENRAC_MOD_CPP, below) and the one its page's header shows.
-#define DEAD_AIM_VERSION "0.3.1"
+#define DEAD_AIM_VERSION "0.4.0"
 
-#include "art_dualsense.hpp"
+#include "pad_models.hpp"
+#include "hero_model.hpp"
 #include "gyro_aim.hpp"
 #include "wrench_toss.hpp"
 #include "header_art.hpp"
+#include "sharp_font.hpp"
+#include "texture_pack.hpp"
 #include "third_party/stb_image.h"
 
 #include "openrac/mod.hpp"
@@ -44,13 +49,16 @@
 #include <cstdint>
 #include <initializer_list>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <iterator>
 #include <map>
 #include <string>
 #include <array>
+#include <atomic>
 #include <fstream>
 #include <sstream>
+#include <thread>
 #include <unordered_map>
 #include <vector>
 
@@ -60,15 +68,6 @@
 #define DEAD_AIM_GYRO_READER 0
 #else
 #define DEAD_AIM_GYRO_READER 1
-#endif
-
-// The mod's own mouse (older OpenRAC builds) is for a desktop's mouse. On Android, OpenRAC gives
-// screen touches as the mouse: capturing it would make every touch a click and take touches from
-// OpenRAC's touch buttons and camera, so there the mod leaves the mouse alone.
-#if defined(__ANDROID__)
-#define DEAD_AIM_OWN_MOUSE 0
-#else
-#define DEAD_AIM_OWN_MOUSE 1
 #endif
 
 #if DEAD_AIM_GYRO_READER
@@ -88,15 +87,19 @@ using openrac::gaddr;
 #include "parts/gyro_reader.ipp"
 #include "parts/camera.ipp"
 #include "parts/aim.ipp"
+#include "parts/auto_target.ipp"
 #include "parts/openrac_input.ipp"
 #include "parts/port_look.ipp"
 #include "parts/frame.ipp"
 #include "parts/lang.ipp"
 #include "parts/menu.ipp"
+#include "parts/texture_pack.ipp"
 #include "parts/game_art.ipp"
 #include "parts/menu_draw.ipp"
+#include "parts/menu_figure.ipp"
 #include "parts/menu_scenes.ipp"
-#include "parts/own_input.ipp"
+#include "parts/menu_pad.ipp"
+#include "parts/menu_keys.ipp"
 #include "parts/menu_page.ipp"
 
 void load(openrac::Mod& mod) {
@@ -111,30 +114,47 @@ void load(openrac::Mod& mod) {
 #if DEAD_AIM_GYRO_READER
     g_gyro.start_again();
 #endif
+    g_pack.quit = false;  // (loaded again: its reader may go out again)
     g_v200 = mod.version() == "ntsc2";
     g_pal = mod.version() == "pal";
     g_boot_shift = g_pal ? 0x80 : 0;
     g_tick = g_pal ? 1.2f : 1.0f;
     read_config(mod);
     mod.on_pad(on_pad);
-    if (mod.api().api_minor >= 41 && mod.api().size >= offsetof(openrac_api, on_overlay_phases) + sizeof(void*)
-        && mod.api().on_overlay_phases != nullptr) {
+    if (mod.api().on_overlay_phases != nullptr) {
         const int r = mod.api().on_overlay_phases(mod.handle(), menu_overlay, nullptr, OPENRAC_OVERLAY_MENU);
         g_fancy = r == OPENRAC_HOOK_OK;
         if (r != OPENRAC_HOOK_OK) mod.warn("the menu page's overlay was refused (" + std::to_string(r) + "): the text pages");
     }
-    // The view along the boom within the camera's own tick, where this OpenRAC has the hook point
-    // (development builds; the 1.1.0 release has not: there align_view's guess stands). Asked only
-    // where it is known to be there (hook_entry, interface 1.21): a hook point refused fails the load
-    // on the 1.1.0 release, whatever the mod does with the error.
-    if (mod.api().api_minor >= 21 && mod.hook_entry<openrac::rac2::FollowCamera_ReadStick>() != nullptr) try {
+    // The view along the boom within the camera's own tick (without the hook point, align_view's
+    // guess stands). Asked only where it is known to be there (hook_entry).
+    if (mod.hook_entry<openrac::rac2::FollowCamera_ReadStick>() != nullptr) try {
         mod.hook<openrac::rac2::FollowCamera_ReadStick>([](auto original, std::uint32_t camera, std::uint32_t turn, std::uint32_t tilt) {
             original(camera, turn, tilt);
+            hybrid_turn_after(turn);
             view_hook_after(camera);
             port_look_after(camera);
         });
     } catch (const openrac::Error&) {
-        // (No hook after all: as on the 1.1.0 release.)
+        // (No hook after all: align_view's guess.)
+    }
+    // Auto Target: Off works in his own update, where this OpenRAC has the hook point about it (asked as
+    // the camera's is, above).
+    if (mod.hook_entry<openrac::rac2::Hero_Update>() != nullptr) try {
+        mod.hook<openrac::rac2::Hero_Update>([](auto original) { hero_update_hook(original); });
+        g_target_hook = true;
+    } catch (const openrac::Error&) {
+        // (No hook after all: Auto Target stays the game's.)
+    }
+    // Auto Target: On hands the Chopper's family its first-person lock as the round is spent.
+    if (mod.hook_entry<openrac::rac2::Weapon_TakeAmmo>() != nullptr) try {
+        mod.hook<openrac::rac2::Weapon_TakeAmmo>([](auto original, std::int32_t item, std::int32_t rounds) {
+            lock_at_fire(*s.mod, s.mod->memory());
+            return original(item, rounds);
+        });
+        g_ammo_hook = true;
+    } catch (const openrac::Error&) {
+        // (No hook after all: the Chopper's family keeps the game's first person.)
     }
     mod.on_frame(auto_frame);
     mod.on_frame(frame);
@@ -150,7 +170,7 @@ void load(openrac::Mod& mod) {
         line += std::string(", ") + strafe::kShoulderInfo[i].name + " " + strafe::action_name(s.config.actions[i]);
     }
     line += std::string(", crouch ") + kCrouchNames[static_cast<int>(s.crouch)];
-    line += std::string(", camera ") + (s.modern ? "Modern" : "Standard");  // whose mouse and gyro: logged once known
+    line += std::string(", camera ") + kStyleNames[static_cast<int>(s.style)];  // whose mouse and gyro: logged once known
     mod.info(line);
 }
 
@@ -158,9 +178,11 @@ void load(openrac::Mod& mod) {
 
 OPENRAC_MOD_CPP("rac2-dead-aim", DEAD_AIM_VERSION, load)
 
-// The game ends: the gyro reader's thread with it, before the library goes.
+// The game ends: the mod's threads with it (the gyro reader's, the texture pack reader's), before
+// the library goes.
 extern "C" OPENRAC_MOD_EXPORT void openrac_mod_unload(void) {
 #if DEAD_AIM_GYRO_READER
     g_gyro.stop();
 #endif
+    pack_stop();
 }

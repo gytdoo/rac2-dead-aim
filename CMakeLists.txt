@@ -100,9 +100,10 @@ if(NOT ANDROID)
   endif()
 endif()
 
-# The controller logic and the gyro filter on their own, without the game.
+# The controller logic, the gyro filter, the texture packs' names and the sharp font on their own,
+# without the game.
 enable_testing()
-foreach(test controls_test gyro_test)
+foreach(test controls_test gyro_test texture_pack_test sharp_font_test)
   add_executable(${test} tests/${test}.cpp)
   target_include_directories(${test} PRIVATE src)
   target_compile_features(${test} PRIVATE cxx_std_17)

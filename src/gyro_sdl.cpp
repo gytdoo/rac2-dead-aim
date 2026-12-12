@@ -42,6 +42,26 @@ SDL_GamepadButton sdl_button(Button b) {
     return SDL_GAMEPAD_BUTTON_INVALID;
 }
 
+// What a controller found is, as the menu draws it (by SDL's type for it; Microsoft's own for the
+// Xbox 360's, a lettered pad of another maker's as the generic one; the Steam Deck's and the 2026
+// Steam Controller's by their product numbers).
+PadKind kind_of(SDL_JoystickID id) {
+    const Uint16 vendor = SDL_GetGamepadVendorForID(id), product = SDL_GetGamepadProductForID(id);
+    switch (SDL_GetRealGamepadTypeForID(id)) {
+        case SDL_GAMEPAD_TYPE_PS5: return PadKind::DualSense;
+        case SDL_GAMEPAD_TYPE_PS4: return PadKind::DualShock4;
+        case SDL_GAMEPAD_TYPE_PS3: return PadKind::DualShock3;
+        case SDL_GAMEPAD_TYPE_XBOX360: return vendor == 0x045E ? PadKind::Xbox360 : PadKind::XboxSeries;
+        case SDL_GAMEPAD_TYPE_XBOXONE: return PadKind::XboxSeries;
+        case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO: return PadKind::SwitchPro;
+        case SDL_GAMEPAD_TYPE_STEAM:
+            if (vendor == 0x28DE && product == 0x1205) return PadKind::SteamDeck;
+            if (vendor == 0x28DE && product >= 0x1302 && product <= 0x1305) return PadKind::SteamController;
+            return PadKind::Other;
+        default: return PadKind::Other;
+    }
+}
+
 struct Pad {
     SDL_Gamepad* pad = nullptr;
     SDL_JoystickID id = 0;
@@ -59,6 +79,10 @@ struct SdlReader::Inside {
     bool wanted = false, motion = false;
     std::chrono::steady_clock::time_point polled;
     std::vector<std::string> news;
+    std::vector<std::pair<SDL_JoystickID, PadKind>> found;  // the latest last
+    SDL_JoystickID in_use = 0;
+    bool stick = false;  // the one in use's right stick, as stick_x and stick_y
+    float stick_x = 0.0f, stick_y = 0.0f;
 
     // The thread's own.
     std::vector<Pad> pads;
@@ -124,6 +148,7 @@ struct SdlReader::Inside {
         const char* n = p != nullptr ? SDL_GetGamepadName(p->pad) : nullptr;
         name = p == nullptr ? "" : n != nullptr ? n : "a controller";
         const std::lock_guard<std::mutex> hold(lock);
+        in_use = id;
         aim.reset();
     }
 
@@ -213,8 +238,25 @@ struct SdlReader::Inside {
             SDL_Event e;
             while (SDL_PollEvent(&e)) {
                 switch (e.type) {
-                    case SDL_EVENT_GAMEPAD_ADDED: open(e.gdevice.which); break;
-                    case SDL_EVENT_GAMEPAD_REMOVED: drop(e.gdevice.which); break;
+                    case SDL_EVENT_GAMEPAD_ADDED: {
+                        const PadKind k = kind_of(e.gdevice.which);
+                        {
+                            const std::lock_guard<std::mutex> hold(lock);
+                            found.emplace_back(e.gdevice.which, k);
+                        }
+                        open(e.gdevice.which);
+                        break;
+                    }
+                    case SDL_EVENT_GAMEPAD_REMOVED: {
+                        {
+                            const std::lock_guard<std::mutex> hold(lock);
+                            for (std::size_t i = 0; i < found.size(); ++i) {
+                                if (found[i].first == e.gdevice.which) found.erase(found.begin() + static_cast<std::ptrdiff_t>(i--));
+                            }
+                        }
+                        drop(e.gdevice.which);
+                        break;
+                    }
                     case SDL_EVENT_GAMEPAD_BUTTON_DOWN: pressed(e.gbutton.which); break;
                     case SDL_EVENT_GAMEPAD_AXIS_MOTION:
                         if (e.gaxis.which == active && std::abs(static_cast<int>(e.gaxis.value)) > 8000) used = SDL_GetTicks();
@@ -227,14 +269,26 @@ struct SdlReader::Inside {
             // no controller, only enough to see one come and go and who is playing.
             bool listening;
             {
+                const Pad* p = find(active);
+                const float sx = p != nullptr ? SDL_GetGamepadAxis(p->pad, SDL_GAMEPAD_AXIS_RIGHTX) / 32767.0f : 0.0f;
+                const float sy = p != nullptr ? SDL_GetGamepadAxis(p->pad, SDL_GAMEPAD_AXIS_RIGHTY) / 32767.0f : 0.0f;
                 const std::lock_guard<std::mutex> hold(lock);
                 listening = wanted;
+                stick = p != nullptr, stick_x = std::clamp(sx, -1.0f, 1.0f), stick_y = std::clamp(sy, -1.0f, 1.0f);
             }
             SDL_Delay(pads.empty() || !listening ? 50 : 2);
         }
         for (const Pad& p : pads) SDL_CloseGamepad(p.pad);
         pads.clear();
+        {
+            const std::lock_guard<std::mutex> hold(lock);
+            found.clear();
+        }
         use(0);
+        {
+            const std::lock_guard<std::mutex> hold(lock);
+            stick = false;
+        }
         SDL_Quit();
     }
 };
@@ -281,6 +335,28 @@ std::vector<std::string> SdlReader::news() {
     if (stopped_) return {};
     const std::lock_guard<std::mutex> hold(in_->lock);
     return std::exchange(in_->news, {});
+}
+
+std::vector<PadKind> SdlReader::pads_found() {
+    if (stopped_) return {};
+    const std::lock_guard<std::mutex> hold(in_->lock);
+    std::vector<PadKind> out;
+    for (const auto& f : in_->found) {
+        if (f.first == in_->in_use) out.push_back(f.second);
+    }
+    for (auto it = in_->found.rbegin(); it != in_->found.rend(); ++it) {
+        if (it->first != in_->in_use) out.push_back(it->second);
+    }
+    return out;
+}
+
+bool SdlReader::right_stick(float& x, float& y) {
+    x = y = 0.0f;
+    if (stopped_) return false;
+    const std::lock_guard<std::mutex> hold(in_->lock);
+    if (!in_->stick) return false;
+    x = in_->stick_x, y = in_->stick_y;
+    return true;
 }
 
 }  // namespace gyro

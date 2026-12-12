@@ -59,7 +59,7 @@ def asked():
     for name in re.findall(rf'\{{"\w+", ({LIT})\}}', m.group(1)):
         want.add(title_case(text_of(name)))
     # Drawn by name: the tabs, the marks under the sliders, the controller's chips, other mods.
-    want |= {"Buttons", "Camera", "UYA", "Deadlocked", "Off", "Quick Select", "Fire", "Jump", "Wrench",
+    want |= {"Buttons", "Camera", "Gameplay", "UYA", "Deadlocked", "Off", "Quick Select", "Fire", "Jump", "Wrench",
              "Walk, Run", "Look Around", "Contextual Wrench mod", "Auto Gadgets mod"}
     want.discard("")
     return {w for w in want if re.search(r"[A-Za-z]", w) and w not in ("L1", "L2", "R1", "R2", "L3", "Dead Aim")}

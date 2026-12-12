@@ -1,16 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Dead Aim, a part of mod.cpp (included there in order, inside its namespace): the Camera tab's
-// live previews: a training room under the level's sky.
+// Dead Aim, a part of mod.cpp (included there in order, inside its namespace): the Camera and
+// Gameplay tabs' live previews: a training room under the level's sky.
 
-// ---- The Camera tab's little scene ----
+// ---- The previews' little scene ----
 // A training ground drawn live in the preview box: the level's own sky (its 360-degree picture), a
 // floor of the menu's blue grid in perspective, and on it Ratchet and the enemies as the game's
 // holograms. Its camera moves as the mod's own does, from the same numbers (Deadlocked's stick: its
 // speeds, ramps and tilt shares; the aim assist's cut).
 
 // Seconds since the preview's holograms were switched on: the page opened, or another row's preview
-// (visual_camera); a value changed plays on with them lit.
+// (visual_preview); a value changed plays on with them lit.
 float g_hologram_age = 99.0f;
+
+#ifdef DEAD_AIM_PERF
+// Measuring only (menu_page.ipp writes them out): the models readied a frame, how long that took, and
+// how much of it went to leaving out their outlines' hidden edges.
+namespace perf {
+double mesh_s = 0, outline_s = 0;
+long meshes = 0;
+}  // namespace perf
+#endif
 
 struct Scene {
     const Pen& p;
@@ -192,11 +201,186 @@ struct Scene {
     }
     // A figure's part: a capsule from a to b, `thick` across, or a ball (a to itself) `thick` round.
     struct Part { V3 a, b; float thick; bool ball; };
+
+    // A model readied for this view: each vertex on the page and its shade (its rim lit, a little
+    // light from above, as the controller's), the triangles that look at the eye and the outline's
+    // edges (between one that does and one that does not), far to near.
+    void mesh_ready(MeshShot& m) const {
+#ifdef DEAD_AIM_PERF
+        const auto perf_t0 = std::chrono::steady_clock::now();
+#endif
+        const std::size_t count = m.v.size();
+        m.sx.resize(count), m.sy.resize(count), m.depth.resize(count), m.shade.resize(count);
+        m.n.assign(count, V3{0, 0, 0});
+        for (std::size_t i = 0; i < count; ++i) {
+            m.depth[i] = depth(m.v[i]);
+            if (m.depth[i] < 0.08f || !to_box(m.v[i], m.sx[i], m.sy[i])) m.depth[i] = -1;  // behind the camera: its triangles are left out
+        }
+        m.facing.assign(m.tris.size(), 0);
+        m.items.clear();
+        for (std::size_t i = 0; i < m.tris.size(); ++i) {
+            const auto& t = m.tris[i];
+            const V3 a = m.v[t[0]], b = m.v[t[1]], c = m.v[t[2]];
+            const V3 normal = vec::cross(vec::sub(b, a), vec::sub(c, a));
+            for (const std::uint32_t k : t) m.n[k] = vec::add(m.n[k], normal);
+            if (m.depth[t[0]] < 0 || m.depth[t[1]] < 0 || m.depth[t[2]] < 0) continue;
+            if (vec::dot(normal, vec::sub(eye, a)) <= 0) continue;
+            m.facing[i] = 1;
+            m.items.push_back({(m.depth[t[0]] + m.depth[t[1]] + m.depth[t[2]]) / 3, static_cast<std::uint32_t>(i), 0});
+        }
+        static const V3 key_view = unit({-0.45f, 0.62f, 0.64f}, {0, 0, 1});
+        const V3 key = vec::add(vec::add(vec::mul(right, key_view.x), vec::mul(up, key_view.y)), vec::mul(fwd, -key_view.z));
+        for (std::size_t i = 0; i < count; ++i) {
+            const V3 normal = unit(m.n[i], {0, 0, 1});
+            const float away = 1.0f - std::clamp(vec::dot(normal, unit(vec::sub(eye, m.v[i]), {0, 0, 1})), 0.0f, 1.0f);
+            m.shade[i] = std::fmin(1.0f, 1.1f * std::pow(away, 1.7f) + 0.18f * (0.5f + 0.5f * std::fmax(0.0f, vec::dot(normal, key))));
+        }
+#ifdef DEAD_AIM_PERF
+        const auto perf_t1 = std::chrono::steady_clock::now();
+#endif
+        // The outline's edges that are behind a nearer triangle are left out: the body is a little
+        // clear, and they showed through it (his face's outline through the back of his head). The
+        // triangles that look at the eye are kept by where they are on the page (a grid over as much
+        // of the model's box as is in the picture: a model the camera is in the midst of reaches far
+        // past it), and an edge is looked up at three places along it.
+        constexpr int kGrid = 48;
+        constexpr float kHidden = 0.03f;  // behind by more than this: hidden
+        float bx0 = 1e9f, by0 = 1e9f, bx1 = -1e9f, by1 = -1e9f;
+        for (std::size_t i = 0; i < count; ++i) {
+            if (m.depth[i] < 0) continue;
+            bx0 = std::fmin(bx0, m.sx[i]), bx1 = std::fmax(bx1, m.sx[i]), by0 = std::fmin(by0, m.sy[i]), by1 = std::fmax(by1, m.sy[i]);
+        }
+        bx0 = std::fmax(bx0, x), bx1 = std::fmin(bx1, x + w), by0 = std::fmax(by0, y), by1 = std::fmin(by1, y + h);
+        const float kx = kGrid / std::fmax(1e-3f, bx1 - bx0), ky = kGrid / std::fmax(1e-3f, by1 - by0);
+        const auto cell_x = [&](float v) { return std::clamp(static_cast<int>((v - bx0) * kx), 0, kGrid - 1); };
+        const auto cell_y = [&](float v) { return std::clamp(static_cast<int>((v - by0) * ky), 0, kGrid - 1); };
+        // A cell's triangles: listed[first[cell]] up to listed[first[cell + 1]] (counted, then put in).
+        static std::vector<std::uint32_t> first, put, listed;
+        static std::vector<std::array<std::uint8_t, 4>> reach;  // a triangle's cells: across from, to; down from, to (none: from past to)
+        first.assign(kGrid * kGrid + 1, 0);
+        reach.resize(m.tris.size());
+        for (std::size_t i = 0; i < m.tris.size(); ++i) {
+            reach[i] = {1, 0, 1, 0};
+            if (!m.facing[i]) continue;
+            const auto& t = m.tris[i];
+            const float tx0 = std::fmin(m.sx[t[0]], std::fmin(m.sx[t[1]], m.sx[t[2]])), tx1 = std::fmax(m.sx[t[0]], std::fmax(m.sx[t[1]], m.sx[t[2]]));
+            const float ty0 = std::fmin(m.sy[t[0]], std::fmin(m.sy[t[1]], m.sy[t[2]])), ty1 = std::fmax(m.sy[t[0]], std::fmax(m.sy[t[1]], m.sy[t[2]]));
+            if (tx1 < bx0 || tx0 > bx1 || ty1 < by0 || ty0 > by1) continue;  // (out of the picture)
+            const auto r = reach[i] = {static_cast<std::uint8_t>(cell_x(tx0)), static_cast<std::uint8_t>(cell_x(tx1)), static_cast<std::uint8_t>(cell_y(ty0)),
+                                       static_cast<std::uint8_t>(cell_y(ty1))};
+            for (int cy = r[2]; cy <= r[3]; ++cy) {
+                for (int cx = r[0]; cx <= r[1]; ++cx) ++first[static_cast<std::size_t>(cy * kGrid + cx + 1)];
+            }
+        }
+        for (std::size_t c = 0; c + 1 < first.size(); ++c) first[c + 1] += first[c];
+        put.assign(first.begin(), first.end() - 1);
+        listed.resize(first.back());
+        for (std::size_t i = 0; i < m.tris.size(); ++i) {
+            const auto r = reach[i];
+            for (int cy = r[2]; cy <= r[3]; ++cy) {
+                for (int cx = r[0]; cx <= r[1]; ++cx) listed[put[static_cast<std::size_t>(cy * kGrid + cx)]++] = static_cast<std::uint32_t>(i);
+            }
+        }
+        // (Depth goes as 1 / depth across the page.)
+        static std::vector<float> inverse;
+        inverse.resize(count);
+        for (std::size_t i = 0; i < count; ++i) inverse[i] = m.depth[i] > 0 ? 1.0f / m.depth[i] : 0.0f;
+        // Whether a triangle (not `f0`, `f1`) is over the place (px, py) on the page, between `from` and
+        // `to` deep from the eye. (Most of a cell's triangles are not over the place: asked in one
+        // go, and nothing is divided until one is.)
+        const auto one_over = [&](float px, float py, float from, float to, std::int32_t f0, std::int32_t f1) {
+            if (px < bx0 || px > bx1 || py < by0 || py > by1) return false;
+            const std::size_t cell = static_cast<std::size_t>(cell_y(py) * kGrid + cell_x(px));
+            for (std::uint32_t k = first[cell]; k < first[cell + 1]; ++k) {
+                const std::uint32_t ti = listed[k];
+                const auto& t = m.tris[ti];
+                const float dx = px - m.sx[t[0]], dy = py - m.sy[t[0]];
+                const float ux = m.sx[t[1]] - m.sx[t[0]], uy = m.sy[t[1]] - m.sy[t[0]], vx = m.sx[t[2]] - m.sx[t[0]], vy = m.sy[t[2]] - m.sy[t[0]];
+                float area = ux * vy - uy * vx, w1 = dx * vy - dy * vx, w2 = ux * dy - uy * dx;
+                if (area < 0) area = -area, w1 = -w1, w2 = -w2;
+                if (!(static_cast<int>(w1 >= 0) & static_cast<int>(w2 >= 0) & static_cast<int>(w1 + w2 <= area) & static_cast<int>(area >= 1e-9f) &
+                      static_cast<int>(static_cast<std::int32_t>(ti) != f0) & static_cast<int>(static_cast<std::int32_t>(ti) != f1)))
+                    continue;
+                const float deep = area / ((area - w1 - w2) * inverse[t[0]] + w1 * inverse[t[1]] + w2 * inverse[t[2]]);
+                if (deep > from && deep < to) return true;
+            }
+            return false;
+        };
+        const auto behind_one = [&](float px, float py, float deep, std::int32_t f0, std::int32_t f1) { return one_over(px, py, 0.0f, deep - kHidden, f0, f1); };
+        constexpr float kBias = 0.012f;  // an edge lies on its triangles: drawn after them
+        for (std::size_t i = 0; i < m.edges.size(); ++i) {
+            const MeshShot::Edge& e = m.edges[i];
+            if (m.depth[e.a] < 0 || m.depth[e.b] < 0) continue;
+            const bool f0 = m.facing[e.f0] != 0, f1 = e.f1 >= 0 && m.facing[e.f1] != 0;
+            if (f0 == f1) continue;
+            bool hidden = true;
+            for (const float k : {0.25f, 0.5f, 0.75f}) {
+                const float deep = 1.0f / ((1 - k) / m.depth[e.a] + k / m.depth[e.b]);
+                if (!behind_one(m.sx[e.a] + (m.sx[e.b] - m.sx[e.a]) * k, m.sy[e.a] + (m.sy[e.b] - m.sy[e.a]) * k, deep, e.f0, e.f1)) {
+                    hidden = false;
+                    break;
+                }
+            }
+            if (hidden) continue;
+            if (e.f1 < 0) {
+                // An edge with one triangle: the skin ends there (a cuff), or the thinned model has a crack
+                // there. An outline only where it does end: not where another triangle goes on from it
+                // at its depth (looked up a little way past it, off its own triangle).
+                const auto& t = m.tris[static_cast<std::size_t>(e.f0)];
+                const std::uint32_t c = t[0] != e.a && t[0] != e.b ? t[0] : t[1] != e.a && t[1] != e.b ? t[1] : t[2];
+                const float mx = (m.sx[e.a] + m.sx[e.b]) / 2, my = (m.sy[e.a] + m.sy[e.b]) / 2;
+                float nx = -(m.sy[e.b] - m.sy[e.a]), ny = m.sx[e.b] - m.sx[e.a];
+                if ((m.sx[c] - mx) * nx + (m.sy[c] - my) * ny > 0) nx = -nx, ny = -ny;
+                const float deep = (m.depth[e.a] + m.depth[e.b]) / 2;
+                constexpr float kCrack = 0.08f;  // as deep as this edge, to within this: the skin going on
+                if (one_over(mx + nx * 0.2f, my + ny * 0.2f, deep - kCrack, deep + kCrack, e.f0, -1)) continue;
+            }
+            m.items.push_back({(m.depth[e.a] + m.depth[e.b]) / 2 - kBias, static_cast<std::uint32_t>(i), 1});
+        }
+#ifdef DEAD_AIM_PERF
+        const auto perf_t2 = std::chrono::steady_clock::now();
+#endif
+        std::sort(m.items.begin(), m.items.end(), [](const MeshShot::Item& a, const MeshShot::Item& b) { return a.depth > b.depth; });
+#ifdef DEAD_AIM_PERF
+        ++perf::meshes;
+        perf::mesh_s += std::chrono::duration<double>(std::chrono::steady_clock::now() - perf_t0).count();
+        perf::outline_s += std::chrono::duration<double>(perf_t2 - perf_t1).count();
+#endif
+    }
+    static std::uint32_t tint(std::uint32_t rgb, float alpha) { return (rgb << 8) | static_cast<std::uint32_t>(std::clamp(alpha, 0.0f, 1.0f) * 255.0f); }
+    // Its light, added under it: round its outline. `strength`: how solid the figure is (a far one faint).
+    void mesh_glow(const MeshShot& m, const BoxPen& pen, float strength, float bright, float wide) const {
+        for (const MeshShot::Item& it : m.items) {
+            if (it.kind != 1) continue;
+            const MeshShot::Edge& e = m.edges[it.ref];
+            pen.line(g_art.holo, m.sx[e.a], m.sy[e.a], m.sx[e.b], m.sy[e.b], wide, tint(0x5CF0FF, 0.2f * bright * strength), kHoloGlowU, kHoloSoftV0, kHoloSoftV1);
+        }
+    }
+    // Its pieces, far to near: what is nearer covers what is behind it.
+    void mesh_body(const MeshShot& m, const BoxPen& pen, float strength, float bright) const {
+        const float edge_w = pen.thick(0.42f, 1.2f), v_of = 1.0f / 448.0f;
+        const std::uint32_t tone = static_cast<std::uint32_t>(255.0f * (0.7f + 0.3f * bright));
+        const std::uint32_t body = tone << 24 | tone << 16 | tone << 8 | static_cast<std::uint32_t>(std::clamp(219.0f * strength, 0.0f, 255.0f));
+        const std::uint32_t line = tint(0xA8F6FF, (0.75f + 0.25f * bright) * strength);
+        for (const MeshShot::Item& it : m.items) {
+            if (it.kind == 0) {
+                const auto& t = m.tris[it.ref];
+                BoxPoint q[3];
+                for (int c = 0; c < 3; ++c) q[c] = {m.sx[t[c]], m.sy[t[c]], kHoloBodyU + m.shade[t[c]] * kHoloShadeU, m.sy[t[c]] * v_of};
+                pen.shape(g_art.holo, q, 3, body);
+            } else {
+                const MeshShot::Edge& e = m.edges[it.ref];
+                pen.line(g_art.holo, m.sx[e.a], m.sy[e.a], m.sx[e.b], m.sy[e.b], edge_w * 2, line, kHoloLineU, kHoloSoftV0, kHoloSoftV1);
+            }
+        }
+    }
+
     // Parts drawn in the look of the game's holograms: cyan, cut into scan lines, flickering a little,
     // over a projector's pad (`pad` round) and its beam. `age`: seconds since it was switched on (the
     // hologram-on: its pad lights, a scan line rises from its feet drawing it in, a flicker as it
-    // settles); `top` its height. Drawn far parts first.
-    void hologram(V3 at, std::vector<Part> parts, std::uint32_t c, float age, float top, float pad) const {
+    // settles); `top` its height. Drawn far parts first. `mesh`: the game's own model (readied for
+    // this view) in place of the parts, in the controller's look.
+    void hologram(V3 at, std::vector<Part> parts, std::uint32_t c, float age, float top, float pad, const MeshShot* mesh = nullptr) const {
         if (age <= 0.0f) return;
         std::sort(parts.begin(), parts.end(), [&](const Part& m, const Part& n) {
             return depth(vec::mul(vec::add(m.a, m.b), 0.5f)) > depth(vec::mul(vec::add(n.a, n.b), 0.5f));
@@ -222,34 +406,54 @@ struct Scene {
             if (out.b.z > cut) out.b = vec::add(out.a, vec::mul(vec::sub(out.b, out.a), (cut - out.a.z) / (out.b.z - out.a.z)));
             return true;
         };
-        // The projector: a dark pad with a lit ring, under the figure (round in perspective).
-        disc3d(at.x, at.y, pad, 0x081018D0u);
-        ring3d(at.x, at.y, pad * 0.86f, 0.05f, alpha_lit(0xC0));
+        // (The model: cut on the page, at the line's height where he stands.)
+        BoxPen pen{p, x, y, x + w, y + h};
+        const float strength = (c & 0xFFu) / 232.0f, bright = std::clamp(flick + 0.04f, 0.0f, 1.0f);
+        float glow_wide = 3.0f;
+        if (mesh != nullptr) {
+            float cx = 0, cy = 0, tx = 0, ty = 0;
+            if (rising && to_box({at.x, at.y, cut}, cx, cy)) pen.y0 = std::fmax(pen.y0, cy);
+            if (to_box(at, cx, cy) && to_box({at.x, at.y, at.z + 1.3f}, tx, ty)) glow_wide = std::clamp(std::fabs(cy - ty) * 0.045f, 1.4f, 6.5f);
+        }
+        // The projector: a dark pad with a lit ring, under the figure (round in perspective). (None
+        // under a thing in the air: `pad` 0.)
+        if (pad > 0) {
+            disc3d(at.x, at.y, pad, 0x081018D0u);
+            ring3d(at.x, at.y, pad * 0.86f, 0.05f, alpha_lit(0xC0));
+        }
         const bool add = openrac::overlay_has_set_blend(p.o) && !p.dry;
         if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ADD);
-        for (int k = 0; k < 3; ++k) disc3d(at.x, at.y, pad * (0.79f - 0.21f * k), alpha_lit(rising ? 0x30 : 0x1C));
-        for (int k = 0; k < 3; ++k)  // its beam, soft at its sides
+        for (int k = 0; k < 3 && pad > 0; ++k) disc3d(at.x, at.y, pad * (0.79f - 0.21f * k), alpha_lit(rising ? 0x30 : 0x1C));
+        for (int k = 0; k < 3 && pad > 0; ++k)  // its beam, soft at its sides
             limb(vec::add(at, {0, 0, 0.05f}), vec::add(at, {0, 0, (top + 0.1f) * (1.0f - 0.14f * k)}), pad * (1.0f - 0.29f * k), alpha_lit(rising ? 0x0E : 0x08));
         // A hologram: its glow added to the picture, then its body in scan lines.
         Part q;
-        for (const Part& part : parts) {  // its glow, rounded at every joint
-            if (!under(part, q)) continue;
-            if (q.ball) {
-                ball(q.a, q.thick * 1.5f, alpha(0x30));
-            } else {
-                limb(q.a, q.b, q.thick * 1.7f, alpha(0x1C));
-                ball(q.a, q.thick * 0.7f, alpha(0x1C));
-                ball(q.b, q.thick * 0.7f, alpha(0x1C));
+        if (mesh != nullptr) {
+            if (add && pen.y0 < pen.y1) mesh_glow(*mesh, pen, strength, bright, glow_wide);
+        } else {
+            for (const Part& part : parts) {  // its glow, rounded at every joint
+                if (!under(part, q)) continue;
+                if (q.ball) {
+                    ball(q.a, q.thick * 1.5f, alpha(0x30));
+                } else {
+                    limb(q.a, q.b, q.thick * 1.7f, alpha(0x1C));
+                    ball(q.a, q.thick * 0.7f, alpha(0x1C));
+                    ball(q.b, q.thick * 0.7f, alpha(0x1C));
+                }
             }
         }
-        if (rising) {  // the scan line: a bright ring round it, rising
+        if (rising && pad > 0) {  // the scan line: a bright ring round it, rising
             ring3d(at.x, at.y, pad * 0.62f, 0.035f, alpha_lit(0x90), 32, cut);
             ring3d(at.x, at.y, pad * 0.62f, 0.12f, alpha_lit(0x28), 32, cut);
         }
         if (add) p.o->set_blend(p.o->context, OPENRAC_OVERLAY_BLEND_ALPHA);
+        if (mesh != nullptr) {
+            if (!p.dry && pen.y0 < pen.y1) mesh_body(*mesh, pen, std::fmin(1.0f, strength), bright);
+            return;
+        }
         // Its body: one solid shape (its parts the same color, so where they overlap is not
         // brighter), as bright as it flickers; a faint figure (far off) see-through instead.
-        const float strength = (c & 0xFFu) / 232.0f, k = std::clamp(flick, 0.0f, 1.0f);
+        const float k = std::clamp(flick, 0.0f, 1.0f);
         const auto body_color = [&](std::uint32_t rgb, float lift) {
             std::uint32_t out = 0;
             for (int sh = 8; sh <= 24; sh += 8) {
@@ -281,10 +485,66 @@ struct Scene {
     // `stride` (radians) swings his legs and arms as he walks, `step_dir` the way he steps (from
     // where he faces: a half turn backward, a quarter to the side); `aiming` raises a weapon in his
     // right hand.
-    void ratchet(V3 at, float facing, float stride, bool aiming, std::uint32_t c = 0x5CF0FFE8u, float step_dir = 0) const {
+    // What a scene is told of him drawn: where his hand is, and the end of what he holds (a weapon's
+    // muzzle; his hand, holding nothing). `model`: drawn as the game's own.
+    struct Held {
+        bool model = false;
+        V3 hand{0, 0, 0}, muzzle{0, 0, 0};
+    };
+    static V3 v3_of(hm::Vec3 q) { return {q.x, q.y, q.z}; }
+    // The game's own Ratchet (menu_figure.ipp), posed as the game would hold him and drawn as a
+    // hologram: as much of his model as his size on the page shows. `stride`: how far he has walked
+    // (5.5 a unit), 0 standing.
+    Held ratchet_model(V3 at, float facing, float stride, bool aiming, std::uint32_t c, float step_dir, const Moves& mv) const {
+        static FigurePose pose;
+        static std::vector<hm::Vec3> world, thing;
+        static MeshShot shot;
+        FigureAsk ask;
+        ask.at = at, ask.facing = facing, ask.walked = stride / 5.5f, ask.moving = stride != 0, ask.step_dir = step_dir, ask.aiming = aiming;
+        ask.lead = (c & 0xFFu) >= 0xE0u, ask.mv = mv;
+        figure_pose(ask, pose);
+        Held held;
+        held.model = true;
+        const hm::Mat34 hand = hm::without_scale(pose.root * pose.joints[kHandJoint]);
+        held.hand = held.muzzle = v3_of(hm::place_of(hand));
+        if (p.dry) return held;
+        // (As the camera comes into him, going to first person: he fades from before it.)
+        const V3 head = {at.x, at.y, at.z + mv.rise + 1.0f};
+        const float near_k = std::clamp((std::sqrt(vec::dot(vec::sub(head, eye), vec::sub(head, eye))) - 0.75f) / 0.6f, 0.0f, 1.0f);
+        if (near_k <= 0.02f) return held;
+        c = (c & 0xFFFFFF00u) | static_cast<std::uint32_t>(static_cast<float>(c & 0xFFu) * near_k * near_k * (3 - 2 * near_k));
+        int level = 1;
+        float fx = 0, fy = 0, tx = 0, ty = 0;
+        if (to_box(at, fx, fy) && to_box({at.x, at.y, at.z + 1.3f}, tx, ty)) {
+            const float px = std::fabs(fy - ty) * (p.px_y > 0 ? p.px_y : 2.4f);
+            level = px >= 160 ? 0 : px >= 70 ? 1 : 2;
+        }
+        const hm::Lod& lod = g_fig.lods[level];
+        hm::skin(lod, pose.joints, g_fig.inverse_bind, pose.root, world);
+        shot.clear();
+        shot.add(lod, world);
+        if (pose.held != nullptr) {
+            const hm::Mat34 frame = hm::scaled(hand, pose.held->scale);
+            thing.resize(pose.held->lod.pos.size());
+            for (std::size_t i = 0; i < thing.size(); ++i) thing[i] = frame * pose.held->lod.pos[i];
+            shot.add(pose.held->lod, thing);
+            held.muzzle = v3_of(frame * pose.held->tip);
+        }
+        mesh_ready(shot);
+        hologram(at, {}, c, hologram_age(at), 1.38f, 0.5f, &shot);
+        return held;
+    }
+    Held ratchet(V3 at, float facing, float stride, bool aiming, std::uint32_t c = 0x5CF0FFE8u, float step_dir = 0, const Moves& mv = Moves()) const {
+        if (g_fig.ready()) return ratchet_model(at, facing, stride, aiming, c, step_dir, mv);
         const V3 fw = {std::cos(facing), std::sin(facing), 0}, sd = {-std::sin(facing), std::cos(facing), 0};
         const float sf = std::cos(step_dir), ss = std::sin(step_dir);  // a step's way, in his frame
-        const auto pt = [&](float f_, float s_, float z_) { return vec::add(at, vec::add(vec::mul(fw, f_), vec::add(vec::mul(sd, s_), V3{0, 0, z_}))); };
+        // (Crouched: all above his knees lower and a little forward; in the air: all of him up, his
+        // feet up further.)
+        const auto pt = [&](float f_, float s_, float z_) {
+            const float over = std::fmax(0.0f, z_ - 0.2f);
+            const float z = z_ - over * 0.42f * mv.crouch + mv.rise + (z_ < 0.3f ? (0.3f - z_) * 0.9f * mv.tuck : 0.0f);
+            return vec::add(at, vec::add(vec::mul(fw, f_ + over * 0.16f * mv.crouch), vec::add(vec::mul(sd, s_), V3{0, 0, z})));
+        };
         const auto step = [&](float k, float side, float z_) { return pt(k * sf, side + k * ss, z_); };
         const float swing = 0.14f * std::sin(stride), lift = 0.05f * std::fabs(std::cos(stride));
         const float bob = 0.02f * std::fabs(std::sin(stride));
@@ -302,7 +562,17 @@ struct Scene {
         const V3 pelvis = pt(0, 0, 0.42f + bob), waist = pt(0.005f, 0, 0.56f + bob), chest = pt(0.015f, 0, 0.71f + bob), neck = pt(0.025f, 0, 0.84f + bob);
         const V3 sh_l = pt(0, 0.15f, 0.8f + bob), sh_r = pt(0, -0.15f, 0.8f + bob);
         V3 el_l, el_r, ha_l, ha_r;
-        if (aiming) {  // his weapon in his right hand, forward at his chest; the left at his side
+        V3 wrench_a{0, 0, 0}, wrench_b{0, 0, 0};
+        if (mv.swing >= 0) {
+            // The wrench swung level across his front, from his right round to his left.
+            const float a = (-1.25f + 2.6f * mv.swing), ca = std::cos(a), sa = std::sin(a);
+            el_r = pt(0.14f * ca + 0.02f, -0.15f + 0.14f * sa, 0.72f + bob), ha_r = pt(0.3f * ca, -0.1f + 0.3f * sa, 0.74f + bob);
+            wrench_a = ha_r, wrench_b = pt(0.74f * ca, -0.1f + 0.74f * sa, 0.78f + bob);
+            el_l = pt(0.03f, 0.19f, 0.61f + bob), ha_l = pt(0.1f, 0.17f, 0.5f + bob);
+        } else if (mv.thrown) {  // his arm out after the throw
+            el_r = pt(0.16f, -0.15f, 0.76f + bob), ha_r = pt(0.33f, -0.1f, 0.8f + bob);
+            el_l = pt(-0.03f, 0.2f, 0.6f + bob), ha_l = pt(-0.06f, 0.2f, 0.45f + bob);
+        } else if (aiming) {  // his weapon in his right hand, forward at his chest; the left at his side
             el_r = pt(0.13f, -0.16f, 0.71f + bob), ha_r = pt(0.26f, -0.12f, 0.75f + bob);
             el_l = pt(0.03f, 0.19f, 0.61f + bob), ha_l = pt(0.1f, 0.17f, 0.5f + bob);
         } else {
@@ -331,11 +601,36 @@ struct Scene {
             parts.push_back({mid, vec::add(mid, vec::mul(vec::sub(tip, mid), 0.55f)), 0.09f, false});
             parts.push_back({vec::add(mid, vec::mul(vec::sub(tip, mid), 0.55f)), tip, 0.04f, false});
         }
-        if (aiming) {  // the weapon: a stout barrel from his hand
+        if (mv.swing >= 0) {  // the wrench: its shaft and its head
+            parts.push_back({wrench_a, wrench_b, 0.05f, false});
+            parts.push_back({wrench_b, wrench_b, 0.13f, true});
+        } else if (aiming && !mv.thrown) {  // the weapon: a stout barrel from his hand
             parts.push_back({pt(0.2f, -0.11f, 0.79f + bob), pt(0.5f, -0.11f, 0.81f + bob), 0.1f, false});
             parts.push_back({pt(0.24f, -0.11f, 0.86f + bob), pt(0.4f, -0.11f, 0.87f + bob), 0.05f, false});
         }
         hologram(at, parts, c, hologram_age(at), 1.38f, 0.5f);
+        return Held();
+    }
+    // His wrench in the air, turning as it flies: a hologram with no projector of its own.
+    void wrench_thrown(V3 at, float turn, std::uint32_t c = 0x5CF0FFE8u) const {
+        if (g_fig.ready() && g_fig.wrench.ok) {  // the game's own, flat and turning about its middle
+            static std::vector<hm::Vec3> world;
+            static MeshShot shot;
+            const HeldThing& w = g_fig.wrench;
+            hm::Mat34 frame = hm::stand_at({at.x, at.y, at.z}, turn, w.scale);
+            const hm::Vec3 mid = frame * w.mid;
+            frame.m[3] -= mid.x - at.x, frame.m[7] -= mid.y - at.y, frame.m[11] -= mid.z - at.z;
+            world.resize(w.lod.pos.size());
+            for (std::size_t i = 0; i < world.size(); ++i) world[i] = frame * w.lod.pos[i];
+            shot.clear();
+            shot.add(w.lod, world);
+            mesh_ready(shot);
+            hologram(at, {}, c, 99.0f, 0, 0, &shot);
+            return;
+        }
+        const V3 arm = {std::cos(turn) * 0.24f, std::sin(turn) * 0.24f, 0};
+        const V3 tip = vec::add(at, arm);
+        hologram(at, {{vec::sub(at, arm), tip, 0.05f, false}, {tip, tip, 0.13f, true}}, c, 99.0f, 0, 0);
     }
 
     // An enemy down range: a trooper as tall as most of the game's (1.7 units), in the same look.
@@ -378,7 +673,7 @@ struct Scene {
 // Turn Speed, the Vertical Sensitivity's share, the aim assist's cut) and where the camera is (the
 // Position, the Style). It goes on to the next point once it has arrived, so a round always ends
 // exactly where it began, however long it took, and a setting changed is seen at once, with nothing
-// started over. Only another row's preview starts one (visual_camera).
+// started over. Only another row's preview starts one (visual_preview).
 struct LookPoint {
     float yaw, pitch;  // the view's, > 0 left and up
     float rest;        // seconds at the point before, before setting out for this one
@@ -397,7 +692,7 @@ struct Sight {
     // `h` ticks on toward a point, the stick pushed `push` of the way, the aim assist at `w`; true there.
     bool toward(float to_yaw, float to_pitch, float push, float h, float w = 0) {
         float top, top_pitch, shape;
-        if (s.modern) {  // Deadlocked's stick, as modern_stick
+        if (modern_style()) {  // Deadlocked's stick, as modern_stick
             const float share = s.vertical == 2 ? s.vertical_custom : kVerticalShare[s.vertical == 1 ? 1 : 0];
             shape = deadlocked_shape(push);
             top = kDlYaw * turn_scale(s.camera_speed) * (1 - kAssistYaw * w);
@@ -434,9 +729,11 @@ struct Play {
     float in = 0;     // seconds into the leg
     Sight view;
     float closer = 0;    // the camera's place: 0 pulled back (Deadlocked's), 1 Going Commando's own
-    float standard = 0;  // the camera's style: 0 Modern, 1 Standard
+    float standard = 0;  // the camera's style: 0 Modern, 1 Standard (eased)
+    float game_cam = 0;  // Hybrid: the game's camera wanted now (1), or the Modern (0)
     float assist = 0;    // the aim assist's weight, eased as the mod's
-    V3 trail{0, 0, 0};   // the Standard camera's place, following behind him
+    float lock = 0;      // Auto Target: the weapon's lock on the trooper, eased (0 none, 1 on)
+    float game_yaw = 0;  // the game's camera's swing, following behind him
     V3 at{0, 0, 0};      // where he has walked to, how far in all, and where he stops
     float walked = 0, stop_at = 0;
     float aim = 0;         // into first person: 0 behind him, 1 in his eyes
@@ -457,37 +754,41 @@ void play_points(const LookPoint* points, int count, float push, float h, float 
     if (g_play.in >= to.rest && g_play.view.toward(to.yaw, to.pitch, push, h, w)) next_leg(count);
 }
 
-// The stick, drawn small in a corner of the scene as a DualShock 2's analog stick seen from above:
-// the shell's round well, and in it the rubber cap (a raised, ridged rim round a dished top), moved
-// as far as it is pushed; its rim lit while it is pushed.
-void stick_inset(const Pen& p, float x, float y, float sx, float sy) {
-    const float push = std::fmin(1.0f, std::hypot(sx, sy));
-    p.sprite(g_art.disc, x, y, 56, 56, 0, 0x00000070u);  // a soft shadow under it all
-    p.sprite(g_art.dot, x, y, 46, 46, 0, 0x2A2E35F4u);   // the shell round it
-    p.sprite(g_art.ring, x, y, 46, 46, 0, 0x555B66F0u);  // its edge, catching the light
-    p.sprite(g_art.dot, x, y, 37, 37, 0, 0x090A0DFFu);   // the well
-    p.sprite(g_art.ring, x, y, 37, 37, 0, 0x1A1D22FFu);
-    // The cap where it is pushed: its shadow in the well, the cap, its rim and grip, its top.
-    const float cx = x + sx * 7 * p.ax, cy = y + sy * 7;
-    p.sprite(g_art.disc, cx + 1.5f * p.ax, cy + 2.5f, 33, 33, 0, 0x000000B8u);
-    p.sprite(g_art.dot, cx, cy, 28, 28, 0, 0x1F2227FFu);
-    p.sprite(g_art.ring, cx, cy, 28, 28, 0, push > 0.1f ? kArtOrange : 0x4E535CFFu);
-    for (int i = 0; i < 20; ++i) {
-        const float a = 2 * kPi * i / 20;
-        p.sprite(g_art.dot, cx + std::cos(a) * 11.3f * p.ax, cy + std::sin(a) * 11.3f, 2.4f, 2.4f, 0, 0x5C626CFFu);
+// What a preview plays with, for the small controller in its corner (menu_pad.ipp): each stick as
+// pushed (right and up, -1 to 1) and the controls held down (padmesh's).
+struct PadInput {
+    float left_x = 0, left_y = 0, right_x = 0, right_y = 0;
+    bool down[padmesh::kControlCount] = {};
+    void hold(int control, bool held) {
+        if (control >= 0 && held) down[control] = true;
     }
-    p.sprite(g_art.dot, cx, cy, 18.5f, 18.5f, 0, 0x131519FFu);
-    p.sprite(g_art.ring, cx, cy, 18.5f, 18.5f, 0, 0x2A2E35FFu);
-    p.sprite(g_art.disc, cx - 3 * p.ax, cy - 3.5f, 10, 10, 0, 0xFFFFFF18u);  // a soft light on its dish
+};
+
+constexpr int kPadShoulders[strafe::kShoulderCount] = {padmesh::kL1, padmesh::kL2, padmesh::kR1, padmesh::kR2};
+
+// The control the player has set to do `a`: the first shoulder that does (one left to another mod
+// aside), else L3 (the left stick pressed in), else `face` (the game's own button for it; -1 none).
+int control_for(strafe::Action a, int face = -1) {
+    const std::uint8_t passed = others_shoulders();
+    for (int i = 0; i < strafe::kShoulderCount; ++i) {
+        if ((passed & (1u << i)) == 0 && s.config.actions[i] == a) return kPadShoulders[i];
+    }
+    return s.config.l3 == a ? padmesh::kLStick : face;
+}
+// Aim's: held, or pressed to go in and again to come out.
+int aim_control() {
+    const int held = control_for(strafe::Action::Aim);
+    return held >= 0 ? held : control_for(strafe::Action::ToggleAim);
 }
 
-// The right stick as the player pushes it to turn the view (> 0 right) and tilt it (> 0 up), by
-// their Invert Settings (the game's own camera rows; as the game shipped, up on the stick looks down
-// and left looks right): for the stick insets, as screen offsets (y down).
-void stick_for_view(float turn, float tilt, float& sx, float& sy) {
+// The right stick as the player pushes it to turn the view as it turns now, by their Invert Settings
+// (the game's own camera rows; as the game shipped, up on the stick looks down and left looks right).
+PadInput look_input() {
+    PadInput in;
     const int invert = camera_invert_now();
-    sx = (invert & 2) ? turn : -turn;
-    sy = -((invert & 1) ? tilt : -tilt);
+    in.right_x = (invert & 2) ? g_play.view.turn : -g_play.view.turn;
+    in.right_y = (invert & 1) ? g_play.view.tilt : -g_play.view.tilt;
+    return in;
 }
 
 // The camera on its boom: `boom` back from `head` along the view, pulled in so it keeps above the
@@ -512,8 +813,7 @@ Behind behind(V3 feet, float yaw, float pitch) {
     return {boom_eye(vec::add(feet, {0, 0, kHangHeight}), yaw, pitch + behind_down(), behind_boom()), yaw, pitch};
 }
 
-// The room seen from behind him, its far holograms, him, the crosshair (Modern's: the Standard camera's
-// are the game's own) and the right stick.
+// The room seen from behind him: its far holograms, and him.
 void scene_around(const Pen& p, float x, float y, float w, float h, const Behind& b) {
     const Scene sc(p, x, y, w, h, b.eye, b.yaw, b.pitch);
     sc.sky_and_floor();
@@ -525,15 +825,12 @@ void scene_around(const Pen& p, float x, float y, float w, float h, const Behind
     }
     sc.ratchet({0, 0, 0}, b.yaw, 0, true);
 }
-void scene_stick(const Pen& p, float x, float y, float w, float h) {
-    float px, py;
-    stick_for_view(g_play.view.turn, g_play.view.tilt, px, py);
-    stick_inset(p, x + w - 30 * p.ax, y + h - 30, px, py);
-}
-void scene_points(const Pen& p, float x, float y, float w, float h) {
+// The room seen from behind him, the Modern camera's crosshair over it (the Standard camera's are
+// the game's own).
+PadInput scene_points(const Pen& p, float x, float y, float w, float h) {
     scene_around(p, x, y, w, h, behind({0, 0, 0}, g_play.view.yaw, g_play.view.pitch));
-    if (s.modern) reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
-    scene_stick(p, x, y, w, h);
+    if (modern_style()) reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
+    return look_input();
 }
 
 // Turn Speed: a quarter turn to the right and back.
@@ -551,11 +848,11 @@ void play_position(float h) {
     play_points(kPositionPoints, 4, kPointsPush, h);
     if (g_play.leg == 0 && g_play.view.yaw < -kPi) g_play.view.yaw = 0.6f;
 }
-void scene_position(const Pen& p, float x, float y, float w, float h) {
+PadInput scene_position(const Pen& p, float x, float y, float w, float h) {
     // The boom level, as each game's is: Going Commando's own looks down from it.
     scene_around(p, x, y, w, h, behind({0, 0, 0}, g_play.view.yaw, -behind_down()));
-    if (s.modern) reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
-    scene_stick(p, x, y, w, h);
+    if (modern_style()) reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
+    return look_input();
 }
 
 // Aim Assist: over the shoulder, the view swept from one side of a dummy to the other and back: in its
@@ -578,7 +875,7 @@ void play_assist(float h) {
     g_play.assist += (dummy_weight() - g_play.assist) * (1 - std::pow(0.7f, h));
     play_points(kAssistPoints, 2, kPointsPush, h, g_play.assist);
 }
-void scene_aim_assist(const Pen& p, float x, float y, float w, float h) {
+PadInput scene_aim_assist(const Pen& p, float x, float y, float w, float h) {
     const Behind b = behind({0, 0, 0}, g_play.view.yaw, g_play.view.pitch);
     const Scene sc(p, x, y, w, h, b.eye, b.yaw, b.pitch);
     const bool on = dummy_weight() > 0;
@@ -593,57 +890,230 @@ void scene_aim_assist(const Pen& p, float x, float y, float w, float h) {
     sc.mannequin(kDummy, kPi, 0, false, on ? 0xFF5040F0u : 0xE04030D0u);
     sc.ratchet({0, 0, 0}, b.yaw, 0, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
-    scene_stick(p, x, y, w, h);
+    return look_input();
 }
 
-// Style: play as with Lock Strafe: he faces where the camera looks, strafes right, the right stick
-// turns the view right, he walks on ahead, the view turns back, he strafes left and backs up (a
-// square, back where he began). Modern: the camera is fixed to where it is pointed and only turns
-// with the stick. Standard (Going Commando's own): closer, looking down, it trails behind and swings
-// round to keep him in view. Changed, the camera goes over from the one to the other as he plays on.
-struct StyleLeg {
-    float x, y;       // where he walks from
-    float dx, dy;     // and how far, in kStyleWalk seconds; or standing,
-    float yaw;        // the view turned to this
+constexpr float kAimOut = 0.9f;  // seconds back out of first person, as the boom's own ease takes
+
+// Auto Target: the view swept from one side of a trooper to the other and back, his weapon fired all
+// the while: first over the shoulder, then again with Aim held, in first person. Where the weapon locks,
+// the game's marker is on the trooper in the crosshair's place and every shot goes to it; where it does
+// not, the crosshair stays and the shots go where it is: past the trooper, until it is on it.
+// Off: no lock in either view. Standard (as the game shipped): the lock over the shoulder, none in first
+// person. On: the lock in both.
+// The lock's reach: the Lancer's own for a trooper this far from him (35 degrees off his aim beside him
+// down to 6 at 20 units, lancer_update: 17 at 5.5), about him; a shot lands within kTargetHit of the crosshair.
+constexpr float kTargetCone = 17.0f, kTargetHit = 5.5f, kTargetSide = 0.5f;
+constexpr float kTargetPush = 0.5f, kBoltEvery = 0.16f, kBoltSpeed = 34.0f, kBoltLong = 1.3f;
+enum TargetLeg { kTargetOver, kTargetBack, kTargetPress, kTargetFirstOver, kTargetFirstBack, kTargetLetGo, kTargetLegs };
+Behind aim_glide(V3 feet, float yaw, float pitch, float k, bool out, bool& him);
+V3 target_chest() { return vec::add(kDummy, {0, 0, 0.8f}); }
+// The view this moment: behind him, or on the mod's glide into his eyes and back (tilted onto the
+// trooper's chest as it goes in); `him` whether he is in the picture; `first` first person.
+Behind target_view(bool& him, bool& first) {
+    const float k = g_play.aim, e = k * k * (3 - 2 * k);
+    const float fp_pitch = -std::atan2(kAimEaseEye - target_chest().z, kDummy.x);
+    const Behind b = aim_glide({0, 0, 0}, g_play.view.yaw, kAssistPitchAt + (fp_pitch - kAssistPitchAt) * e, k, !g_play.aiming, him);
+    first = g_play.aiming && k >= 1.0f;
+    return b;
+}
+// Whether the weapon has locked the trooper (by his aim, from where he stands: the trooper is straight
+// along x from him): by the setting, and the game's own where the mod leaves it.
+bool target_locked(bool first) {
+    const int level = !modern_style() || !g_target_hook ? kTargetStandard : s.auto_target;
+    return level != kTargetOff && (!first || level == kTargetOn) && std::fabs(g_play.view.yaw) < kTargetCone * kDeg;
+}
+void play_target(float h) {
+    const float dt = h / 60;
+    g_play.in += dt;
+    Sight& v = g_play.view;
+    v.turn = v.tilt = 0;
+    switch (g_play.leg) {
+    case kTargetOver:
+    case kTargetFirstOver:
+        if (g_play.in >= 0.4f && v.toward(-kTargetSide, v.pitch, kTargetPush, h)) next_leg(kTargetLegs);
+        break;
+    case kTargetBack:
+    case kTargetFirstBack:
+        if (g_play.in >= 0.4f && v.toward(kTargetSide, v.pitch, kTargetPush, h)) next_leg(kTargetLegs);
+        break;
+    case kTargetPress:
+        g_play.aiming = true;
+        if (g_play.aim >= 1.0f && g_play.in >= 0.5f) next_leg(kTargetLegs);
+        break;
+    default:
+        g_play.aiming = false;
+        if (g_play.aim <= 0.0f && g_play.in >= 0.5f) next_leg(kTargetLegs);
+        break;
+    }
+    g_play.aim = std::clamp(g_play.aim + (g_play.aiming ? dt * 60.0f / kAimEaseTicks : -dt / kAimOut), 0.0f, 1.0f);
+}
+PadInput scene_auto_target(const Pen& p, float x, float y, float w, float h) {
+    bool him = true, first = false;
+    const Behind b = target_view(him, first);
+    const Scene sc(p, x, y, w, h, b.eye, b.yaw, b.pitch);
+    sc.sky_and_floor();
+    const V3 chest = target_chest();
+    const V3 view = {std::cos(b.pitch) * std::cos(b.yaw), std::cos(b.pitch) * std::sin(b.yaw), std::sin(b.pitch)};
+    const V3 to_chest = vec::sub(chest, b.eye);
+    const float away = length(to_chest);
+    const float off = std::acos(std::clamp(vec::dot(to_chest, view) / away, -1.0f, 1.0f)) / kDeg;  // the crosshair off the trooper
+    const bool locked = target_locked(first), on_it = locked || off < kTargetHit;
+    // Where the shots go: to the trooper locked, else along the crosshair's line (to the trooper on it).
+    const V3 to = locked ? chest : vec::add(b.eye, vec::mul(view, on_it ? away : 40.0f));
+    const V3 across = {std::sin(b.yaw), -std::cos(b.yaw), 0};  // to his right
+    // The muzzle: past his shoulder (the weapon's own end where the game's Ratchet holds one); in first
+    // person, the gun's at the lower right of the picture, as the game holds it there.
+    V3 muzzle = {std::cos(b.yaw) * 0.52f + across.x * 0.11f, std::sin(b.yaw) * 0.52f + across.y * 0.11f, 0.81f};
+    if (!him) muzzle = vec::add(vec::add(b.eye, vec::mul(view, 0.9f)), vec::add(vec::mul(across, 0.32f), {0, 0, -0.26f}));
+    // (The trooper before him, so his shots are drawn over it; lit as one lands.)
+    const float landed = std::fmod(g_play.t + 10.0f - length(vec::sub(to, muzzle)) / kBoltSpeed, kBoltEvery);
+    const bool struck = on_it && landed < 0.07f;
+    sc.mannequin(kDummy, kPi, 0, false, struck ? 0xFFC070F8u : locked ? 0xFF5040F0u : 0xE04030D0u);
+    if (him) {
+        const Scene::Held held = sc.ratchet({0, 0, 0}, b.yaw, 0, true);
+        if (held.model) muzzle = held.muzzle;
+    }
+    const V3 way = vec::sub(to, muzzle);
+    const float far = length(way);
+    if (far > 0.5f) {
+        const V3 dir = vec::mul(way, 1.0f / far);
+        for (int k = 0; k < 8; ++k) {  // each shot on its way, one every kBoltEvery
+            const float gone = (std::fmod(g_play.t, kBoltEvery) + static_cast<float>(k) * kBoltEvery) * kBoltSpeed;
+            if (gone > far) break;
+            sc.line(vec::add(muzzle, vec::mul(dir, std::fmax(0.0f, gone - kBoltLong))), vec::add(muzzle, vec::mul(dir, gone)), 2.2f, 0x9CFFB0E8u);
+        }
+        if (std::fmod(g_play.t, kBoltEvery) < 0.04f) sc.ball(muzzle, him ? 0.12f : 0.02f, 0xFFD070D0u);
+        if (struck) sc.ball(chest, 0.2f, 0xFFE090D0u);
+    }
+    // The lock: the game's marker on the trooper, at its own size (by the camera's distance to it), in
+    // the crosshair's place (the mod's over the shoulder, the weapon's own in first person).
+    float lx, ly;
+    if (locked && sc.to_box(chest, lx, ly)) {
+        if (!reticle_picture(p, lx, ly, 38, std::fabs(0.9f - away * 0.006666667f * 0.65f), kPreviewGreen))
+            p.sprite(g_art.ring, lx, ly, 36, 36, 0, kPreviewGreen);
+    } else if (!locked && (modern_style() || first)) {
+        reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
+    }
+    PadInput in = look_input();  // (Fire held all the while)
+    in.hold(aim_control(), g_play.aiming);
+    in.hold(control_for(strafe::Action::Fire, padmesh::kCircle), true);
+    return in;
+}
+
+// Style: Ratchet as he plays with Lock Strafe, his weapon out and then his wrench, seen by the camera
+// as set. His weapon out, he strafes right and back; he swings his wrench (Square: it stays in his
+// hand, as the game has it); with it he runs a loop (ahead, round to his right, back, round again);
+// Fire brings his weapon back (as the game does, 4 ticks on). Modern: the camera stays pointed where it
+// is, only the stick turns it. Standard (Going Commando's own): closer and looking down, it swings round
+// after him as he runs. Hybrid: the Modern camera while he strafes, the game's once he lets go (12
+// ticks after, as hybrid_pad), the Modern camera again as he strafes once more. The story is the same
+// whatever is set: changed, the camera goes over from the one to the other as he plays on.
+constexpr float kStyleSide = 2.0f;                                          // his strafe, each way
+constexpr float kStyleStrafe = 0.15f, kStyleStrafeFor = 0.8f;               // its start, and each way's time
+constexpr float kStyleSwing = 2.0f;                                         // Square: his wrench swung (40 ticks)
+constexpr float kStyleRun = 2.8f, kStyleRunFor = 2.85f, kStyleRamp = 0.25f;  // his run: start, time, speeding up and slowing
+constexpr float kStyleFire = kStyleRun + kStyleRunFor;                      // Fire: his weapon back
+constexpr float kStyleRound = kStyleFire + 0.75f;
+constexpr float kStyleStraight = 3.0f, kStyleTurn = 1.5f;  // the loop: its straights, and its turns' radius
+constexpr float kStyleLoop = 2 * kStyleStraight + 2 * kPi * kStyleTurn;
+constexpr float kStylePress = 0.14f;  // a press and let go
+
+// `d` along his loop: where he is, and his heading.
+V3 style_loop(float d, float& heading) {
+    constexpr float kS = kStyleStraight, kR = kStyleTurn, kArc = kPi * kStyleTurn;
+    float a;
+    if (d < kS) return heading = kPi / 2, V3{0, d, 0};
+    if ((d -= kS) < kArc) return a = kPi - d / kR, heading = a - kPi / 2, V3{kR + kR * std::cos(a), kS + kR * std::sin(a), 0};
+    if ((d -= kArc) < kS) return heading = -kPi / 2, V3{2 * kR, kS - d, 0};
+    d -= kS;
+    a = -std::fmin(d, kArc) / kR, heading = a - kPi / 2;
+    return {kR + kR * std::cos(a), kR * std::sin(a), 0};
+}
+
+// Him `u` seconds into the round.
+struct StyleNow {
+    V3 at{0, 0, 0};
+    float facing = kPi / 2, step_dir = 0;  // where he faces; the way he steps, from there (> 0 left)
+    float walked = 0;                      // units this part of the round
+    float swing = -1;                      // his wrench's swing (0 to 1), -1 none
+    bool moving = false, gun = false, strafing = false;
+    bool strafe_held = false;              // Lock Strafe Off: his strafe control down (or toggled on)
 };
-constexpr float kStyleWalk = 1.8f, kStyleSide = 4.0f;
-constexpr StyleLeg kStyleLegs[] = {{0, 0, kStyleSide, 0, kPi / 2},          {kStyleSide, 0, 0, 0, kPi / 4},
-                                   {kStyleSide, 0, 0, kStyleSide, kPi / 4}, {kStyleSide, kStyleSide, 0, 0, kPi / 2},
-                                   {kStyleSide, kStyleSide, -kStyleSide, 0, kPi / 2}, {0, kStyleSide, 0, -kStyleSide, kPi / 2}};
-bool style_walks(const StyleLeg& leg) { return leg.dx != 0 || leg.dy != 0; }
-V3 style_behind() {  // the Standard camera's place behind him
-    return vec::sub(vec::add(g_play.at, {0, 0, kHangHeight}), vec::mul({std::cos(g_play.view.yaw), std::sin(g_play.view.yaw), 0}, kStandardBoom));
+StyleNow style_now(float u) {
+    const auto smooth = [](float v) { v = std::clamp(v, 0.0f, 1.0f); return v * v * (3 - 2 * v); };
+    StyleNow n;
+    n.gun = u < kStyleSwing || u >= kStyleFire + 4.0f / 60;
+    const bool control = control_for(strafe::Action::HoldStrafe) >= 0 || control_for(strafe::Action::ToggleStrafe) >= 0;
+    n.strafe_held = s.lock == Lock::Off && control && u >= kStyleStrafe - 0.1f && u < kStyleSwing - 0.1f;
+    n.strafing = s.lock == Lock::Always || (n.gun && (s.lock == Lock::Weapon || n.strafe_held));
+    float heading = 0;
+    if (u < kStyleSwing) {
+        const float there = smooth((u - kStyleStrafe) / kStyleStrafeFor), back = smooth((u - kStyleStrafe - kStyleStrafeFor) / kStyleStrafeFor);
+        n.at = {kStyleSide * (there - back), 0, 0};
+        n.walked = kStyleSide * (there + back);
+        n.moving = u > kStyleStrafe && u < kStyleStrafe + 2 * kStyleStrafeFor;
+        heading = u < kStyleStrafe + kStyleStrafeFor ? 0.0f : kPi;
+    } else if (u < kStyleRun) {
+        const float v = (u - kStyleSwing - 0.04f) / 0.667f;
+        if (v > 0 && v < 1) n.swing = v;
+    } else if (u < kStyleFire) {  // at his run's speed (kHeroRun), speeding up and slowing at its ends
+        const float t = u - kStyleRun, top = kStyleLoop / (kStyleRunFor - kStyleRamp);
+        const float d = t < kStyleRamp ? top * t * t / (2 * kStyleRamp)
+                        : t < kStyleRunFor - kStyleRamp ? top * (t - kStyleRamp / 2)
+                                                        : kStyleLoop - top * (kStyleRunFor - t) * (kStyleRunFor - t) / (2 * kStyleRamp);
+        n.at = style_loop(d, heading);
+        n.walked = d;
+        n.moving = true;
+    }
+    if (n.moving) {
+        if (n.strafing) n.step_dir = heading - n.facing;
+        else n.facing = heading;
+    }
+    return n;
 }
 void play_style(float h) {
-    const StyleLeg& leg = kStyleLegs[g_play.leg];
-    g_play.in += h / 60;
     g_play.view.turn = g_play.view.tilt = 0;
-    if (style_walks(leg)) {
-        const float u = std::fmin(g_play.in / kStyleWalk, 1.0f), e = u * u * (3 - 2 * u);
-        g_play.at = {leg.x + leg.dx * e, leg.y + leg.dy * e, 0};
-        g_play.walked = kStyleSide * e;
-        if (u >= 1) next_leg(static_cast<int>(std::size(kStyleLegs)));
-    } else {
-        g_play.walked = 0;
-        if (g_play.view.toward(leg.yaw, g_play.view.pitch, kPointsPush, h)) next_leg(static_cast<int>(std::size(kStyleLegs)));
-    }
-    g_play.trail = vec::add(g_play.trail, vec::mul(vec::sub(style_behind(), g_play.trail), 1 - std::exp(-h / 60 / 0.45f)));
+    const float u = std::fmod(g_play.t, kStyleRound);
+    const StyleNow n = style_now(u);
+    // The game's camera: swung round after where he faces, in about half a second.
+    g_play.game_yaw += std::remainder(n.facing - g_play.game_yaw, 2 * kPi) * (1 - std::exp(-h / 60 / 0.5f));
+    // Hybrid: the game's camera, but while he strafes and a moment after.
+    g_play.game_cam = n.strafing || style_now(std::fmax(0.0f, u - kHybridLetGo / 60.0f)).strafing ? 0.0f : 1.0f;
 }
-void scene_camera_style(const Pen& p, float x, float y, float w, float h) {
-    const Behind b = behind(g_play.at, g_play.view.yaw, g_play.view.pitch);
-    const V3 look = vec::sub(vec::add(g_play.at, {0, 0, 1.6f}), g_play.trail);
+PadInput scene_camera_style(const Pen& p, float x, float y, float w, float h) {
+    const float u = std::fmod(g_play.t, kStyleRound);
+    const StyleNow n = style_now(u);
+    // The Modern camera on its boom; the game's behind him on its swing, a little above, looking down.
+    const Behind b = behind(n.at, g_play.view.yaw, g_play.view.pitch);
+    const V3 back = {std::cos(g_play.game_yaw), std::sin(g_play.game_yaw), 0};
+    const V3 game_eye = vec::sub(vec::add(n.at, {0, 0, kHangHeight + 0.6f}), vec::mul(back, kStandardBoom));
     const float k = g_play.standard * g_play.standard * (3 - 2 * g_play.standard);
-    const auto mix = [k](float a, float c) { return a + (c - a) * k; };
-    const V3 eye = vec::add(vec::mul(b.eye, 1 - k), vec::mul(vec::add(g_play.trail, {0, 0, 0.6f}), k));
-    const Scene sc(p, x, y, w, h, eye, mix(b.yaw, std::atan2(look.y, look.x)), mix(b.pitch, -0.11f - 6.3f * kDeg));
+    const float yaw = b.yaw + k * std::remainder(g_play.game_yaw - b.yaw, 2 * kPi);
+    const V3 eye = vec::add(vec::mul(b.eye, 1 - k), vec::mul(game_eye, k));
+    const Scene sc(p, x, y, w, h, eye, yaw, b.pitch + (-0.11f - 6.3f * kDeg - b.pitch) * k);
     sc.sky_and_floor();
     sc.ratchet({9, 9, 0}, 2.0f, 0, false, 0x5CF0FF60u);
     sc.ratchet({-7, 6, 0}, -0.6f, 0, false, 0x5CF0FF60u);
-    const StyleLeg& leg = kStyleLegs[g_play.leg];
-    const bool walks = style_walks(leg);
-    sc.ratchet(g_play.at, g_play.view.yaw, walks ? g_play.walked * 5.5f : 0, true, 0x5CF0FFE8u, walks ? std::atan2(leg.dy, leg.dx) - g_play.view.yaw : 0);
-    if (s.modern) reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
-    scene_stick(p, x, y, w, h);
+    Moves mv;
+    mv.swing = n.swing;
+    sc.ratchet(n.at, n.facing, n.moving ? n.walked * 5.5f + 0.001f : 0, n.gun, 0x5CF0FFE8u, n.step_dir, mv);
+    // (The mod's crosshair is a weapon's: none with his wrench out, nor under the game's camera.)
+    if (n.gun && k < 0.5f && modern_style()) reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
+    PadInput in = look_input();
+    if (n.moving) {  // the left stick his way, from where the camera looks
+        const float way = n.facing + n.step_dir - yaw;
+        in.left_x = -std::sin(way), in.left_y = std::cos(way);
+    }
+    const auto pressed = [u](float at) { return u >= at && u < at + kStylePress; };
+    in.hold(control_for(strafe::Action::Wrench, padmesh::kSquare), pressed(kStyleSwing));
+    in.hold(control_for(strafe::Action::Fire, padmesh::kCircle), pressed(kStyleFire));
+    if (s.lock == Lock::Off) {  // his strafe held, or toggled on and off
+        const int held = control_for(strafe::Action::HoldStrafe);
+        if (held >= 0) in.hold(held, n.strafe_held);
+        else in.hold(control_for(strafe::Action::ToggleStrafe), pressed(kStyleStrafe - 0.1f) || pressed(kStyleSwing - 0.1f));
+    }
+    return in;
 }
 
 // The weapons the Crosshair preview shows in turn, each with its own reticle as the game draws it
@@ -658,7 +1128,6 @@ struct PreviewGun {
     bool sized_first;
     enum Extra { None, Blink, Lock, Bomb } extra;
 };
-constexpr float kAimOut = 0.9f;  // seconds back out of first person, as the boom's own ease takes
 constexpr PreviewGun kPreviewGuns[] = {
     {38, 1.0f, 7.0f, true, PreviewGun::None},   // the Lancer
     {33, 1.3f, 2.0f, true, PreviewGun::None},   // the Blitz Gun
@@ -666,10 +1135,7 @@ constexpr PreviewGun kPreviewGuns[] = {
     {31, 1.0f, 3.0f, true, PreviewGun::Bomb},   // the Hoverbomb Gun
     {39, 1.25f, 1.7f, false, PreviewGun::Lock}};  // the Minirocket Tube
 
-Behind aim_glide(V3 feet, float yaw, float pitch, float k, bool out, bool& him);
-std::uint32_t aim_button();
-
-void scene_crosshair(const Pen& p, float x, float y, float w, float h, float t) {
+PadInput scene_crosshair(const Pen& p, float x, float y, float w, float h, float t) {
     // Ratchet aiming at a trooper, each weapon in turn: shots in third person, Aim held (the camera
     // gliding in into first person, as the mod's does), shots in first person, let go. Third person
     // shows the mod's reticle at the Crosshair's size (none when it is off); first person the same
@@ -678,18 +1144,20 @@ void scene_crosshair(const Pen& p, float x, float y, float w, float h, float t) 
     const int count = static_cast<int>(std::size(kPreviewGuns));
     const PreviewGun& gun = kPreviewGuns[static_cast<int>(t / each) % count];
     const float u = std::fmod(t, each);
-    std::vector<float> shots;
-    for (const float from : {0.5f, 2.2f}) {
-        if (gun.rate > 5) {
-            for (float at = from; at < from + 0.6f; at += 1 / gun.rate) shots.push_back(at);
-        } else {
-            shots.push_back(from);
-            if (gun.extra == PreviewGun::None) shots.push_back(from + 0.55f);
-        }
-    }
+    // Its shots, from each of two times: a quick-firing weapon's for 0.6 s (Fire held), another's one
+    // (two where nothing more shows): `since` the last one, and whether Fire is down now.
     float since = 99;
-    for (const float at : shots) {
-        if (u >= at) since = u - at;
+    bool firing = false;
+    for (const float from : {0.5f, 2.2f}) {
+        if (u < from) continue;
+        if (gun.rate > 5) {
+            since = u < from + 0.6f ? std::fmod(u - from, 1 / gun.rate) : u - (from + std::floor(0.6f * gun.rate - 1e-3f) / gun.rate);
+            firing = firing || u < from + 0.6f;
+        } else {
+            const float last = gun.extra == PreviewGun::None && u >= from + 0.55f ? from + 0.55f : from;
+            since = u - last;
+            firing = firing || since < 0.14f;
+        }
     }
     const bool red = gun.extra == PreviewGun::Bomb ? since < 0.75f : since < 1 / gun.rate;
     // The trooper on the crosshair's line from behind him; first person, the view tilted onto it too.
@@ -711,11 +1179,12 @@ void scene_crosshair(const Pen& p, float x, float y, float w, float h, float t) 
     sc.ratchet({-6, 8, 0}, -1.0f, 0, false, 0x5CF0FF70u);
     sc.mannequin(target, yaw + kPi, 0, false, 0xE04030D0u);
     if (him) {
-        if (since < 0.05f) {  // a shot's flash at the muzzle, past his shoulder
-            const V3 muzzle = {std::cos(yaw) * 0.52f + std::sin(yaw) * 0.11f, std::sin(yaw) * 0.52f - std::cos(yaw) * 0.11f, 0.81f};
-            sc.ball(muzzle, 0.14f, 0xFFD070D0u);
-        }
-        sc.ratchet({0, 0, 0}, yaw, 0, true);
+        // A shot's flash at the muzzle: past his shoulder (the shapes' figure, drawn over it), or at
+        // the end of the game's own weapon in his hand.
+        const V3 shoulder = {std::cos(yaw) * 0.52f + std::sin(yaw) * 0.11f, std::sin(yaw) * 0.52f - std::cos(yaw) * 0.11f, 0.81f};
+        if (since < 0.05f && !g_fig.ready()) sc.ball(shoulder, 0.14f, 0xFFD070D0u);
+        const Scene::Held held = sc.ratchet({0, 0, 0}, yaw, 0, true);
+        if (since < 0.05f && held.model) sc.ball(held.muzzle, 0.14f, 0xFFD070D0u);
     }
     const float cx = x + w / 2, cy = y + h / 2, size = s.crosshair_size;
     // A lock: the game's marker on the trooper, at its own size (by the camera's distance to it).
@@ -737,7 +1206,10 @@ void scene_crosshair(const Pen& p, float x, float y, float w, float h, float t) 
         if (gun.extra == PreviewGun::Blink && !red && static_cast<int>(u * 60) % 21 >= 11) reticle_picture(p, cx, cy, 32, overlay, kPreviewRed);
         if (!reticle_picture(p, cx, cy, gun.type, scale, red ? kPreviewRed : kPreviewGreen)) reticle_preview(p, cx, cy, 1.0f);
     }
-    art_chip(p, false, x + 10 * p.ax, y + 16, aim_button(), tr("Aim"), aiming);
+    PadInput in;
+    in.hold(aim_control(), aiming);
+    in.hold(control_for(strafe::Action::Fire, padmesh::kCircle), firing);
+    return in;
 }
 
 // Dead Aim's own ways into and out of first person (frame.ipp, camera.ipp), for the previews: in,
@@ -750,15 +1222,6 @@ Behind aim_glide(V3 feet, float yaw, float pitch, float k, bool out, bool& him) 
     if (!out && k >= 1.0f) return {vec::add(feet, {0, 0, kAimEaseEye}), yaw, pitch};
     const float down = out ? 1 - std::fmin(1.0f, 2 * (1 - e)) : e;
     return {boom_eye(vec::add(feet, {0, 0, kHangHeight + (kAimEaseEye - kHangHeight) * down}), yaw, pitch + behind_down() * (1 - e), boom), yaw, pitch};
-}
-
-// The first shoulder (or L3) the player holds to aim, for the Aim chip; 0 for none.
-std::uint32_t aim_button() {
-    static constexpr std::uint32_t kBits[] = {OPENRAC_PAD_L1, OPENRAC_PAD_L2, OPENRAC_PAD_R1, OPENRAC_PAD_R2};
-    for (int i = 0; i < static_cast<int>(s.config.actions.size()) && i < 4; ++i) {
-        if (s.config.actions[i] == strafe::Action::Aim || s.config.actions[i] == strafe::Action::ToggleAim) return kBits[i];
-    }
-    return s.config.l3 == strafe::Action::Aim || s.config.l3 == strafe::Action::ToggleAim ? OPENRAC_PAD_L3 : 0;
 }
 
 // Aim Movement: Ratchet walks on in third person (the left stick held forward), Aim is held while the
@@ -775,9 +1238,12 @@ void play_aim(float h) {
     Sight& v = g_play.view;
     v.turn = v.tilt = 0;
     const int leg = g_play.leg;
+    // (The game's own Ratchet goes at his run, and stands as the game stands him; the figure of shapes
+    // at a walk, its feet brought together as it stops.)
+    const float pace = g_fig.ready() ? kHeroRun : kAimPace;
     if (leg == kAimWalk || leg == kAimRelease || (leg != kAimStand && s.aim_move)) {  // he walks
-        float dx = std::cos(v.yaw) * kAimPace * dt;
-        g_play.at.y += std::sin(v.yaw) * kAimPace * dt;
+        float dx = std::cos(v.yaw) * pace * dt;
+        g_play.at.y += std::sin(v.yaw) * pace * dt;
         if (leg == kAimRelease) {
             // Back onto his line as he goes, and on to the next row once he is.
             const float side = 1.2f * dt;
@@ -786,8 +1252,8 @@ void play_aim(float h) {
             if (g_play.stop_at > 0 && g_play.at.x + dx >= g_play.stop_at) dx = g_play.stop_at - g_play.at.x, next_leg(kAimLegs);
         }
         g_play.at.x += dx;
-        g_play.walked += kAimPace * dt;
-    } else {  // standing: his feet brought together
+        g_play.walked += pace * dt;
+    } else if (!g_fig.ready()) {  // standing: his feet brought together
         const float stride = kPi / 5.5f, left = std::round(g_play.walked / stride) * stride - g_play.walked;
         g_play.walked += std::clamp(left, -kAimPace / 2 * dt, kAimPace / 2 * dt);
     }
@@ -815,7 +1281,7 @@ void play_aim(float h) {
     const float in_for = g_play.gliding ? kAimEaseTicks / 60.0f : 0.22f, out_for = g_play.gliding ? kAimOut : 0.3f;
     g_play.aim = std::clamp(g_play.aim + (g_play.aiming ? dt / in_for : -dt / out_for), 0.0f, 1.0f);
 }
-void scene_aim_control(const Pen& p, float x, float y, float w, float h) {
+PadInput scene_aim_control(const Pen& p, float x, float y, float w, float h) {
     const float yaw = g_play.view.yaw, tp_pitch = -0.12f, fp_pitch = -0.05f;
     bool him = true;
     Behind b = behind(g_play.at, yaw, tp_pitch);
@@ -837,68 +1303,12 @@ void scene_aim_control(const Pen& p, float x, float y, float w, float h) {
             if (fade > 0.02f) sc.mannequin(at, kPi, 0, false, 0xE0403000u | static_cast<std::uint32_t>(0xC0 * fade));
         }
     }
-    const bool held = g_play.leg > kAimWalk && g_play.leg < kAimRelease;
     if (him) sc.ratchet(g_play.at, yaw, g_play.walked * 5.5f, true);
     reticle_preview(p, x + w / 2, y + h / 2, 1.0f);
-    art_chip(p, false, x + 10 * p.ax, y + 16, aim_button(), tr("Aim"), held);
-    // Both sticks: the left (walking) at the left, the right (looking) at the right.
-    stick_inset(p, x + 30 * p.ax, y + h - 30, 0, g_play.leg != kAimStand ? -0.9f : 0.0f);
-    scene_stick(p, x, y, w, h);
-}
-
-// A row's preview: how it moves on (`h` ticks of 60 a second), how it is drawn, where its view starts.
-struct Preview {
-    const char* row;
-    void (*play)(float h);
-    void (*draw)(const Pen&, float, float, float, float);
-    float yaw, pitch;
-};
-constexpr Preview kPreviews[] = {
-    {"camera_speed", [](float h) { play_points(kSpeedPoints, 2, kSpeedPush, h); }, scene_points, 0.6f, -0.14f},
-    {"camera_style", play_style, scene_camera_style, kPi / 2, -0.14f},
-    {"camera_distance", play_position, scene_position, 0.6f, 0},
-    {"aim_control", play_aim, scene_aim_control, 0, 0},
-    {"crosshair_size", [](float) {}, [](const Pen& p, float x, float y, float w, float h) { scene_crosshair(p, x, y, w, h, g_play.t); }, 0.6f, 0},
-    {"vertical_sensitivity", [](float h) { play_points(kVerticalPoints, 4, kPointsPush, h); }, scene_points, 0.6f, -0.42f},
-    {"camera_invert", [](float h) { play_points(kInvertPoints, 4, kPointsPush, h); }, scene_points, 0.6f, -0.2f},
-    {"aim_assist", play_assist, scene_aim_assist, 0.95f, kAssistPitchAt}};
-
-// The Camera tab's picture: the option under the cursor, with the settings as they are now, played in
-// the little scene above. Another option starts its own; a value changed is seen in the one playing.
-void visual_camera(const Pen& p, float x, float y, float w, float h, int cursor) {
-    const std::vector<Row> rows = camera_rows();
-    if (rows.empty()) return;
-    const Row& row = rows[std::clamp(cursor, 0, static_cast<int>(rows.size()) - 1)];
-    // Picked by the row's setting (its key), not its label: a label can be renamed.
-    const Preview* preview = &kPreviews[0];
-    for (const Preview& q : kPreviews) {
-        if (row.key == q.row) preview = &q;
-    }
-    static double lit_at = 0, opened = -1;
-    const double now = art_clock();
-    const float closer = !s.modern || s.distance_style == 1 ? 1.0f : 0.0f, standard = s.modern ? 0.0f : 1.0f;
-    if (row.key != g_play.row || opened != g_page_opened) {
-        g_play = Play{};
-        g_play.row = row.key;
-        g_play.last = lit_at = now, opened = g_page_opened;
-        g_play.view.yaw = preview->yaw, g_play.view.pitch = preview->pitch;
-        g_play.closer = closer, g_play.standard = standard;
-        g_play.trail = style_behind();
-    }
-    g_hologram_age = static_cast<float>(now - lit_at);
-    // On by the time since it was last drawn (none of a long gap), in steps of a quarter tick at most.
-    const float passed = static_cast<float>(std::clamp(now - g_play.last, 0.0, 0.1)) * 60;
-    g_play.last = now;
-    const int steps = static_cast<int>(std::ceil(passed * 4));
-    for (int i = 0; i < steps; ++i) {
-        const float step = passed / steps;
-        g_play.t += step / 60;
-        // The camera goes over to a new Position or Style in about half a second.
-        g_play.closer += (closer - g_play.closer) * (1 - std::exp(-step / 8));
-        g_play.standard += std::clamp(standard - g_play.standard, -step / 30, step / 30);
-        preview->play(step);
-    }
-    // The scene fills the panel, inside its frame, which is drawn again over its edge.
-    preview->draw(p, x + 4 * p.ax, y + 9, w - 8 * p.ax, h - 18);  // inside the frame's inner lines
-    p.shape(228, x, y, w, h, kArtEdge, 0.3f, false, 90);
+    // The left stick held forward (Off: he stands while aiming, the stick held all the same), the right
+    // looking round, Aim held.
+    PadInput in = look_input();
+    in.left_y = g_play.leg != kAimStand ? 0.9f : 0.0f;
+    in.hold(aim_control(), g_play.leg > kAimWalk && g_play.leg < kAimRelease);
+    return in;
 }

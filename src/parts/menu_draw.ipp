@@ -41,7 +41,7 @@ std::string game_codes(const std::string& t) {
 // does not say, so OpenGL's viewport as the page draws); 0 where it can't be read (Vulkan).
 std::pair<float, float> drawn_pixels() {
     const openrac_api& api = s.mod->api();
-    if (api.api_minor < 4 || api.graphics == nullptr) return {0.0f, 0.0f};
+    if (api.graphics == nullptr) return {0.0f, 0.0f};
     const openrac_graphics* g = api.graphics();
     if (g == nullptr || g->gl_proc == nullptr) return {0.0f, 0.0f};
 #if defined(_WIN32)
@@ -270,37 +270,89 @@ constexpr std::uint32_t kWhite = 0xFFFFFFFFu, kOrange = 0xFFB040FFu;
 std::string key_name(std::string bind) {
     const auto comma = bind.find(',');
     if (comma != std::string::npos) bind = bind.substr(0, comma);
+    // (As the port's icons name them, key_labels.h, on one line.)
     static const struct { const char* from; const char* to; } names[] = {
         {"ShiftLeft", "SHIFT"}, {"ShiftRight", "SHIFT"}, {"ControlLeft", "CTRL"}, {"ControlRight", "CTRL"}, {"AltLeft", "ALT"},
         {"AltRight", "ALT"}, {"Space", "SPACE"}, {"Enter", "ENTER"}, {"Backspace", "BACK SPACE"}, {"Escape", "ESC"}, {"Tab", "TAB"},
-        {"MouseLeft", "LMB"}, {"MouseRight", "RMB"}, {"MouseMiddle", "MMB"}, {"MouseForward", "MOUSE 5"}, {"MouseBack", "MOUSE 4"}};
+        {"MouseLeft", "LMB"}, {"MouseRight", "RMB"}, {"MouseMiddle", "MMB"}, {"MouseForward", "MOUSE 5"}, {"MouseBack", "MOUSE 4"},
+        {"CapsLock", "CAPS LOCK"}, {"MetaLeft", "WIN"}, {"MetaRight", "WIN"}, {"ArrowUp", "UP"}, {"ArrowDown", "DOWN"},
+        {"ArrowLeft", "LEFT"}, {"ArrowRight", "RIGHT"}, {"WheelUp", "WHUP"}, {"WheelDown", "WHDN"}, {"WheelLeft", "WHLT"},
+        {"WheelRight", "WHRT"}, {"Delete", "DEL"}, {"Insert", "INS"}, {"Home", "HOME"}, {"End", "END"}, {"PageUp", "PG UP"},
+        {"PageDown", "PG DN"}, {"PrintScreen", "PRT SCR"}, {"ScrollLock", "SCR LOCK"}, {"Pause", "PAUSE"}, {"NumLock", "NUM LOCK"},
+        {"ContextMenu", "MENU"}, {"Minus", "-"}, {"Equal", "="}, {"BracketLeft", "["}, {"BracketRight", "]"}, {"Backslash", "\\"},
+        {"IntlBackslash", "\\"}, {"IntlHash", "#"}, {"Semicolon", ";"}, {"Quote", "'"}, {"Backquote", "`"}, {"Comma", ","},
+        {"Period", "."}, {"Slash", "/"}, {"NumpadEnter", "NUM ENTER"}, {"NumpadAdd", "NUM +"}, {"NumpadSubtract", "NUM -"},
+        {"NumpadMultiply", "NUM *"}, {"NumpadDivide", "NUM /"}, {"NumpadDecimal", "NUM ."}, {"NumpadEqual", "NUM ="}};
     for (const auto& n : names) {
         if (bind == n.from) return n.to;
     }
     if (bind.rfind("Key", 0) == 0) bind = bind.substr(3);
     else if (bind.rfind("Digit", 0) == 0) bind = bind.substr(5);
+    else if (bind.rfind("Numpad", 0) == 0) bind = "NUM " + bind.substr(6);
     return bind;
+}
+
+// Test builds: the controller the page is drawn for (DEAD_AIM_TEST_PAD), else none.
+std::string test_pad() {
+#ifdef DEAD_AIM_TEST_CLOCK
+    if (const char* pad = std::getenv("DEAD_AIM_TEST_PAD"); pad != nullptr) return pad;
+#endif
+    return {};
 }
 
 int device_label(std::uint32_t bit, std::string& label) {
     const openrac_api& api = s.mod->api();
     char buf[48] = {};
     int kind = OPENRAC_BUTTONS_PLAYSTATION;
-    if (api.api_minor >= 31 && api.size >= offsetof(openrac_api, button_label) + sizeof(void*) && api.button_label) {
+    if (api.button_label) {
         kind = api.button_label(s.mod->handle(), bit, buf, sizeof buf);
     }
     label.clear();
     for (const char* c = buf; *c; ++c) {
         if (*c != '[' && *c != ']') label += *c;
     }
+#ifdef DEAD_AIM_TEST_CLOCK
+    // Test builds only: another controller's names for the buttons, as the port gives them with one
+    // plugged in (DEAD_AIM_TEST_PAD=xbox, nintendo, xbox360, steam or deck; keys, keys_left or
+    // keys_arrows: the keyboard's, each button by its action's first key), for pictures of the page
+    // as it is drawn for one.
+    const std::string pad = test_pad();
+    if (pad.rfind("keys", 0) == 0 && kind == OPENRAC_BUTTONS_PLAYSTATION) {
+        static const struct { std::uint32_t bit; int action; const char* fixed; } keys[] = {
+            {OPENRAC_PAD_CROSS, kKbmJump, nullptr}, {OPENRAC_PAD_CIRCLE, kKbmFire, nullptr}, {OPENRAC_PAD_SQUARE, kKbmWrench, nullptr},
+            {OPENRAC_PAD_TRIANGLE, kKbmQuickSelect, nullptr}, {OPENRAC_PAD_L1, kKbmFirstPerson, nullptr}, {OPENRAC_PAD_R1, kKbmCrouch, nullptr},
+            {OPENRAC_PAD_L3, kKbmForward, "WASD"}, {OPENRAC_PAD_START, -1, "ESC"}, {OPENRAC_PAD_SELECT, -1, "TAB"}};
+        for (const auto& k : keys) {
+            if (k.bit != bit) continue;
+            label = k.fixed != nullptr ? k.fixed : key_name(kbm_bind(k.action));
+            kind = OPENRAC_BUTTONS_KEYS;
+        }
+        if (bit == OPENRAC_PAD_L2 || bit == OPENRAC_PAD_R2) {
+            label = key_name(kbm_bind(bit == OPENRAC_PAD_L2 ? kKbmStrafe : kKbmR2));
+            return OPENRAC_BUTTONS_KEYS;
+        }
+    }
+    const bool lettered = pad == "xbox" || pad == "nintendo" || pad == "xbox360" || pad == "steam" || pad == "deck";
+    if (lettered && kind == OPENRAC_BUTTONS_PLAYSTATION) {
+        static const struct { std::uint32_t bit; const char* xbox; const char* nintendo; } names[] = {
+            {OPENRAC_PAD_CROSS, "A", "B"}, {OPENRAC_PAD_SQUARE, "X", "Y"}, {OPENRAC_PAD_TRIANGLE, "Y", "X"}, {OPENRAC_PAD_CIRCLE, "B", "A"},
+            {OPENRAC_PAD_L1, "LB", "L"}, {OPENRAC_PAD_L2, "LT", "ZL"}, {OPENRAC_PAD_R1, "RB", "R"}, {OPENRAC_PAD_R2, "RT", "ZR"},
+            {OPENRAC_PAD_L3, "LS", "LS"}, {OPENRAC_PAD_R3, "RS", "RS"}, {OPENRAC_PAD_START, "MENU", "+"}, {OPENRAC_PAD_SELECT, "VIEW", "-"}};
+        for (const auto& n : names) {
+            if (n.bit != bit) continue;
+            label = pad == "nintendo" ? n.nintendo : n.xbox;
+            kind = OPENRAC_BUTTONS_LETTERS;
+        }
+    }
+#endif
     // OpenRAC's prompts name only some buttons by their keys: L2 and R2 come back as the pad's while
-    // the others are keys. Their keys then from OpenRAC's own binds (Strafe, R2); a build with no
-    // built-in has none (older OpenRAC).
+    // the others are keys. Their keys then from OpenRAC's own binds (Strafe, R2), where the built-in
+    // is on.
     if ((bit == OPENRAC_PAD_L2 || bit == OPENRAC_PAD_R2) && kind == OPENRAC_BUTTONS_PLAYSTATION && openrac_input()) {
         char probe[48] = {};
-        if (api.api_minor >= 31 && api.button_label
+        if (api.button_label
             && api.button_label(s.mod->handle(), OPENRAC_PAD_CROSS, probe, sizeof probe) == OPENRAC_BUTTONS_KEYS) {
-            label = key_name(bit == OPENRAC_PAD_L2 ? g_kbm.strafe_bind : g_kbm.r2_bind);
+            label = key_name(kbm_bind(bit == OPENRAC_PAD_L2 ? kKbmStrafe : kKbmR2));
             return OPENRAC_BUTTONS_KEYS;
         }
     }
@@ -328,6 +380,15 @@ bool nintendo_pad() {
 
 constexpr std::uint32_t kIconEdge = 0xC8D6E4FFu, kIconFill = 0x2A323CFFu;
 
+// A keycap, `h` tall at (x, y): light, its key's name in dark. How wide it is.
+float keycap_icon(const Pen& p, float x, float y, float h, const std::string& label, bool lit = false) {
+    const float th = h * 0.62f, w = p.width(th, label) + 6 * p.ax;
+    p.plate(x, y, w, h, 2.0f, lit ? kOrange : 0x8A96A2FFu);
+    p.plate(x + 0.8f * p.ax, y + 0.8f, w - 1.6f * p.ax, h - 2.2f, 1.6f, 0xDCE4ECFFu);
+    p.text(x + 3 * p.ax, y + (h - th) / 2 - 0.4f, th, 0x1A2028FFu, label);
+    return w;
+}
+
 // Draws button `bit` at (x, y), `h` tall; returns how wide it is.
 float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bool lit = false) {
     std::string label;
@@ -346,9 +407,25 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
         if (ch) return p.game_icon(x, y - h * 0.1f, h * 1.2f, ch);
     }
     const std::uint32_t edge = lit ? kOrange : kIconEdge;
+    // A d-pad direction (a pad's; the keyboard's is its key): the cross, its arm that way filled.
+    constexpr std::uint32_t kArrows = OPENRAC_PAD_UP | OPENRAC_PAD_RIGHT | OPENRAC_PAD_DOWN | OPENRAC_PAD_LEFT;
+    if (kind != OPENRAC_BUTTONS_KEYS && (bit & kArrows) != 0 && (bit & ~kArrows) == 0) {
+        const float s = h, a = std::round(s / 3), x0 = x, y0 = y;
+        const float aw = a * p.ax, sw = s * p.ax;
+        p.plate(x0 + aw, y0, aw, s, 1.0f, edge);  // its edge, the two bars
+        p.plate(x0, y0 + a, sw, a, 1.0f, edge);
+        const float in = 0.9f;
+        p.rect(x0 + aw + in * p.ax, y0 + in, aw - 2 * in * p.ax, s - 2 * in, kIconFill);
+        p.rect(x0 + in * p.ax, y0 + a + in, sw - 2 * in * p.ax, a - 2 * in, kIconFill);
+        const std::uint32_t arm = lit ? kOrange : kWhite;
+        if (bit == OPENRAC_PAD_UP) p.rect(x0 + aw + in * p.ax, y0 + in, aw - 2 * in * p.ax, a - in, arm);
+        if (bit == OPENRAC_PAD_DOWN) p.rect(x0 + aw + in * p.ax, y0 + 2 * a, aw - 2 * in * p.ax, a - in, arm);
+        if (bit == OPENRAC_PAD_LEFT) p.rect(x0 + in * p.ax, y0 + a + in, aw - in * p.ax, a - 2 * in, arm);
+        if (bit == OPENRAC_PAD_RIGHT) p.rect(x0 + 2 * aw, y0 + a + in, aw - in * p.ax, a - 2 * in, arm);
+        return sw;
+    }
     if (kind == OPENRAC_BUTTONS_KEYS || kind == OPENRAC_BUTTONS_LETTERS) {
         if (label.empty()) label = "?";
-        const float th = h * 0.62f, tw = p.width(th, label);
         // A lettered controller's (Xbox, Nintendo, the Steam Deck): the game's own face button and
         // shoulder plate, at its size, with the controller's letter or name on it.
         if (kind == OPENRAC_BUTTONS_LETTERS) {
@@ -373,12 +450,7 @@ float button_icon(const Pen& p, float x, float y, float h, std::uint32_t bit, bo
             for (const float ox : {-0.15f, 0.15f}) p.text_inked(cx + ox * p.ax, cy, bh, kWhite, label);  // (bold)
             return w + kPlateX0 * k * p.ax;
         }
-        // A keycap: light, its key in dark.
-        const float w = tw + 6 * p.ax;
-        p.plate(x, y, w, h, 2.0f, lit ? kOrange : 0x8A96A2FFu);
-        p.plate(x + 0.8f * p.ax, y + 0.8f, w - 1.6f * p.ax, h - 2.2f, 1.6f, 0xDCE4ECFFu);
-        p.text(x + 3 * p.ax, y + (h - th) / 2 - 0.4f, th, 0x1A2028FFu, label);
-        return w;
+        return keycap_icon(p, x, y, h, label, lit);
     }
     // Start, Select and the rest: the device's name for it.
     if (label.empty() || static_cast<unsigned char>(label[0]) < 0x20) label = bit == OPENRAC_PAD_START ? "START" : bit == OPENRAC_PAD_L3 ? "L3" : "SELECT";
@@ -396,65 +468,6 @@ constexpr std::uint32_t kArtDeep = 0x001724C0u, kArtEdge = 0x70C0F0AAu, kArtBrig
                         kArtSelect = 0xEDFEFFE0u, kArtOrange = 0xC08040FFu, kArtText = 0xF0F0F0FFu, kArtTextDim = 0xB4C2CEFFu,
                         kArtLit = 0x1E5C7CE0u;
 constexpr std::uint32_t kArtTextOff = 0x5C6874A0u;  // a setting that does nothing as things are set: dim, as the game's locked entries
-
-// The DualSense art (tools/make_art.py: our own drawing, as runs of cells), its middle at
-// (cx, cy), `k` true units a design unit; `lit` the parts lit (a bit a slot). Its parts' centers come
-// back for the leader lines.
-struct ArtAnchors {
-    float x[art::kSlotCount] = {}, y[art::kSlotCount] = {};
-};
-ArtAnchors draw_dualsense(const Pen& p, float cx, float cy, float k, std::uint32_t lit) {
-    const float cell = art::kCell * k;
-    const float ox = cx - art::kPadW * cell * p.ax / 2, oy = cy - art::kPadH * cell / 2;
-    std::uint32_t color[art::kSlotCount] = {};
-    // Flat dark slate, as the game's Help > Controls draws its controller.
-    color[art::kEdge] = 0x1E242BFFu;
-    color[art::kBodyTop] = 0x48515CFFu;
-    color[art::kBodyMid] = 0x424A54FFu;
-    color[art::kBodyLow] = 0x3B424BFFu;
-    color[art::kRimLight] = 0x5E6874FFu;
-    color[art::kRimDark] = 0x2A3037FFu;
-    color[art::kTouchpad] = 0x4E5762FFu;
-    color[art::kTouchRim] = 0x2A3037FFu;
-    color[art::kLightbar] = 0x8CC4F0FFu;
-    color[art::kPartEdge] = 0x22282FFFu;
-    color[art::kPartLight] = 0x6A7480FFu;
-    color[art::kPartDark] = 0x22282EFFu;
-    color[art::kWell] = 0x2C333AFFu;
-    color[art::kCapRing] = 0x2A3037FFu;
-    color[art::kSymTriangle] = 0x48D08CFFu;
-    color[art::kSymCircle] = 0xE84A5AFFu;
-    color[art::kSymCross] = 0x7C9CF0FFu;
-    color[art::kSymSquare] = 0xE07CC0FFu;
-    color[art::kMark] = 0x9AA6B2FFu;
-    for (int sl : {art::kL1, art::kL2, art::kR1, art::kR2, art::kDpad, art::kTriangle, art::kCircle, art::kCross, art::kSquare,
-                   art::kLstick, art::kRstick, art::kPs, art::kSmall}) {
-        color[sl] = (lit >> sl) & 1 ? 0xD08A20FFu : 0x353C45FFu;
-    }
-    for (int y = 0; y < art::kPadH; ++y) {
-        for (int i = art::kPadRowStart[y]; i < art::kPadRowStart[y + 1]; ++i) {
-            const art::Run& r = art::kPadRuns[i];
-            p.rect(ox + r.x * cell * p.ax, oy + y * cell, r.len * cell * p.ax + 0.05f, cell + 0.05f, color[r.slot]);
-        }
-    }
-    ArtAnchors a;
-    const auto at = [&](int sl, float x, float y) {
-        a.x[sl] = ox + x * cell * p.ax;
-        a.y[sl] = oy + y * cell;
-    };
-    at(art::kL1, art::kL1X, art::kL1Y);
-    at(art::kL2, art::kL2X, art::kL2Y);
-    at(art::kR1, art::kR1X, art::kR1Y);
-    at(art::kR2, art::kR2X, art::kR2Y);
-    at(art::kDpad, art::kDpadX, art::kDpadY);
-    at(art::kTriangle, art::kTriangleX, art::kTriangleY);
-    at(art::kCircle, art::kCircleX, art::kCircleY);
-    at(art::kCross, art::kCrossX, art::kCrossY);
-    at(art::kSquare, art::kSquareX, art::kSquareY);
-    at(art::kLstick, art::kLstickX, art::kLstickY);
-    at(art::kRstick, art::kRstickX, art::kRstickY);
-    return a;
-}
 
 // ---- The page in the game's own art (mod interface 1.41 and newer) ----
 // The helpers below draw with the game's 2D models (Pen::shape, nine-sliced for frames so every
@@ -544,13 +557,6 @@ std::pair<float, float> art_chip(const Pen& p, bool left_side, float x, float y,
     art_text(p, 0, cx, y - th / 2, th, lit ? kArtOrange : kArtText, text);
     return {x0, x0 + w};
 }
-// A leader: straight across from the chip, then up or down to the part.
-void art_leader(const Pen& p, float x0, float y0, float px, float py) {
-    const std::uint32_t c = 0xC8E8FFC8u;
-    p.hair(std::fmin(x0, px), y0 - 0.4f, std::fabs(px - x0), 0.8f, c);
-    p.hair(px - 0.4f * p.ax, std::fmin(y0, py), 0.8f * p.ax, std::fabs(py - y0), c);
-}
-
 // One of the game's reticles (its effect texture `type`, 31 to 39) at the size the game draws it
 // (`scale`: its scale of 40 units, as the marker list has it), in the game's color; false when the
 // game's picture of it was not read.
@@ -595,13 +601,6 @@ void reticle_preview(const Pen& p, float ccx, float ccy, float scale = 1.0f) {
             p.rect(ccx + off * kx, ccy + y0 * k, 2.0f * kx, 5.75f * k, 0x0FFF0FC0u);
         }
     }
-}
-
-// A blueprint's grid inside a panel: square cells, faint lines.
-void art_grid(const Pen& p, float x, float y, float w, float h) {
-    const float cell = 14, x0 = x + 6 * p.ax, x1 = x + w - 6 * p.ax, y0 = y + 6, y1 = y + h - 6;
-    for (float gx = x0 + cell * p.ax; gx < x1 - 2 * p.ax; gx += cell * p.ax) p.hair(gx, y0, 0.6f * p.ax, y1 - y0, 0x8FC4FF22u);
-    for (float gy = y0 + cell; gy < y1 - 2; gy += cell) p.hair(x0, gy, x1 - x0, 0.6f, 0x8FC4FF22u);
 }
 
 // Seconds since the page first drew, for its animations. (A double: a float's steps grow with the
@@ -739,138 +738,4 @@ void header_draw(const Pen& p, float x, float y, float k, float ax, float t) {
     p.picture(g_art.glow_cross, gx, gy, gw, gh, tint(0xFFFFFF, breath));
     if (fire > 0.02f) p.picture(g_art.glow_cross, gx, gy, gw, gh, tint(0xFFFFFF, fire));  // the shot
     p.picture(g_art.part_cross, gx, gy, gw, gh, lines(lit));
-}
-
-// The Buttons tab's picture: the controller large on the blueprint, a chip a button.
-void visual_buttons(const Pen& p, float x, float y, float w, float h, int cursor) {
-    art_grid(p, x, y, w, h);
-    const int slot_of_row[4] = {art::kL1, art::kL2, art::kR1, art::kR2};
-    const std::uint32_t bit_of_row[4] = {OPENRAC_PAD_L1, OPENRAC_PAD_L2, OPENRAC_PAD_R1, OPENRAC_PAD_R2};
-    const int shoulder = cursor - 2;
-    std::uint32_t lit = shoulder >= 0 && shoulder < 4 ? 1u << slot_of_row[shoulder] : 0u;
-    if (cursor == 6) lit |= 1u << art::kLstick;  // L3: the left stick pressed in
-    if (cursor == 1) {
-        for (int i = 0; i < 4; ++i) {
-            if (s.config.actions[i] == strafe::Action::Crouch) lit |= 1u << slot_of_row[i];
-        }
-        // Standard: the crouch alone; Deadlocked's: and the wrench (Square, tossed on the run); Joe
-        // Wrench's: and Jump too (Cross, the toss in the air). A shoulder that wrenches or jumps lights
-        // with its face button.
-        const bool wrench = s.crouch != CrouchMode::Standard, jump = s.crouch == CrouchMode::JoeWrench;
-        if (wrench) lit |= 1u << art::kSquare;
-        if (jump) lit |= 1u << art::kCross;
-        for (int i = 0; i < 4; ++i) {
-            const strafe::Action a = s.config.actions[i];
-            if ((wrench && (a == strafe::Action::Wrench || a == strafe::Action::Throw)) || (jump && a == strafe::Action::Jump))
-                lit |= 1u << slot_of_row[i];
-        }
-        const strafe::Action l3 = s.config.l3;
-        if (l3 == strafe::Action::Crouch || (wrench && (l3 == strafe::Action::Wrench || l3 == strafe::Action::Throw))
-            || (jump && l3 == strafe::Action::Jump))
-            lit |= 1u << art::kLstick;
-    }
-    // As large as the box takes: the shoulders' chips over it (reaching in from each shoulder), the
-    // sticks' under its middle, and the face buttons' chips to its right (as wide as the widest), or,
-    // in a narrow box (a 3:2 or 4:3 picture), under it all as a legend, each with its button.
-    Pen measure = p;
-    measure.dry = true;
-    const float wt = w / p.ax;  // the box's true width
-    const auto chip_w = [&](std::uint32_t bit, const std::string& t) { return art_chip(measure, false, 0, 0, bit, t, false).second; };
-    const struct { int slot; std::uint32_t bit; float dy; const char* text; } face[] = {
-        {art::kTriangle, OPENRAC_PAD_TRIANGLE, -30, "Quick Select"}, {art::kCircle, OPENRAC_PAD_CIRCLE, -10, "Fire"},
-        {art::kCross, OPENRAC_PAD_CROSS, 10, "Jump"}, {art::kSquare, OPENRAC_PAD_SQUARE, 30, "Wrench"}};
-    float chips_w = 0, col_w = 0;  // the chips to the right (true units); the legend's column
-    for (const auto& f : face) {
-        chips_w = std::fmax(chips_w, chip_w(0, tr(f.text)) / p.ax);
-        col_w = std::fmax(col_w, chip_w(f.bit, tr(f.text)));
-    }
-    // The layout is the same whatever is chosen or set (the page holds still as the cursor moves
-    // and values change): each shoulder's room is its widest action's, and L3's chip always has room.
-    std::string shoulder_text[4];
-    float shoulder_w[4];
-    for (int i = 0; i < 4; ++i) {
-        shoulder_text[i] = (others_shoulders() & (1u << i)) != 0 ? tr("Other Mod") : tr(title_case(strafe::action_name(s.config.actions[i])));
-        shoulder_w[i] = 0;
-        for (int a = 0; a < strafe::kActionCount; ++a) {
-            if (static_cast<strafe::Action>(a) == strafe::Action::None) continue;
-            shoulder_w[i] = std::fmax(shoulder_w[i], chip_w(bit_of_row[i], tr(title_case(strafe::action_name(static_cast<strafe::Action>(a))))));
-        }
-    }
-    const bool l3_chip = s.config.l3 != strafe::Action::None || cursor == 6;
-    const float col_gap = 6 * p.ax;
-    const int legend_cols = 2 * col_w + col_gap <= w - 16 * p.ax ? 2 : 1;
-    const float legend_gap = 34.0f, legend_h = (4 / legend_cols) * 17.0f;
-    // Each shoulder's leader, across from the controller's middle at size k (the triggers' a little
-    // outside the bumpers').
-    const float pad_x[4] = {art::kL1X, art::kL2X, art::kR1X, art::kR2X};
-    const auto leader_x = [&](int i, float k) {
-        const bool left = i < 2, trigger = i == 1 || i == 3;
-        return (pad_x[i] - art::kPadW / 2.0f) * art::kCell * k * p.ax + (trigger ? -1.0f : 1.0f) * (left ? 1.0f : -1.0f) * 5 * p.ax;
-    };
-    // L1 and R1 share a row over it, L2 and R2 one higher, while their chips (reaching in from each
-    // side) clear each other; else each its own row, L1, R1, L2, R2 upward.
-    const auto collide = [&](float k) {
-        for (int pair = 0; pair < 2; ++pair) {
-            const int l = pair, r = pair + 2;
-            const float l_end = leader_x(l, k) + 10 * p.ax + shoulder_w[l], r_end = leader_x(r, k) - 10 * p.ax - shoulder_w[r];
-            if (l_end + 4 * p.ax > r_end) return true;
-        }
-        return false;
-    };
-    // The group's height over and under the controller's middle, for size k.
-    const auto over = [&](float k, bool rows4) { return (rows4 ? 66.0f : 36.0f) + 80 * k; };
-    const auto under = [&](float k, bool legend) {
-        return 0.62f * 80 * k + (legend ? legend_gap + legend_h - 10 : 22.5f);
-    };
-    const auto size_for = [&](bool legend, bool rows4) {
-        const float across = legend ? (wt - 34) / 230 : (wt - 34 - chips_w - 8) / 230;
-        const float fixed = over(0, rows4) + under(0, legend);
-        return std::clamp(std::fmin(across, (h - 12 - fixed) / (80 + 0.62f * 80)), 0.6f, 1.6f);
-    };
-    const bool legend = size_for(false, false) < 1.0f;
-    bool rows4 = false;
-    float k = size_for(legend, false);
-    if (collide(k)) rows4 = true, k = size_for(legend, true);
-    const float half_w = art::kPadW * art::kCell * k / 2 * p.ax, half_h = art::kPadH * art::kCell * k / 2;
-    // The group in the box's middle: across (the controller alone, or with the chips to its right),
-    // and down, by what it holds over and under the controller.
-    const float group_w = legend ? 2 * half_w / p.ax : 2 * half_w / p.ax + 4 + chips_w;
-    const float cx = x + std::fmax(17.0f, (wt - group_w) / 2) * p.ax + half_w;
-    const float cy = y + (h - over(k, rows4) - under(k, legend)) / 2 + over(k, rows4);
-    const ArtAnchors a = draw_dualsense(p, cx, cy, k, lit);
-    // The shoulders: a chip a button over the controller, reaching in from it; the leaders down to each.
-    const float top_y = cy - half_h;
-    for (int i = 0; i < 4; ++i) {
-        const bool left = i < 2, trigger = i == 1 || i == 3, on = (lit >> slot_of_row[i]) & 1;
-        const float lx = cx + leader_x(i, k), ly = top_y - (rows4 ? 12.0f + 16 * (left ? (trigger ? 2 : 0) : (trigger ? 3 : 1))
-                                                                     : (trigger ? 30.0f : 12.0f));
-        const auto ends = art_chip(p, !left, left ? lx + 10 * p.ax : lx - 10 * p.ax, ly, bit_of_row[i], shoulder_text[i], on);
-        art_leader(p, left ? ends.first : ends.second, ly, lx, a.y[slot_of_row[i]]);
-    }
-    // The face buttons: chips to the right with leaders, or the legend.
-    const float stick_y = cy + half_h * 0.62f;  // in the curve between the grips
-    if (!legend) {
-        const float face_y = (a.y[art::kTriangle] + a.y[art::kCross]) / 2, fx = cx + half_w + 4 * p.ax;
-        for (const auto& f : face) {
-            const auto ends = art_chip(p, false, fx, face_y + f.dy, 0, tr(f.text), (lit >> f.slot) & 1);
-            art_leader(p, ends.first, face_y + f.dy, a.x[f.slot], a.y[f.slot]);
-        }
-    } else {
-        const float lw = legend_cols * col_w + (legend_cols - 1) * col_gap;
-        const float x0 = std::fmax(x + 8 * p.ax, cx - lw / 2), ly0 = stick_y + legend_gap;
-        for (int i = 0; i < 4; ++i) {
-            const int col = i % legend_cols, row = i / legend_cols;
-            art_chip(p, false, x0 + col * (col_w + col_gap), ly0 + row * 17.0f, face[i].bit, tr(face[i].text), (lit >> face[i].slot) & 1);
-        }
-    }
-    // The sticks, below.
-    const struct { int slot; const char* text; bool left; } sticks[] = {{art::kLstick, "Walk, Run", true}, {art::kRstick, "Look Around", false}};
-    for (const auto& st : sticks) {
-        art_chip(p, st.left, a.x[st.slot] + (st.left ? 8 : -8) * p.ax, stick_y, 0, tr(st.text), (lit >> st.slot) & 1);
-        art_leader(p, a.x[st.slot], stick_y - 6.5f, a.x[st.slot], a.y[st.slot]);
-    }
-    // L3's action, under the left stick's, when it has one (or its row is chosen).
-    if (l3_chip)
-        art_chip(p, true, a.x[art::kLstick] + 8 * p.ax, stick_y + 16, OPENRAC_PAD_L3, tr(title_case(strafe::action_name(s.config.l3))),
-                 (lit >> art::kLstick) & 1);
 }

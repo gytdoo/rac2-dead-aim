@@ -17,7 +17,7 @@ int kbm_index(const openrac::Mod& mod) {
     if (found != -2) return found;
     found = -1;
     const openrac_api& api = mod.api();
-    if (api.api_minor < 14 || api.size < offsetof(openrac_api, mod_setting) + sizeof(void*) || !api.mod_count) return found;
+    if (!api.mod_count || !api.mod_entry) return found;
     const int n = api.mod_count();
     for (int i = 0; i < n; ++i) {
         openrac_mod_entry e{};
@@ -85,7 +85,7 @@ std::string kbm_settings_path(const openrac::Mod& mod) {
 }
 
 // OpenRAC's mouse and gyro settings, at once and then every second: the file's, else as the
-// built-in read them. None while there is no built-in (older OpenRAC).
+// built-in read them. None while the built-in is not there (turned off).
 void kbm_refresh(const openrac::Mod& mod) {
     if (!g_builtin_known) {
         g_builtin_known = true;
@@ -96,9 +96,17 @@ void kbm_refresh(const openrac::Mod& mod) {
     if (!g_builtin_input) return;
     static int tick = 0;
     if (tick++ % 60 != 0) return;
+    const std::string path = kbm_settings_path(mod);
+    // Read again only once the file has changed (the live reads behind it are the run's start's).
+    static bool read_once = false;
+    static std::filesystem::file_time_type read_at{};
+    std::error_code missing;
+    const auto changed_at = path.empty() ? std::filesystem::file_time_type{} : std::filesystem::last_write_time(std::filesystem::u8path(path), missing);
+    const auto stamp = missing ? std::filesystem::file_time_type{} : changed_at;
+    if (read_once && stamp == read_at) return;
+    read_once = true, read_at = stamp;
     Kbm k;
     std::map<std::string, std::string> file;
-    const std::string path = kbm_settings_path(mod);
     if (FILE* f = path.empty() ? nullptr : std::fopen(path.c_str(), "r")) {
         char line[512];
         while (std::fgets(line, sizeof line, f)) {
@@ -148,7 +156,11 @@ void kbm_refresh(const openrac::Mod& mod) {
     k.gyro_calibrate = yes("gyro_calibrate", true);
     if (!get("gyro_button").empty()) k.gyro_button = get("gyro_button");
     if (!get("gyro_button_action").empty()) k.gyro_button_action = get("gyro_button_action");
-    if (!get("strafe").empty()) k.strafe_bind = get("strafe");
-    if (!get("r2").empty()) k.r2_bind = get("r2");
+    // A bind the file holds, even none (cleared); else the live one, else the default.
+    for (int i = 0; i < kKbmCount; ++i) {
+        const auto it = file.find(kKbmKeys[i]);
+        const std::string live = it != file.end() ? it->second : kbm_live(mod, kKbmKeys[i]);
+        if (it != file.end() || !live.empty()) k.binds[i] = live;
+    }
     g_kbm = k;
 }

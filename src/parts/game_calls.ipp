@@ -251,6 +251,8 @@ gaddr find_camera(const openrac::Mod& mod) {
     if (!camera_shaped(memory, camera)) return 0;
     s.camera = camera;
     s.camera_loads = status.loads;
+    s.hybrid_off_for = 0;
+    forget_lock();
     return camera;
 }
 

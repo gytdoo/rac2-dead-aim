@@ -1,5 +1,60 @@
 # Changelog
 
+## 0.4.0
+
+A Hybrid camera, now the default, a Buttons tab rebuilt around a hologram of the controller in use,
+a Gameplay tab with Strafe Jump and Auto Target, and gadgets on the d-pad. Dead Aim now needs
+OpenRAC 1.2.0 or newer; 0.3.1 remains the version for older releases.
+
+Thanks to chalk3422 for finding and reporting issues.
+
+### New
+
+- **Hybrid camera**, the new default style: the Modern camera while Ratchet strafes or aims, on a
+  turret or steering a bot, and Going Commando's own otherwise. Each switch starts from the view as
+  it was, and Turn Speed turns both cameras. A Modern or Standard choice already made is kept.
+- **Strafe Jump** (Gameplay tab): on Deadlocked, the default, a jump while strafing is always a
+  jump, with the double jump after it (with Lock Strafe on, that is most jumps with a weapon out).
+  Going Commando keeps the side flip and back flip, as the game shipped.
+- **Auto Target** (Gameplay tab): Standard, the default, is the game as it shipped. On keeps the
+  Lancer's and the Chopper's lock in first person too, where the game drops it. Off stops the
+  Lancer, Chopper, Minirocket Tube, Plasma Coil, Bomb Glove and Gravity Bomb from locking on, so
+  every shot goes where the crosshair points.
+- **Gadgets**: Auto Gadgets is now Gadgets, with a new Auto No-Swing (every gadget but the
+  Swingshot) and a new D-Pad: on foot, the d-pad equips the Dynamo, Tractor Beam, Swingshot and
+  Thermanator instead of walking, and the same direction again brings back the weapon or wrench
+  held last.
+
+### The menu
+
+- **Buttons tab**: a hologram of the controller in use (a DualSense, DualShock 4, DualShock 3, Xbox
+  Series or Xbox 360 pad, Switch Pro Controller, Steam Controller or Steam Deck) turns to the button
+  being set and presses it, beside a small scene of Ratchet doing what the button is set to. With a
+  keyboard and mouse, the tab shows the keys that are bound and the mouse.
+- **Previews**: Ratchet in the previews is the game's own model and animations, read from the
+  running game and drawn as a hologram, and a small controller works its stick and buttons along
+  with each scene.
+- **Gameplay tab**: Lock Strafe, Wrench/Crouch, Aim Movement and Aim Assist move there, beside
+  Strafe Jump and Auto Target.
+- **Sharper text**: the page's text and button icons are as sharp as the game's own HUD text at any
+  window size, and the page follows a texture pack's fonts and crosshairs (OpenRAC's own packs and
+  PCSX2's).
+- **Mouse and gyro**: with OpenRAC's own keyboard, mouse and gyro on every supported build, Dead
+  Aim's Mouse and Gyro tabs are gone.
+
+### Fixes
+
+- **Turrets**: with OpenRAC's mouse or gyro, a turret no longer keeps pitching up or down by itself
+  (reported on 0.3.1). The gyro and the right stick aim together, and the left stick follows Invert
+  Settings as the right stick does.
+- **Leviathans**: the Modern camera and its crosshair stay on when Tabora's and Grelbin's leviathans
+  come up, where the game's camera took over.
+- **Moving ground**: the camera turns with a turning platform under Ratchet, and a ship or platform
+  under him is as solid to it as the level (on Siberius's convoy it no longer goes out through the
+  ships' walls and floors).
+- **Beside Steam Deck Pack**: when another mod's page takes the pause menu's one free row, Dead
+  Aim's page is on the title menu, under Options, rather than missing.
+
 ## 0.3.1
 
 Fixes for aiming, the buttons, the wrench throw and the menu, a charged shot on Square for the

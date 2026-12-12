@@ -1,22 +1,26 @@
 {
   "media": {
     "videos": [
-      { "youtube": "_hLd2oR6oQk", "caption": "Trailer" }
+      { "youtube": "5DZlJHExz6g", "caption": "Version 0.4 showcase" }
     ],
     "icon": "index/media/rac2-dead-aim/a914d7bfe03d.png",
     "banner": "index/media/rac2-dead-aim/527df2b76308.png",
     "screenshots": [
       {
-        "src": "docs/images/modern-and-standard.jpg",
-        "caption": "Modern and Standard side by side: the free camera, with each weapon's own crosshair"
+        "src": "docs/images/camera-styles.jpg",
+        "caption": "The three camera styles side by side. Hybrid, the default: the game's camera on the run, Dead Aim's to strafe or aim"
       },
       {
         "src": "docs/images/buttons-tab.png",
-        "caption": "Pause > Options > Dead Aim, in the game's own look: lock-strafe, Wrench/Crouch, the buttons (L3 too) and Auto Gadgets"
+        "caption": "Pause > Options > Dead Aim, in the game's own look: a hologram of the controller turns to each button as it is set"
+      },
+      {
+        "src": "docs/images/controllers.jpg",
+        "caption": "The Buttons tab shows the controller in use: an Xbox pad, a Switch Pro Controller, a Steam Deck, a keyboard and mouse"
       },
       {
         "src": "docs/images/camera-tab.png",
-        "caption": "The Camera tab: each setting previewed live, here Aim Assist slowing the stick near a target"
+        "caption": "The Camera tab: each setting previewed live by the game's own Ratchet, drawn as a hologram"
       },
       {
         "src": "docs/images/tankbot.jpg",

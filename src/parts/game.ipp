@@ -55,6 +55,7 @@ struct PerLevel {
 
 // The hero record (D_00189E20 on both USA discs; PAL's 0x80 on) and the fields read of it.
 constexpr BootData kHero{0x00189E20};
+constexpr BootData kHeroAimMode = kHero + 0x1500;  // s32: first person, the aim some weapons take instead of state 29
 constexpr BootData kHeroPosition = kHero + 0x80;    // f32[3]
 constexpr BootData kHeroFacing = kHero + 0x98;      // f32: the way he faces, radians (rot.z)
 constexpr BootData kHeroAimPitch = kHero + 0x774;   // f32: aiming, how far he looks down, radians (< 0 up)
@@ -69,6 +70,9 @@ constexpr BootData kHeroItem = kHero + 0x1248;      // s32: the item in hand
 constexpr BootData kHeroVehicle = kHero + 0x1830;   // u32: the vehicle he rides, 0 on foot
 constexpr BootData kHeroMoby = kHero + 0x2290;      // u32: his moby
 constexpr BootData kHeroState = kHero + 0x2294;     // s32: his state
+// s16: strafing as the game counts it: set each tick L2 or R2 is held, then counted down (rac2-decomp
+// L18_002C4000.c:101-104); its jump tests it for the flip (strafe::StrafeJump).
+constexpr BootData kHeroStrafing = kHero + 0x1454;
 constexpr BootData kHeroHand = kHero + 0x1220;            // u32: the moby in his hand
 constexpr std::int16_t kSpiderbotGloveClass = 0x0907, kTankbotGloveClass = 0x0E7A;  // the glove in his hand
 constexpr std::int32_t kRemoteState = 0x1C;      // his state steering a thrown Spiderbot or Visibomb (Circle ends it)

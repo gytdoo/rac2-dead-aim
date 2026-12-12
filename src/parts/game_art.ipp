@@ -76,11 +76,24 @@ struct GameShape {
     std::vector<std::array<float, 8>> quads;  // corners: top left, top right, bottom left, bottom right; 0 to 1, y down
     float aspect = 0;                          // its width to its height; 0 for none
 };
+constexpr int kHoloLines = 150;  // the hologram's scan lines down the whole picture
+// The controller hologram's one picture (GameArt::holo), 256 across and 8 rows a scan line down:
+// everything the model is drawn with, so that drawing it never goes from one picture to another.
+// Across: its body cyan, its body lit (each 32 shades, deep to rim-lit, with its end shades again
+// to each side), a line soft at its sides, a glow. The line's and the glow's lie across the rows
+// kHoloSoftV0 to kHoloSoftV1 only, clear around.
+constexpr int kHoloW = 256, kHoloH = kHoloLines * 8;
+constexpr float kHoloBodyU = 16.5f / kHoloW, kHoloShadeU = 31.0f / kHoloW, kHoloLitU = 64.0f / kHoloW;  // a shade s: kHoloBodyU + s * kHoloShadeU (+ kHoloLitU lit)
+constexpr float kHoloLineU = 160.0f / kHoloW, kHoloGlowU = 224.0f / kHoloW;
+constexpr float kHoloSoftV0 = 16.0f / kHoloH, kHoloSoftV1 = 48.0f / kHoloH;
 struct GameArt {
     bool ok = false;
     int white = 0;
     int ring = 0, disc = 0;  // the mod's own marks for its little scene: a ring, a soft disc
     int dot = 0;                          // and a hard-edged disc (the figures' joints)
+    // The controller hologram's (menu_pad.ipp): its one picture (above); and a line soft at its
+    // sides, for its labels' leaders.
+    int holo = 0, line = 0;
     int header = 0, header_w = 0, header_h = 0;  // the page's title: our emblem and wordmark (header_art.hpp)
     // Its emblem's crosshair and visor (the V), each a glow and the part itself, on canvases
     // kHeaderGlowPad wider all round than the emblem (at the header's left), to animate over it.
@@ -97,34 +110,37 @@ struct GameArt {
 GameArt g_art;
 
 
-// The button icons from the game's font sheet (its large face, 256 x 128): each alone, then the bare
-// disc and plate a lettered controller's are made of, and the letters.
-void button_pictures(const openrac::Mod& mod, GameFont& font, const std::vector<std::uint8_t>& sheet) {
-    using Cell = std::array<std::array<float, 4>, kIconW * kIconH>;
+// The button icons from the game's font sheet (its large face, 256 x 128; `sheet` is `k` times that
+// each way: 1 the game's own, more a texture pack's picture of it): each alone, then the bare disc
+// and plate a lettered controller's are made of. What is where in a cell is told in the game's own
+// texels, whatever the sheet's size.
+void button_pictures(const openrac::Mod& mod, GameFont& font, const Texels& sheet, int k) {
+    const int cw = kIconW * k, ch = kIconH * k, sw = sheet.w, sh = sheet.h;
+    using Cell = std::vector<std::array<float, 4>>;
+    // A texel of the sheet in the game's own texels: its middle (the same texel when k is 1).
+    const auto own = [k](int at) { return (at + 0.5f) / k - 0.5f; };
     Cell cells[10];
     for (int i = 0; i < 10; ++i) {
-        const int u = font.glyph[0][0x10 + i][0], v = font.glyph[0][0x10 + i][1];
+        cells[i].resize(static_cast<std::size_t>(cw) * ch);
+        const int u = font.glyph[0][0x10 + i][0] * k, v = font.glyph[0][0x10 + i][1] * k;
         // What of the cell is the icon's: a face button's disc, a shoulder's plate, a stick.
         const bool face = i < 4, plate = i >= 4 && i < 8;
-        const int x0 = face ? 1 : plate ? kPlateX0 : 0, x1 = face ? 19 : plate ? kPlateX1 : 16;
-        const int y0 = plate ? 2 : 0, y1 = plate ? 15 : 16;
-        for (int y = 0; y < kIconH; ++y)
-            for (int x = 0; x < kIconW; ++x) {
-                const bool in = x >= x0 && x < x1 && y >= y0 && y < y1 && u + x < 256 && v + y < 128;
-                for (int k = 0; k < 4; ++k) {
-                    const int at = 4 * ((v + y) * 256 + u + std::min(x, 255 - u)) + k;
-                    cells[i][y * kIconW + x][k] = in ? sheet[at] : 0.0f;
-                }
+        const int x0 = (face ? 1 : plate ? kPlateX0 : 0) * k, x1 = (face ? 19 : plate ? kPlateX1 : 16) * k;
+        const int y0 = (plate ? 2 : 0) * k, y1 = (plate ? 15 : 16) * k;
+        for (int y = 0; y < ch; ++y)
+            for (int x = 0; x < cw; ++x) {
+                const bool in = x >= x0 && x < x1 && y >= y0 && y < y1 && u + x < sw && v + y < sh;
+                for (int c = 0; c < 4; ++c) cells[i][y * cw + x][c] = in ? sheet.rgba[4 * (static_cast<std::size_t>(v + y) * sw + u + x) + c] : 0.0f;
             }
     }
-    const auto picture = [&mod](const Cell& cell) {
-        constexpr int w = kIconW + 2 * kIconPad, h = kIconH + 2 * kIconPad;
-        std::vector<std::uint8_t> px(w * h * 4);
+    const auto picture = [&](const Cell& cell) {
+        const int pad = kIconPad * k, w = cw + 2 * pad, h = ch + 2 * pad;
+        std::vector<std::uint8_t> px(static_cast<std::size_t>(w) * h * 4);
         for (int y = 0; y < h; ++y)
             for (int x = 0; x < w; ++x) {
-                const int cx = std::clamp(x - kIconPad, 0, kIconW - 1), cy = std::clamp(y - kIconPad, 0, kIconH - 1);
-                const bool in = cx == x - kIconPad && cy == y - kIconPad;
-                for (int k = 0; k < 4; ++k) px[4 * (y * w + x) + k] = k == 3 && !in ? 0 : static_cast<std::uint8_t>(cell[cy * kIconW + cx][k]);
+                const int cx = std::clamp(x - pad, 0, cw - 1), cy = std::clamp(y - pad, 0, ch - 1);
+                const bool in = cx == x - pad && cy == y - pad;
+                for (int c = 0; c < 4; ++c) px[4 * (static_cast<std::size_t>(y) * w + x) + c] = c == 3 && !in ? 0 : static_cast<std::uint8_t>(cell[cy * cw + cx][c]);
             }
         return mod.overlay_image_create(w, h, px.data(), true);
     };
@@ -135,29 +151,29 @@ void button_pictures(const openrac::Mod& mod, GameFont& font, const std::vector<
     const auto symbol = [](const std::array<float, 4>& c) {
         return 4 * (std::max({c[0], c[1], c[2]}) - std::min({c[0], c[1], c[2]})) + c[0] + c[1] + c[2];
     };
+    const auto inside = [&own](int x, int y) { return std::hypot(own(x) - 9.5f, own(y) - 8.0f) < 7.0f; };
     float sum = 0, sx = 0, sy = 0;
-    for (int y = 0; y < kIconH; ++y)
-        for (int x = 0; x < kIconW; ++x) {
-            auto& out = disc[y * kIconW + x];
-            if (std::hypot(x - 9.5f, y - 8.0f) < 7.0f) {
+    for (int y = 0; y < ch; ++y)
+        for (int x = 0; x < cw; ++x) {
+            auto& out = disc[y * cw + x];
+            if (inside(x, y)) {
                 for (int i = 1; i < 4; ++i) {
-                    const auto& c = cells[i][y * kIconW + x];
+                    const auto& c = cells[i][y * cw + x];
                     if (symbol(c) < symbol(out)) out = c;
                 }
             }
-            sum += out[3], sx += out[3] * (x + 0.5f), sy += out[3] * (y + 0.5f);
+            sum += out[3], sx += out[3] * (own(x) + 0.5f), sy += out[3] * (own(y) + 0.5f);
         }
     if (sum > 0) font.disc_x = sx / sum, font.disc_y = sy / sum;
     // Its shading over the symbols' place: a + b x + c y + d r^2, fitted to its brightness (least
     // squares), the texels far off it left out and fitted again; those are then the shading's.
     {
-        const auto inside = [](int x, int y) { return std::hypot(x - 9.5f, y - 8.0f) < 7.0f; };
-        const auto terms = [](int x, int y) {
-            const float u = (x - 9.5f) / 7, v = (y - 8.0f) / 7;
+        const auto terms = [&own](int x, int y) {
+            const float u = (own(x) - 9.5f) / 7, v = (own(y) - 8.0f) / 7;
             return std::array<float, 4>{1, u, v, u * u + v * v};
         };
-        const auto light = [&disc](int x, int y) {
-            const auto& c = disc[y * kIconW + x];
+        const auto light = [&disc, cw](int x, int y) {
+            const auto& c = disc[y * cw + x];
             return (c[0] + c[1] + c[2]) / 3;
         };
         std::array<float, 4> fit{};
@@ -168,8 +184,8 @@ void button_pictures(const openrac::Mod& mod, GameFont& font, const std::vector<
         for (int round = 0; round < 5; ++round) {
             const float far = round == 1 ? 40.0f : round == 2 ? 25.0f : 14.0f;
             float m[4][5] = {};
-            for (int y = 0; y < kIconH; ++y)
-                for (int x = 2; x < 18; ++x) {
+            for (int y = 0; y < ch; ++y)
+                for (int x = 2 * k; x < 18 * k; ++x) {
                     if (!inside(x, y) || (round > 0 && std::fabs(light(x, y) - shade(x, y)) > far)) continue;
                     const auto t = terms(x, y);
                     for (int a = 0; a < 4; ++a) {
@@ -182,32 +198,36 @@ void button_pictures(const openrac::Mod& mod, GameFont& font, const std::vector<
                 if (std::fabs(m[a][a]) < 1e-4f) good = false;
                 for (int b = 0; b < 4 && good; ++b) {
                     if (b == a) continue;
-                    const float k = m[b][a] / m[a][a];
-                    for (int c = a; c < 5; ++c) m[b][c] -= k * m[a][c];
+                    const float f = m[b][a] / m[a][a];
+                    for (int c = a; c < 5; ++c) m[b][c] -= f * m[a][c];
                 }
             }
             if (!good) break;
             for (int a = 0; a < 4; ++a) fit[a] = m[a][4] / m[a][a];
         }
-        for (int y = 0; y < kIconH; ++y)
-            for (int x = 2; x < 18; ++x) {
+        for (int y = 0; y < ch; ++y)
+            for (int x = 2 * k; x < 18 * k; ++x) {
                 if (!inside(x, y) || std::fabs(light(x, y) - shade(x, y)) <= 14.0f) continue;
-                auto& c = disc[y * kIconW + x];
+                auto& c = disc[y * cw + x];
                 c[0] = c[1] = c[2] = std::clamp(shade(x, y), 0.0f, 255.0f);
             }
     }
     font.disc = picture(disc);
     // The plate: L1's, its name's texels shaded on from the columns beside it.
     Cell plate = cells[4];
-    constexpr int from = kPlateX0 + 1, to = kPlateX1 - 3;
-    for (int y = 4; y < 13; ++y)
+    const int from = (kPlateX0 + 1) * k, to = (kPlateX1 - 3) * k + k - 1;
+    for (int y = 4 * k; y < 13 * k; ++y)
         for (int x = from; x <= to; ++x)
-            for (int k = 0; k < 4; ++k) {
+            for (int c = 0; c < 4; ++c) {
                 const float t = static_cast<float>(x - from) / (to - from);
-                plate[y * kIconW + x][k] = cells[4][y * kIconW + from][k] * (1 - t) + cells[4][y * kIconW + to][k] * t;
+                plate[y * cw + x][c] = cells[4][y * cw + from][c] * (1 - t) + cells[4][y * cw + to][c] * t;
             }
     font.plate = picture(plate);
-    // The letters, drawn by their strokes: middle at 0, from -1 (top) to 1.
+}
+
+// The four letters a lettered controller's face buttons have (A, B, X, Y), the mod's own: white, to be
+// tinted, drawn by their strokes: middle at 0, from -1 (top) to 1.
+void letter_pictures(const openrac::Mod& mod, GameFont& font) {
     struct Stroke {
         float x0, y0, x1, y1;
     };
@@ -245,6 +265,28 @@ void button_pictures(const openrac::Mod& mod, GameFont& font, const std::vector<
     }
 }
 
+// The game draws no L3; its L2 icon (24 x 16 texels: a plate, an L, a 2) gives one: the 2's lower
+// half (under its middle bar) mirrored across the digit makes a 3. `sheet` as button_pictures has it.
+void l3_picture(const openrac::Mod& mod, GameFont& font, const Texels& sheet, int k) {
+    const int u = font.glyph[0][0x16][0] * k, v = font.glyph[0][0x16][1] * k, lw = 24 * k, lh = 16 * k;
+    std::vector<std::uint8_t> cell(static_cast<std::size_t>(lw) * lh * 4);
+    for (int y = 0; y < lh && v + y < sheet.h; ++y)
+        for (int x = 0; x < lw && u + x < sheet.w; ++x)
+            std::memcpy(&cell[4 * (static_cast<std::size_t>(y) * lw + x)], &sheet.rgba[4 * (static_cast<std::size_t>(v + y) * sheet.w + u + x)], 4);
+    const auto bright = [&](int x, int y) { return cell[4 * (y * lw + x)] > 220 && cell[4 * (y * lw + x) + 3] > 200; };
+    int x0 = lw, x1 = -1, y0 = lh, y1 = -1;
+    for (int y = 3 * k; y < 14 * k; ++y)
+        for (int x = 13 * k; x < 22 * k; ++x)  // past the L (its foot reaches column 12), short of the plate's edge
+            if (bright(x, y)) x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
+    font.l3 = 0;
+    if (x1 <= x0 || y1 <= y0) return;
+    std::vector<std::uint8_t> out = cell;
+    for (int y = (y0 + y1) / 2 + 1; y <= y1; ++y)
+        for (int x = x0; x <= x1; ++x)
+            std::memcpy(&out[4 * (y * lw + x)], &cell[4 * (y * lw + x1 - (x - x0))], 4);
+    font.l3 = mod.overlay_image_create(lw, lh, out.data(), true);
+}
+
 // An effect texture entry's layout (game_font_tick): its log2 sizes as bytes (v2.00's) or s16s.
 bool g_fx_bytes = false;
 int fx_size_log2(const openrac::Memory& memory, gaddr entry, bool height) {
@@ -255,19 +297,20 @@ int fx_size_log2(const openrac::Memory& memory, gaddr entry, bool height) {
 // A block of the game's memory, whole within it (a read is not checked: the offsets come from the game).
 bool ram_block(gaddr at, gaddr length) { return in_ram(at) && length <= kRamEnd - at; }
 
-int picture_8bit(const openrac::Mod& mod, const openrac::Memory& memory, gaddr texels, gaddr palette, int w, int h) {
-    if (!ram_block(texels, static_cast<gaddr>(w * h)) || !ram_block(palette, 256 * 4)) return 0;
-    std::uint8_t color[256][4];
+// One of the game's effect textures (8 bits a texel, 256 colors in the GS's CSM1 order: bits 3 and 4
+// of a color's number swapped) as the game has it. False where it is not in memory.
+bool effect_texture(const openrac::Memory& memory, gaddr texels, gaddr palette, int w_log2, int h_log2, GameTexture& out) {
+    out.w_log2 = w_log2, out.h_log2 = h_log2;
+    const std::size_t count = static_cast<std::size_t>(out.w()) * out.h();
+    if (!ram_block(texels, static_cast<gaddr>(count)) || !ram_block(palette, 256 * 4)) return false;
     for (int i = 0; i < 256; ++i) {
         const int j = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1);
-        for (int k = 0; k < 4; ++k)
-            color[i][k] = static_cast<std::uint8_t>(std::min(255, memory.read<std::uint8_t>(palette + static_cast<gaddr>(4 * j + k)) * 2));
+        for (int k = 0; k < 4; ++k) out.palette[4 * i + k] = memory.read<std::uint8_t>(palette + static_cast<gaddr>(4 * j + k));
     }
-    std::vector<std::uint8_t> rgba(static_cast<std::size_t>(w) * h * 4);
-    for (int t = 0; t < w * h; ++t) std::memcpy(&rgba[4 * static_cast<std::size_t>(t)], color[memory.read<std::uint8_t>(texels + static_cast<gaddr>(t))], 4);
-    return mod.overlay_image_create(w, h, rgba.data(), true);
+    out.texels.resize(count);
+    for (std::size_t t = 0; t < count; ++t) out.texels[t] = memory.read<std::uint8_t>(texels + static_cast<gaddr>(t));
+    return true;
 }
-
 
 // Whether the game's 2D models are there to be read (read_shapes).
 bool shapes_there(const openrac::Mod& mod, const openrac::Memory& memory) {
@@ -334,23 +377,17 @@ int read_shapes(const openrac::Mod& mod, const openrac::Memory& memory, std::vec
 }
 
 // The level's sky as the player's own data has it (<data>/port/<version>/level_NN/sky.png: its
-// 360-degree picture, which the port's level extraction makes from their disc), for the Camera tab's
-// little scene; read when a level starts, halved to 1024 x 512.
+// 360-degree picture, which the port's level extraction makes from their disc), for the previews'
+// training room; read as the drawn page comes up on a level it was not read on (not as a level starts:
+// a 2048 x 1024 picture's decoding is a hitch in play), halved to 1024 x 512.
 void load_level_sky(const openrac::Mod& mod, int level) {
     if (g_art.sky != 0) mod.overlay_image_destroy(g_art.sky);
     g_art.sky = 0;
     g_art.sky_level = level;
     char tail[64];
     std::snprintf(tail, sizeof tail, "port/%s/level_%02d/sky.png", std::string(mod.version()).c_str(), level);
-    // The data folder: the one the mods' folder is in (<data>/plugins), else the folder the game
-    // runs in (the port's own runs start there).
-    std::string data = mod.plugins_folder();
-    const auto cut = data.find_last_of("/\\");
-    data = cut == std::string::npos ? std::string() : data.substr(0, cut + 1);
-    std::ifstream in(data + tail, std::ios::binary);
-    if (!in) in.open(tail, std::ios::binary);
-    if (!in) return;
-    const std::vector<unsigned char> bytes((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    std::vector<unsigned char> bytes;
+    if (!data_file(mod, tail, bytes)) return;
     int w = 0, h = 0, n = 0;
     unsigned char* rgba = stbi_load_from_memory(bytes.data(), static_cast<int>(bytes.size()), &w, &h, &n, 4);
     if (rgba == nullptr) return;
@@ -375,12 +412,61 @@ void load_level_sky(const openrac::Mod& mod, int level) {
     g_art.sky = mod.overlay_image_create(hw, hh, half.data(), true);
 }
 
+// The reader's pictures of the page's textures (texture_pack.ipp), on the tick it is back with
+// them: the player's texture pack's, and the game's fonts made sharp. Drawn from then on in place
+// of the game's own, with the button icons cut from the new font. The pictures they replace are let
+// go of a little later: a frame being drawn may still name them.
+void pack_tick(const openrac::Mod& mod) {
+    static std::vector<int> retired;
+    static int retire_in = 0;
+    if (retire_in > 0 && --retire_in == 0) {
+        for (const int image : retired) mod.overlay_image_destroy(image);
+        retired.clear();
+    }
+    std::vector<PackAnswer> answers;
+    if (!pack_answers(mod, answers)) return;
+    const auto start = std::chrono::steady_clock::now();
+    const auto put = [](int& image, int next) {
+        if (next == 0 || next == image) return;  // (not made: the one there stays)
+        if (image != 0) retired.push_back(image);
+        image = next;
+    };
+    for (const PackAnswer& a : answers) {
+        const int next = mod.overlay_image_create(a.picture.w, a.picture.h, a.picture.rgba.data(), true);
+        if (a.slot >= 3 && a.slot < 12) put(g_art.reticle[a.slot - 3], next);
+        if (a.slot < 0 || a.slot >= 3 || next == 0) continue;
+        put(g_font.image[a.slot], next);
+        if (a.slot != 0) continue;
+        GameFont made = g_font;
+        button_pictures(mod, made, a.picture, a.scale);
+        l3_picture(mod, made, a.picture, a.scale);
+        for (int i = 0; i < 10; ++i) put(g_font.icon[i], made.icon[i]);
+        put(g_font.disc, made.disc), put(g_font.plate, made.plate), put(g_font.l3, made.l3);
+        g_font.disc_x = made.disc_x, g_font.disc_y = made.disc_y;
+    }
+    retire_in = 120;
+    const auto ms = [](double seconds) { return std::to_string(static_cast<int>(seconds * 1000 + 0.5)) + " ms"; };
+    const std::string took = ms(g_pack.seconds) + " beside the game, put up in " + ms(std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count());
+    const std::size_t packed = g_pack.own_used + g_pack.pcsx2_used;
+    if (packed != 0) {
+        std::string from;
+        if (g_pack.own_used) from += std::to_string(g_pack.own_used) + " from " + g_pack.own.u8string();
+        if (g_pack.pcsx2_used) from += (from.empty() ? "" : ", ") + std::to_string(g_pack.pcsx2_used) + " from the PCSX2 pack " + g_pack.pcsx2.u8string();
+        mod.info("texture packs: " + std::to_string(packed) + " of the page's 12 textures (the fonts and their button icons, the crosshairs) are drawn with the player's pictures ("
+                 + from + "); read in " + took);
+    }
+    if (answers.size() > packed)
+        mod.info("the game's font: " + std::to_string(answers.size() - packed) + " of its 3 sheets made sharp at " + std::to_string(g_pack.sharp)
+                 + " times their size, as OpenRAC draws the game's own text" + (packed != 0 ? "" : "; in " + took));
+}
+
 void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
     static bool given_up = false;
-    if (g_art.ok) {
+    if (g_art.ok && g_drawn && g_shown == -1) {  // (the drawn page up)
         const auto status = mod.play_status();
-        if (status.phase == OPENRAC_PLAY_PLAYING && !raw_level(status.level) && status.level != g_art.sky_level) load_level_sky(mod, status.level);
+        if (status.level >= 0 && status.level < kLevels && !raw_level(status.level) && status.level != g_art.sky_level) load_level_sky(mod, status.level);
     }
+    pack_tick(mod);
     if (g_font.ok || given_up) return;
     if (!mod.has_overlay_images()) {
         given_up = true;
@@ -409,12 +495,6 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
         if (!ram_block(bank + memory.read<std::uint16_t>(e + 8) * 16u, 256 * 128)) return;  // (its texels)
     }
     if (!ram_block(bank + palette_at * 16u, 256 * 4)) return;
-    std::uint8_t color[256][4];
-    for (int i = 0; i < 256; ++i) {
-        const int j = (i & 0xE7) | ((i & 0x08) << 1) | ((i & 0x10) >> 1);  // CSM1
-        const gaddr at = bank + palette_at * 16u + static_cast<gaddr>(4 * j);
-        for (int k = 0; k < 4; ++k) color[i][k] = static_cast<std::uint8_t>(std::min(255, memory.read<std::uint8_t>(at + k) * 2));
-    }
     GameFont font;
     for (int f = 0; f < 3; ++f) {
         const gaddr glyphs = boot_global(mod, kGlyphTables[f]);
@@ -426,15 +506,23 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
             return;
         }
     }
-    std::vector<std::uint8_t> rgba(256 * 128 * 4);
+    // The textures the page is drawn with, asked of the player's texture pack once the game's own
+    // are up (pack_tick): the fonts 0 to 2, the crosshairs 3 to 11. A pack's picture of one is taken
+    // at 8 times its size at most (a font's 2048 x 1024).
+    std::vector<PackAsk> asks;
     for (int f = 0; f < 3; ++f) {
-        const gaddr texels = bank + memory.read<std::uint16_t>(table + static_cast<gaddr>(16 * (f + 1) + 8)) * 16u;
-        for (int t = 0; t < 256 * 128; ++t) std::memcpy(&rgba[4 * t], color[memory.read<std::uint8_t>(texels + static_cast<gaddr>(t))], 4);
+        GameTexture texture;
+        if (!effect_texture(memory, bank + memory.read<std::uint16_t>(table + static_cast<gaddr>(16 * (f + 1) + 8)) * 16u, bank + palette_at * 16u, 8, 7, texture)) return;
+        Texels own = texture.picture();
+        asks.push_back({f, std::move(texture), 8, true});
+        doubled(own.rgba);
+        const std::vector<std::uint8_t>& rgba = own.rgba;
         font.image[f] = mod.overlay_image_create(256, 128, rgba.data(), true);
         if (font.image[f] == 0) {
             given_up = true;
             return;
         }
+        // The letters' ink, measured on the game's own font whatever is drawn later.
         for (int c = 0x21; c < 128; ++c) {
             const int u = font.glyph[f][c][0], v = font.glyph[f][c][1];
             int x0 = 16, x1 = 0, y0 = 16, y1 = 0;
@@ -456,26 +544,9 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
             font.bare[f][c] = static_cast<std::uint8_t>((empty(0, 0, 0, 1) ? 1 : 0) | (empty(15, 0, 0, 1) ? 2 : 0) | (empty(0, 0, 1, 0) ? 4 : 0) | (empty(0, 15, 1, 0) ? 8 : 0));
         }
         if (f == 0) {
-            button_pictures(mod, font, rgba);
-            // The game draws no L3; its L2 icon (24 x 16 texels: a plate, an L, a 2) gives one: the
-            // 2's lower half (under its middle bar) mirrored across the digit makes a 3.
-            const int u = font.glyph[0][0x16][0], v = font.glyph[0][0x16][1];
-            std::vector<std::uint8_t> cell(24 * 16 * 4);
-            for (int y = 0; y < 16 && v + y < 128; ++y)
-                for (int x = 0; x < 24 && u + x < 256; ++x)
-                    std::memcpy(&cell[4 * (y * 24 + x)], &rgba[4 * ((v + y) * 256 + u + x)], 4);
-            const auto bright = [&](int x, int y) { return cell[4 * (y * 24 + x)] > 220 && cell[4 * (y * 24 + x) + 3] > 200; };
-            int x0 = 24, x1 = -1, y0 = 16, y1 = -1;
-            for (int y = 3; y < 14; ++y)
-                for (int x = 13; x < 22; ++x)  // past the L (its foot reaches column 12), short of the plate's edge
-                    if (bright(x, y)) x0 = std::min(x0, x), x1 = std::max(x1, x), y0 = std::min(y0, y), y1 = std::max(y1, y);
-            if (x1 > x0 && y1 > y0) {
-                std::vector<std::uint8_t> out = cell;
-                for (int y = (y0 + y1) / 2 + 1; y <= y1; ++y)
-                    for (int x = x0; x <= x1; ++x)
-                        std::memcpy(&out[4 * (y * 24 + x)], &cell[4 * (y * 24 + x1 - (x - x0))], 4);
-                font.l3 = mod.overlay_image_create(24, 16, out.data(), true);
-            }
+            button_pictures(mod, font, own, 1);
+            l3_picture(mod, font, own, 1);
+            letter_pictures(mod, font);
         }
     }
     g_font = font;
@@ -487,7 +558,7 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
                                            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255,
                                            255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255, 255};
     art.white = mod.overlay_image_create(4, 4, white, false);
-    // The mod's own marks for the little scene the Camera tab's previews play in.
+    // The mod's own marks for the training room the previews play in.
     const auto make = [&](int w, int h, auto alpha) {
         std::vector<std::uint8_t> px(static_cast<std::size_t>(w) * h * 4);
         for (int y = 0; y < h; ++y) {
@@ -543,13 +614,52 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
         const float d = std::hypot(u - 0.5f, v - 0.5f) * 2;
         return std::clamp((1 - d) * 3, 0.0f, 1.0f);
     });
+    art.line = make(8, 32, [](float, float v) { return std::clamp(std::fmin(v, 1.0f - v) * 4.0f, 0.0f, 1.0f); });
+    {
+        // The hologram's picture. Its body: kHoloLines scan lines down the picture (one every 3 units
+        // of its 448, as the figures'), each a brighter and a dimmer half.
+        std::vector<std::uint8_t> px(static_cast<std::size_t>(kHoloW) * kHoloH * 4);
+        const auto at = [&px](int x, int y) { return &px[4 * (static_cast<std::size_t>(y) * kHoloW + x)]; };
+        const auto body = [&](int x0, std::uint32_t deep, std::uint32_t rim) {
+            for (int y = 0; y < kHoloH; ++y) {
+                const float wave = 0.5f + 0.5f * std::cos(2 * kPi * (y % 8 + 0.5f) / 8.0f);
+                const float dim = 1.0f - 0.24f * std::clamp((wave - 0.5f) * 2.4f + 0.5f, 0.0f, 1.0f);
+                for (int x = 0; x < 64; ++x) {
+                    const float u = std::clamp((x - 16) / 31.0f, 0.0f, 1.0f);
+                    std::uint8_t* q = at(x0 + x, y);
+                    for (int k = 0; k < 3; ++k) {
+                        const float a = static_cast<float>((deep >> (16 - 8 * k)) & 0xFF), b = static_cast<float>((rim >> (16 - 8 * k)) & 0xFF);
+                        q[k] = static_cast<std::uint8_t>(std::clamp((a + (b - a) * u) * dim, 0.0f, 255.0f));
+                    }
+                    q[3] = 255;
+                }
+            }
+        };
+        body(0, 0x082C48, 0x2C9CC8);
+        body(64, 0xA85E10, 0xFFB850);
+        for (int y = 0; y < kHoloH; ++y) {
+            const float v = (y - 16 + 0.5f) / 32.0f;  // 0 to 1 across the soft rows
+            const bool in = v > 0 && v < 1;
+            for (int x = 128; x < kHoloW; ++x) {
+                std::uint8_t* q = at(x, y);
+                q[0] = q[1] = q[2] = 255;
+                const float a = !in ? 0.0f : x < 192 ? std::clamp(std::fmin(v, 1.0f - v) * 4.0f, 0.0f, 1.0f) : std::exp(-((v - 0.5f) / 0.2f) * ((v - 0.5f) / 0.2f));
+                q[3] = static_cast<std::uint8_t>(a * 255);
+            }
+        }
+        art.holo = mod.overlay_image_create(kHoloW, kHoloH, px.data(), true);
+    }
     const int shapes = read_shapes(mod, memory, art.shapes);
     for (int type = 31; type <= 39; ++type) {  // the reticles, from the same bank as the fonts
         const gaddr e = table + static_cast<gaddr>(16 * type);
         const int wl = fx_size_log2(memory, e, false), hl = fx_size_log2(memory, e, true);
         if (wl != 6 || hl != 6) continue;  // each 64 x 64
-        art.reticle[type - 31] = picture_8bit(mod, memory, bank + memory.read<std::uint16_t>(e + 8) * 16u,
-                                              bank + memory.read<std::uint16_t>(e + 0xA) * 16u, 64, 64);
+        GameTexture texture;
+        if (!effect_texture(memory, bank + memory.read<std::uint16_t>(e + 8) * 16u, bank + memory.read<std::uint16_t>(e + 0xA) * 16u, 6, 6, texture)) continue;
+        Texels own = texture.picture();
+        asks.push_back({3 + type - 31, std::move(texture), 8});
+        doubled(own.rgba);
+        art.reticle[type - 31] = mod.overlay_image_create(64, 64, own.rgba.data(), true);
     }
     // The models the page draws with, present and as expected.
     bool shapes_ok = art.white != 0 && shapes >= 100;
@@ -559,4 +669,5 @@ void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory) {
     g_art = std::move(art);
     mod.info(std::string("the game's font: read from the game for the menu; its menu art: ")
              + (g_art.ok ? std::to_string(shapes) + " models" : "not as expected: the settings are text pages"));
+    pack_start(mod, std::move(asks));
 }

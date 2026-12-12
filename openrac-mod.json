@@ -2,12 +2,12 @@
   "format": 2,
   "id": "rac2-dead-aim",
   "name": "Dead Aim",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "author": "gytdoo",
   "description": "Deadlocked-style controls and camera for Going Commando: lock-strafe, remappable buttons, a free camera for the stick, mouse and gyro, aiming on the move, each weapon's own crosshair, aim assist, Auto Gadgets and a menu in the game's own look. Settings: Pause > Options > Dead Aim.",
   "license": "GPL-3.0-or-later",
   "homepage": "https://github.com/gytdoo/rac2-dead-aim",
-  "api": "1.20",
+  "api": "1.42",
   "games": {
     "rac2": [
       "ntsc",
@@ -15,54 +15,10 @@
       "pal"
     ]
   },
-  "hooks": ["rac2.camera.follow.read_stick"],
+  "hooks": ["rac2.camera.follow.read_stick", "rac2.player.update", "rac2.weapon.take_ammo"],
   "multiplayer": "input",
   "load": { "after": ["rac2-contextual-wrench", "steam-deck-pack"] },
   "settings": [
-    {
-      "key": "lock_mode",
-      "name": "Lock strafe",
-      "type": "choice",
-      "default": "weapon",
-      "section": "Buttons",
-      "description": "Keeps Ratchet's back to the camera: never, while a weapon is out, or always. A Hold to strafe button turns it the other way while held, a Toggle strafe button at each press.",
-      "choices": [
-        {
-          "value": "off",
-          "name": "Off"
-        },
-        {
-          "value": "weapon",
-          "name": "With weapon"
-        },
-        {
-          "value": "always",
-          "name": "Always"
-        }
-      ]
-    },
-    {
-      "key": "crouch",
-      "name": "Wrench/Crouch",
-      "type": "choice",
-      "default": "deadlocked",
-      "section": "Buttons",
-      "choices": [
-        {
-          "value": "game",
-          "name": "Going Commando"
-        },
-        {
-          "value": "deadlocked",
-          "name": "Deadlocked"
-        },
-        {
-          "value": "joe",
-          "name": "Joe Wrench"
-        }
-      ],
-      "description": "Going Commando: Ratchet stops in place to crouch, and the wrench does not follow the crosshair. Deadlocked: crouching and the wrench throw no longer stop him mid stride; with Jump he long jumps from the run, and wrench throws go where he aims while strafing (swapping to the wrench first if a weapon is out). Joe Wrench: as Deadlocked, with wrench throws in the air too."
-    },
     {
       "key": "l1",
       "name": "L1",
@@ -319,23 +275,31 @@
     },
     {
       "key": "auto_gadgets",
-      "name": "Auto Gadgets",
+      "name": "Gadgets",
       "type": "choice",
       "default": "all",
       "section": "Buttons",
-      "description": "Fire at a gadget's target puts the gadget in hand and uses it, then gives the weapon back: the Swingshot at the node the camera faces; All adds the Dynamo at its sockets, the Tractor Beam at what it can carry, the Thermanator at water and ice and the Hypnomatic at Receiver Bots.",
+      "description": "All Auto: Fire at a gadget's target puts the gadget in hand and uses it, then gives the weapon back: the Swingshot at the node the camera faces, the Dynamo at its sockets, the Tractor Beam at what it can carry, the Thermanator at water and ice and the Hypnomatic at Receiver Bots. Auto Swing: the Swingshot only. Auto No-Swing: all but the Swingshot. Manual: gadgets as the game shipped. D-Pad: on foot the d-pad equips gadgets instead of walking (Up the Dynamo, Right the Tractor Beam, Down the Swingshot, Left the Thermanator); the same direction again gives back the weapon or wrench held last.",
       "choices": [
         {
-          "value": "off",
-          "name": "Off"
+          "value": "all",
+          "name": "All Auto"
         },
         {
           "value": "swingshot",
-          "name": "Swingshot"
+          "name": "Auto Swing"
         },
         {
-          "value": "all",
-          "name": "All"
+          "value": "noswing",
+          "name": "Auto No-Swing"
+        },
+        {
+          "value": "off",
+          "name": "Manual"
+        },
+        {
+          "value": "dpad",
+          "name": "D-Pad"
         }
       ]
     },
@@ -343,9 +307,9 @@
       "key": "camera_style",
       "name": "Style",
       "type": "choice",
-      "default": "modern",
+      "default": "hybrid",
       "section": "Camera",
-      "description": "Modern: the Dead Aim camera and aim, based on Deadlocked and Up Your Arsenal: a free camera for the stick, mouse and gyro that stays where it is pointed, keeps out of walls and aims where it looks. Standard: the unmodified Going Commando camera and aim.",
+      "description": "Modern: the Dead Aim camera and aim, based on Deadlocked and Up Your Arsenal: a free camera for the stick, mouse and gyro that stays where it is pointed, keeps out of walls and aims where it looks. Standard: the unmodified Going Commando camera and aim. Hybrid: the Dead Aim camera while strafing or aiming, the Going Commando camera otherwise.",
       "choices": [
         {
           "value": "modern",
@@ -354,6 +318,10 @@
         {
           "value": "classic",
           "name": "Standard"
+        },
+        {
+          "value": "hybrid",
+          "name": "Hybrid"
         }
       ]
     },
@@ -363,7 +331,7 @@
       "type": "choice",
       "default": "deadlocked",
       "section": "Camera",
-      "description": "Modern only. Deadlocked/UYA: pulled back (6 behind) and level, as Deadlocked and Up Your Arsenal place their camera. Going Commando: the game's own, closer in and tilted down (6.3 degrees) to see further ahead.",
+      "description": "The Modern and Hybrid styles. Deadlocked/UYA: pulled back (6 behind) and level, as Deadlocked and Up Your Arsenal place their camera. Going Commando: the game's own, closer in and tilted down (6.3 degrees) to see further ahead.",
       "choices": [
         {
           "value": "deadlocked",
@@ -376,24 +344,6 @@
       ]
     },
     {
-      "key": "aim_control",
-      "name": "Aim movement",
-      "type": "choice",
-      "default": "free",
-      "section": "Camera",
-      "choices": [
-        {
-          "value": "free",
-          "name": "On"
-        },
-        {
-          "value": "standard",
-          "name": "Off"
-        }
-      ],
-      "description": "Modern camera. On: Aim becomes first person mode, with full movement (or, with the game's first-person option on, the third-person camera and its crosshair). Off: Going Commando's original behavior: stand in place while aiming."
-    },
-    {
       "key": "crosshair_size",
       "name": "Crosshair",
       "type": "float",
@@ -402,7 +352,7 @@
       "max": 1.5,
       "step": 0.1,
       "section": "Camera",
-      "description": "Modern camera: the size of the weapon's crosshair in third and first person (target markers keep theirs). 0: none in third person (First-person crosshair says whether first person keeps the game's own)."
+      "description": "The Modern and Hybrid styles: the size of the weapon's crosshair in third and first person (target markers keep theirs). 0: none in third person (First-person crosshair says whether first person keeps the game's own)."
     },
     {
       "key": "crosshair_first_person",
@@ -418,7 +368,7 @@
       "type": "choice",
       "default": "normal",
       "section": "Camera",
-      "description": "How fast the right stick turns the Modern camera, in percent of Deadlocked's base speed, from 20% to 150%; Deadlocked's five speeds are named (Normal, 103%, by default). Holding the stick fully sideways turns faster. The Standard camera uses the game's own rotation speed (Options > Camera), which the Dead Aim page sets too with Standard chosen.",
+      "description": "How fast the right stick turns the Modern camera (with Hybrid, the game's camera too), in percent of Deadlocked's base speed, from 20% to 150%; Deadlocked's five speeds are named (Normal, 103%, by default). Holding the stick fully sideways turns faster. The Standard camera uses the game's own rotation speed (Options > Camera), which the Dead Aim page sets too with Standard chosen.",
       "choices": [
         {
           "value": "20",
@@ -594,11 +544,91 @@
       "description": "The game's own Options > Camera rows (Up/Down and Left/Right movement), set for a new game, each inverted or not: Both (up looks up, left looks left, as games do now), Vertical (up looks up, left looks right), Horizontal, or Off (as the game shipped: down looks up, left looks right). The page in Pause > Options > Dead Aim sets them for the game in progress too."
     },
     {
+      "key": "lock_mode",
+      "name": "Lock strafe",
+      "type": "choice",
+      "default": "weapon",
+      "section": "Gameplay",
+      "description": "Keeps Ratchet's back to the camera: never, while a weapon is out, or always. A Hold to strafe button turns it the other way while held, a Toggle strafe button at each press.",
+      "choices": [
+        {
+          "value": "off",
+          "name": "Off"
+        },
+        {
+          "value": "weapon",
+          "name": "With weapon"
+        },
+        {
+          "value": "always",
+          "name": "Always"
+        }
+      ]
+    },
+    {
+      "key": "crouch",
+      "name": "Wrench/Crouch",
+      "type": "choice",
+      "default": "deadlocked",
+      "section": "Gameplay",
+      "choices": [
+        {
+          "value": "game",
+          "name": "Going Commando"
+        },
+        {
+          "value": "deadlocked",
+          "name": "Deadlocked"
+        },
+        {
+          "value": "joe",
+          "name": "Joe Wrench"
+        }
+      ],
+      "description": "Going Commando: Ratchet stops in place to crouch, and the wrench does not follow the crosshair. Deadlocked: crouching and the wrench throw no longer stop him mid stride; with Jump he long jumps from the run, and wrench throws go where he aims while strafing (swapping to the wrench first if a weapon is out). Joe Wrench: as Deadlocked, with wrench throws in the air too."
+    },
+    {
+      "key": "strafe_jump",
+      "name": "Strafe Jump",
+      "type": "choice",
+      "default": "deadlocked",
+      "section": "Gameplay",
+      "choices": [
+        {
+          "value": "game",
+          "name": "Going Commando"
+        },
+        {
+          "value": "deadlocked",
+          "name": "Deadlocked"
+        }
+      ],
+      "description": "Going Commando: a jump while strafing with the stick pushed sideways or backward is a side flip or back flip, with no double jump, as the game shipped. Deadlocked: a jump while strafing is always a jump, so the double jump and the Heli-Pack follow."
+    },
+    {
+      "key": "aim_control",
+      "name": "Aim movement",
+      "type": "choice",
+      "default": "free",
+      "section": "Gameplay",
+      "choices": [
+        {
+          "value": "free",
+          "name": "On"
+        },
+        {
+          "value": "standard",
+          "name": "Off"
+        }
+      ],
+      "description": "The Modern and Hybrid styles. On: Aim becomes first person mode, with full movement (or, with the game's first-person option on, the third-person camera and its crosshair). Off: Going Commando's original behavior: stand in place while aiming."
+    },
+    {
       "key": "aim_assist",
       "name": "Aim assist",
       "type": "choice",
       "default": "deadlocked",
-      "section": "Camera",
+      "section": "Gameplay",
       "description": "With a weapon in hand, near an enemy the right stick slows and the view follows it while moving. Its strength, in percent of Deadlocked's (20 degrees, 45 units), from 30% up to Deadlocked's own; Up Your Arsenal's is 75% (15 degrees, 30 units). Or Off. The mouse and gyro are never slowed.",
       "choices": [
         {
@@ -668,254 +698,26 @@
       ]
     },
     {
-      "key": "mouse_left",
-      "name": "Left click",
+      "key": "auto_target",
+      "name": "Auto target",
       "type": "choice",
-      "default": "fire",
-      "section": "Mouse (OpenRAC 1.1.0)",
+      "default": "standard",
+      "section": "Gameplay",
       "choices": [
         {
-          "value": "strafe",
-          "name": "Hold to strafe"
+          "value": "off",
+          "name": "Off"
         },
         {
-          "value": "strafe_latch",
-          "name": "Toggle strafe"
+          "value": "standard",
+          "name": "Standard"
         },
         {
-          "value": "jump",
-          "name": "Jump"
-        },
-        {
-          "value": "fire",
-          "name": "Fire"
-        },
-        {
-          "value": "crouch",
-          "name": "Crouch"
-        },
-        {
-          "value": "aim",
-          "name": "Hold to aim"
-        },
-        {
-          "value": "aim_latch",
-          "name": "Toggle aim"
-        },
-        {
-          "value": "wrench",
-          "name": "Wrench"
-        },
-        {
-          "value": "throw",
-          "name": "Wrench throw"
-        },
-        {
-          "value": "quick_select",
-          "name": "Quick select"
-        },
-        {
-          "value": "none",
-          "name": "Nothing"
+          "value": "on",
+          "name": "On"
         }
       ],
-      "description": "What the left mouse button does as Ratchet. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "mouse_right",
-      "name": "Right click",
-      "type": "choice",
-      "default": "wrench",
-      "section": "Mouse (OpenRAC 1.1.0)",
-      "choices": [
-        {
-          "value": "strafe",
-          "name": "Hold to strafe"
-        },
-        {
-          "value": "strafe_latch",
-          "name": "Toggle strafe"
-        },
-        {
-          "value": "jump",
-          "name": "Jump"
-        },
-        {
-          "value": "fire",
-          "name": "Fire"
-        },
-        {
-          "value": "crouch",
-          "name": "Crouch"
-        },
-        {
-          "value": "aim",
-          "name": "Hold to aim"
-        },
-        {
-          "value": "aim_latch",
-          "name": "Toggle aim"
-        },
-        {
-          "value": "wrench",
-          "name": "Wrench"
-        },
-        {
-          "value": "throw",
-          "name": "Wrench throw"
-        },
-        {
-          "value": "quick_select",
-          "name": "Quick select"
-        },
-        {
-          "value": "none",
-          "name": "Nothing"
-        }
-      ],
-      "description": "What the right mouse button does as Ratchet. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "mouse_middle",
-      "name": "Middle click",
-      "type": "choice",
-      "default": "none",
-      "section": "Mouse (OpenRAC 1.1.0)",
-      "choices": [
-        {
-          "value": "strafe",
-          "name": "Hold to strafe"
-        },
-        {
-          "value": "strafe_latch",
-          "name": "Toggle strafe"
-        },
-        {
-          "value": "jump",
-          "name": "Jump"
-        },
-        {
-          "value": "fire",
-          "name": "Fire"
-        },
-        {
-          "value": "crouch",
-          "name": "Crouch"
-        },
-        {
-          "value": "aim",
-          "name": "Hold to aim"
-        },
-        {
-          "value": "aim_latch",
-          "name": "Toggle aim"
-        },
-        {
-          "value": "wrench",
-          "name": "Wrench"
-        },
-        {
-          "value": "throw",
-          "name": "Wrench throw"
-        },
-        {
-          "value": "quick_select",
-          "name": "Quick select"
-        },
-        {
-          "value": "none",
-          "name": "Nothing"
-        }
-      ],
-      "description": "What the middle mouse button does as Ratchet. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "mouse_camera",
-      "name": "Mouse camera",
-      "type": "bool",
-      "default": true,
-      "section": "Mouse (OpenRAC 1.1.0)",
-      "description": "Turn the camera with the mouse. The cursor is held in the game's window while this is on or a mouse button does something. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "mouse_speed",
-      "name": "Mouse sensitivity",
-      "type": "float",
-      "default": 1.0,
-      "min": 0.25,
-      "max": 4.0,
-      "step": 0.25,
-      "section": "Mouse (OpenRAC 1.1.0)",
-      "description": "How fast the mouse turns the camera. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "invert_y",
-      "name": "Invert Y",
-      "type": "bool",
-      "default": false,
-      "section": "Mouse (OpenRAC 1.1.0)",
-      "description": "Reverse the vertical axis. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "gyro_camera",
-      "name": "Gyro camera",
-      "type": "bool",
-      "default": false,
-      "section": "Gyro (OpenRAC 1.1.0)",
-      "description": "Turn the camera by moving the controller, through OpenRAC's own gyro filter, with the controllers OpenRAC supports. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "gyro_speed",
-      "name": "Gyro sensitivity",
-      "type": "float",
-      "default": 2.0,
-      "min": 0.25,
-      "max": 4.0,
-      "step": 0.25,
-      "section": "Gyro (OpenRAC 1.1.0)",
-      "description": "How far the camera turns for the controller's turn (1: as far; 2, OpenRAC's default: twice as far). For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "gyro_turn",
-      "name": "Gyro turn with",
-      "type": "choice",
-      "default": "player",
-      "section": "Gyro (OpenRAC 1.1.0)",
-      "choices": [
-        {
-          "value": "player",
-          "name": "Player"
-        },
-        {
-          "value": "yaw",
-          "name": "Yaw"
-        },
-        {
-          "value": "roll",
-          "name": "Roll"
-        },
-        {
-          "value": "local",
-          "name": "Local"
-        }
-      ],
-      "description": "Which of the controller's turns turn the camera, as OpenRAC's own gyro has it: Player, its turn about the way up however it is held; Yaw, its twist held flat; Roll, leaning it like a wheel; Local, both twist and lean. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "gyro_invert_x",
-      "name": "Gyro invert X",
-      "type": "bool",
-      "default": false,
-      "section": "Gyro (OpenRAC 1.1.0)",
-      "description": "Reverse the horizontal axis. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
-    },
-    {
-      "key": "gyro_invert_y",
-      "name": "Gyro invert Y",
-      "type": "bool",
-      "default": false,
-      "section": "Gyro (OpenRAC 1.1.0)",
-      "description": "Reverse the vertical axis. For the OpenRAC 1.1.0 release (builds without OpenRAC's own mouse and gyro), not on Android; newer builds use OpenRAC's own settings (` or Start + Select)."
+      "description": "The Modern and Hybrid styles. Standard: the Lancer, Chopper, Minirocket Tube, Plasma Coil, Bomb Glove and Gravity Bomb (and their upgrades) lock on to a target near the crosshair, as the game shipped. On: the Lancer and the Chopper (and their upgrades) keep that lock in first person too, where the game drops it. Off: none of them lock on, and every shot goes where the crosshair is. Weapons that find their own targets by design (a Seeker Gun's rocket, the RYNO II, the Sheepinator) are left alone."
     }
   ]
 }

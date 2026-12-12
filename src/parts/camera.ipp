@@ -50,8 +50,34 @@ bool camera_overridden(const openrac::Mod& mod, const openrac::Memory& memory) {
             || memory.read<std::int16_t>(slot + 0x1A) != 0;
     }
     bool flags = false;
-    for (gaddr o : {0x18u, 0x19u, 0x1Au, 0x1Eu, 0x1Fu}) flags = flags || memory.read<std::uint8_t>(slot + o) != 0;
-    return tilt >= 0.0f || flags || (height >= 0.0f && height < 1.0f) || distance > 6.0f;
+    for (gaddr o : {0x18u, 0x19u, 0x1Au, 0x1Eu}) flags = flags || memory.read<std::uint8_t>(slot + o) != 0;
+    // Only the timed steer (+0x1F: the camera turned toward a place once the stick has rested two
+    // seconds), the camera perhaps pulled back a little: a monster to be fought in the open, Tabora's
+    // and Grelbin's leviathans (distance 7). Nothing of the shot is set: the boom's direction is the
+    // player's, so it keeps the view, and the aim and the crosshair with it.
+    const bool steer = memory.read<std::uint8_t>(slot + 0x1F) != 0;
+    if (steer && !flags && tilt < 0.0f && !(height >= 0.0f && height < 1.0f) && distance <= 8.0f) return false;
+    // Grelbin's leviathans take a slot of their own while they attack (L19_004160A0: distance 10,
+    // height 0.1, tilt 0, the rest the allocator's -1, no flag, no steer): the camera pulled back
+    // and down to show the monster, its direction still the player's. Kept by the boom, as
+    // Tabora's is.
+    if (level == 19 && !flags && !steer && std::fabs(distance - 10.0f) < 0.01f && std::fabs(height - 0.1f) < 0.01f
+        && tilt == 0.0f && memory.read<float>(slot + 0x08) < 0.0f) {
+        return false;
+    }
+    return tilt >= 0.0f || flags || steer || (height >= 0.0f && height < 1.0f) || distance > 6.0f;
+}
+
+// The timed steer's count (s16 +0x30, started again from +0x32): the game starts it again each tick
+// its right stick reads moved (L00_002D71A0). Hybrid turns the game's camera itself (the game sees
+// the stick's x at rest), so the count is started again for it while the mod turns, or the steer
+// would pull the view back toward its place mid-turn (Tabora's and Grelbin's leviathans).
+void hold_timed_steer(const openrac::Mod& mod, const openrac::Memory& memory) {
+    const std::int32_t index = memory.read<std::int32_t>(level0_global(mod, kOverrideIndex));
+    if (index < 0 || index >= 32) return;
+    const gaddr slot = level0_global(mod, kOverrideTable) + static_cast<gaddr>(index) * 0x40;
+    if (memory.read<std::uint8_t>(slot + 0x1F) == 0) return;
+    memory.write<std::int16_t>(slot + 0x30, memory.read<std::int16_t>(slot + 0x32));
 }
 
 // Plain play for the mod's camera and aim: Ratchet, on foot or in a move of his own, the follow
@@ -84,13 +110,25 @@ void turn_about(const openrac::Memory& memory, gaddr a, V3 p, V3 u, float c, flo
 // Ratchet & Clank: the orbit and its smoothed copy, and the eyes carried round the pivot.
 void turn_camera(const openrac::Memory& memory, gaddr camera, float yaw) {
     const gaddr state = memory.read<gaddr>(camera + kCamState);
-    if (state == 0 || yaw == 0.0f) return;
+    if (!in_ram(state) || yaw == 0.0f) return;
     // About the camera's up (straight up, or a planetoid's).
     const V3 pivot = read_v3(memory, state + kStatePivot);
     const V3 u = camera_up(*s.mod, memory);
     const float c = std::cos(yaw), sn = std::sin(yaw);
     for (gaddr off : kStateOrbits) turn_about(memory, state + off, {0, 0, 0}, u, c, sn);
     for (gaddr off : kStateEyes) turn_about(memory, state + off, pivot, u, c, sn);
+    turn_about(memory, camera + kCamEye, pivot, u, c, sn);
+}
+
+// Turns only the follow camera's eye (its smoothed orbit, st+0x170, and the eye drawn) about up by `yaw`,
+// its goal left where it is.
+void turn_eye(const openrac::Memory& memory, gaddr camera, float yaw) {
+    const gaddr state = memory.read<gaddr>(camera + kCamState);
+    if (!in_ram(state) || yaw == 0.0f) return;
+    const V3 pivot = read_v3(memory, state + kStatePivot);
+    const V3 u = camera_up(*s.mod, memory);
+    const float c = std::cos(yaw), sn = std::sin(yaw);
+    turn_about(memory, state + kStateOrbits[1], {0, 0, 0}, u, c, sn);
     turn_about(memory, camera + kCamEye, pivot, u, c, sn);
 }
 
@@ -178,6 +216,11 @@ constexpr float kFloorMet = 0.4f;     // the moby he stands on is his floor wher
 constexpr float kFloorFacing = 0.5f;  // or a face of it turned up at him more than this
 constexpr int kWantHold = 30;  // ticks the nearest want is held
 constexpr float kAutoJump = 0.5f;  // radians in a tick: a turn this big in one tick is the game's own (a respawn, a door)
+constexpr float kRideTurnMost = 0.15f;  // radians in a tick: a moby turning faster under him is set anew, not ridden
+// Hybrid's switch from the game's camera to the boom: the game's look down at his feet eased away over
+// this long (its eye and view kept the tick it changes, boom_tick).
+constexpr int kTakeEaseTicks = 24;
+constexpr float kTakeDownMost = 1.2f;  // radians: the picture's look down taken at most this steep
 constexpr float kHangRadius = 0.4f, kArmRadius = 0.35f;  // the sweeps' spheres (UYA: 0.4 and the arm)
 constexpr float kChestHeight = 0.7f;  // UYA's ceiling test starts this far over his feet
 constexpr float kEaseAccel = 0.00556f, kEaseTop = 0.333f;  // u a tick, a tick; u a tick (UYA NTSC)
@@ -354,7 +397,7 @@ enum class Swept { Clear, Hit, Unknown };
 
 // One piece [a, b] (with its triangles listed round its middle).
 Swept sweep_piece(const Coll& c, const openrac::Memory& memory, gaddr q, V3 a, V3 b, float r, std::uint32_t mask, int depth,
-                  float& t_out) {
+                  float& t_out, gaddr keep) {
     using namespace vec;
     const V3 d = sub(b, a);
     const float len = std::sqrt(dot(d, d));
@@ -369,23 +412,26 @@ Swept sweep_piece(const Coll& c, const openrac::Memory& memory, gaddr q, V3 a, V
     memory.write<float>(q + 8, mid.z);
     memory.write<float>(q + 12, 1.0f);
     const gaddr hero = memory.read<gaddr>(kHeroMoby);
-    std::vector<gaddr> out;
+    gaddr out[64];
+    int found = 0;
     const int listed = c.mobys(q, 1, hero, 0, R);
     for (int i = 0; i < listed && i < 64; ++i) {
         const gaddr m = memory.read<gaddr>(c.block + kMobyList + 4 * static_cast<gaddr>(i));
         if (m == 0) break;
-        out.push_back(m);
+        out[found++] = m;
     }
     const std::int32_t next = memory.read<std::int32_t>(c.block + kCollStamp) + 1;
-    for (gaddr m : out) memory.write<std::int32_t>(m + 0xA0, next);
+    for (int i = 0; i < found; ++i) {
+        if (out[i] != keep) memory.write<std::int32_t>(out[i] + 0xA0, next);
+    }
     const int n = c.sphere(q, mask | 0x50, hero, R);
     if (n >= kTrianglesMost && depth < 2) {
         // The list may be full: the piece in halves.
         float t = 1.0f;
-        const Swept first = sweep_piece(c, memory, q, a, mid, r, mask, depth + 1, t);
+        const Swept first = sweep_piece(c, memory, q, a, mid, r, mask, depth + 1, t, keep);
         if (first == Swept::Hit) t_out = t * 0.5f;
         if (first != Swept::Clear) return first;
-        const Swept second = sweep_piece(c, memory, q, mid, b, r, mask, depth + 1, t);
+        const Swept second = sweep_piece(c, memory, q, mid, b, r, mask, depth + 1, t, keep);
         if (second == Swept::Hit) t_out = 0.5f + t * 0.5f;
         return second;
     }
@@ -402,10 +448,11 @@ Swept sweep_piece(const Coll& c, const openrac::Memory& memory, gaddr q, V3 a, V
     return hit ? Swept::Hit : Swept::Clear;
 }
 
-// A sphere of radius r from A to B through the level (mobys passed over): how far it goes, as a
-// fraction of A..B (1 = all the way). False when it could not be asked (then nothing is known).
+// A sphere of radius r from A to B through the level (mobys passed over, but `keep`): how far it
+// goes, as a fraction of A..B (1 = all the way). False when it could not be asked (then nothing is
+// known).
 bool sphere_sweep(const openrac::Mod& mod, const openrac::Memory& memory, V3 A, V3 B, float r, std::uint32_t mask,
-                  float& fraction) {
+                  float& fraction, gaddr keep = 0) {
     using namespace vec;
     Coll c;
     if (!coll_for_level(mod, memory, c)) return false;
@@ -419,7 +466,7 @@ bool sphere_sweep(const openrac::Mod& mod, const openrac::Memory& memory, V3 A, 
     for (int i = 0; i < pieces; ++i) {
         const V3 a = add(A, mul(d, static_cast<float>(i) / pieces)), b = add(A, mul(d, static_cast<float>(i + 1) / pieces));
         float t = 1.0f;
-        const Swept piece = sweep_piece(c, memory, q, a, b, r, mask, 0, t);
+        const Swept piece = sweep_piece(c, memory, q, a, b, r, mask, 0, t, keep);
         if (piece == Swept::Unknown) return false;
         if (piece == Swept::Hit) {
             fraction = (static_cast<float>(i) + t) / pieces;
@@ -615,9 +662,43 @@ void hold_springs(bool hold) {
     }
 }
 
+// How far the moby he stands on turned since the last tick (radians about up, its rot.z): the boom
+// turns with it. Siberius's convoy trucks turn along their road under him, and the game turns him
+// with them; a boom held to the world swung round him all the way. Kept through a jump, a fall or a
+// swing from it until he lands, with the moby he left (the convoy's swing nodes ride on the trucks;
+// what he hangs from turns as he goes round it). 0 off a moby (grinding too), on a new one, and for
+// a turn too quick to be a ride's (a reset, the slot reused).
+constexpr gaddr kMobyRotZ = 0xF8;  // f32 of a moby: its heading (rot.z)
+float ride_turn(const openrac::Memory& memory) {
+    const gaddr under = memory.read<gaddr>(kHero + 0x33C);
+    const std::int32_t group = memory.read<std::int32_t>(kHeroGroup);
+    const bool swing = group == 13 || group == 14 || group == 33;
+    gaddr m = in_ram(under) && !swing_or_grind(group) ? under : 0;
+    if (m == 0 && s.carry_moby != 0 && (group == 2 || group == 4 || swing)) m = s.carry_moby;  // (in the air or a swing from it)
+    float turn = 0.0f;
+    if (m != 0) {
+        const std::int16_t cls = memory.read<std::int16_t>(m + kMobyClass);
+        const float yaw = memory.read<float>(m + kMobyRotZ);
+        if (!std::isfinite(yaw)) {
+            m = 0;
+        } else {
+            if (m == s.carry_moby && cls == s.carry_class) {
+                const float d = wrap_pi(yaw - s.carry_yaw);
+                if (std::fabs(d) < per_tick(kRideTurnMost)) turn = d;
+            }
+            s.carry_class = cls;
+            s.carry_yaw = yaw;
+        }
+    }
+    s.carry_moby = m;
+    return turn;
+}
+
 void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, float pitch) {
     const gaddr state = memory.read<gaddr>(camera + kCamState);
-    if (state == 0) return;
+    if (!in_ram(state)) return;
+    // (Read every tick the boom is the view, so a turn is one tick's.)
+    const float ride = ride_turn(memory);
     // (Called only where the boom is the view, frame.ipp.) The right stick still the game's this tick
     // (the view just came back to the boom with it pushed): taken afresh from the game's camera next tick.
     const bool game_has_it = s.stick_live;
@@ -656,7 +737,29 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         s.eye_jump = memory.read<std::int32_t>(kHeroGroup) == 4;
         s.eye_let_go = true;
         for (float& w : s.want_ring) w = 1e9f;
+        s.take_ease = 0;
+        s.take_yaw_set = false;
+        if (s.take_picture) {
+            // Hybrid's switch: from the picture as it was, not the game's orbit (its eye lags him on the
+            // run, by its springs, and it looks down to his feet: from the orbit the eye jumped a unit and
+            // the view turned 7 degrees). The boom put through the eye that was drawn, and the look down
+            // that was drawn made the look point's drop, eased away (kTakeEaseTicks).
+            const V3 seen = read_v3(memory, boot_global(mod, kDrawnEye));
+            const V3 forward = fr.to_local(unit(read_v3(memory, boot_global(mod, kDrawnForward)), {0, 0, 0}));
+            const V3 d = fr.to_local(vec::sub(seen, vec::add(body_position(memory), vec::mul(fr.u, s.eye_h))));
+            const float across = std::sqrt(d.x * d.x + d.y * d.y), far = length(d);
+            if (far > 0.5f && far < 12.0f && across > 0.3f && length(forward) > 0.5f) {
+                s.take_yaw = std::atan2(d.y, d.x);
+                s.take_yaw_set = true;
+                s.boom_lift = std::clamp(std::atan2(d.z, across), kBoomLowest, kBoomHighest);
+                s.boom_length = far;
+                const float down = std::clamp(-std::asin(std::clamp(forward.z, -1.0f, 1.0f)), -kTakeDownMost, kTakeDownMost);
+                s.take_drop = across * std::tan(down) - d.z;
+                s.take_ease = ticks_for(kTakeEaseTicks);
+            }
+        }
     }
+    s.take_picture = false;
     // Looking up (pitch > 0) takes the camera down.
     s.boom_lift = std::clamp(s.boom_lift - pitch, kBoomLowest, kBoomHighest);
     // The boom's direction is the player's (Up Your Arsenal's: collision never turns it). Taken from
@@ -682,8 +785,11 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         s.boom_yaw = heading_yaw(s.boom_heading);
         s.boom_yaw_written = heading_yaw(s.boom_heading_written);
     }
+    // The ride's turn as the player's own (about the world's up: a moby's heading; not on a planetoid's).
+    if (fr.u.z > 0.95f) s.boom_turn += ride;
     if (s.boom_fresh) {
-        s.boom_yaw = game_yaw;
+        s.boom_yaw = s.take_yaw_set ? s.take_yaw : game_yaw;
+        s.take_yaw_set = false;
     } else {
         s.boom_yaw += s.boom_turn;
         // OpenRAC's own mouse and gyro turn the game's orbit too, inside the tick, by the turn the
@@ -777,6 +883,12 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     // started inside it, took the ledge for a ceiling and dropped the eye 1.3 in a tick, then threw
     // it up 1.0 when the feet caught up (Barlow's doorway).
     const V3 chest = vec::add(body_position(memory), vec::mul(fr.u, kChestHeight));
+    // The moby he stands on (or left in a jump, for a while: s.ground_moby) is as solid to the
+    // camera's sweeps as the level is. Siberius's convoy ships carry him in their holds, walls, floor
+    // and roof all the ship's; passed over as the other mobys are, the camera went out through the
+    // hold's walls and floor.
+    const gaddr under_now = memory.read<gaddr>(kHero + 0x33C);
+    const gaddr solid = g_bot.bot != 0 ? 0 : in_ram(under_now) ? under_now : s.ground_moby;
     LineHit hit;
     const float pv[3] = {chest.x, chest.y, chest.z}, av[3] = {anchor.x, anchor.y, anchor.z};
     const V3 up{anchor.x - chest.x, anchor.y - chest.y, anchor.z - chest.z};
@@ -784,7 +896,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     float room = 1.0f;
     const std::uint32_t sweep_mask = memory.read<std::uint32_t>(level0_global(mod, kCamPointMask));
     float frac = 1.0f;
-    if (up_len > 1e-3f && sphere_sweep(mod, memory, chest, anchor, kHangRadius, sweep_mask, frac)) {
+    if (up_len > 1e-3f && sphere_sweep(mod, memory, chest, anchor, kHangRadius, sweep_mask, frac, solid)) {
         // (sphere_sweep says the sweep ran; frac 1 is nothing met: then all the room, no margin.
         // The margin taken off every tick sank the hang point 0.34 in the open.)
         room = frac < 1.0f ? std::clamp(frac - 0.02f / up_len, 0.0f, 1.0f) : 1.0f;
@@ -858,7 +970,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
         if (raise > 0.05f) {
             const V3 top = vec::add(anchor, vec::mul(fr.u, raise));
             float f = 1.0f;
-            if (sphere_sweep(mod, memory, anchor, top, kHangRadius, sweep_mask, f)) {
+            if (sphere_sweep(mod, memory, anchor, top, kHangRadius, sweep_mask, f, solid)) {
                 const float k = f < 1.0f ? std::fmax(0.0f, f - 0.02f / raise) : 1.0f;
                 probe = vec::add(anchor, vec::mul(fr.u, raise * k));
                 rising_onto = k > 0.0f;
@@ -888,7 +1000,7 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
             const float far = distance + 0.1f;
             float frac = 1.0f;
             const V3 end{anchor.x + dir.x * far, anchor.y + dir.y * far, anchor.z + dir.z * far};
-            const bool ok = sphere_sweep(mod, memory, anchor, end, kArmRadius, sweep_mask, frac);
+            const bool ok = sphere_sweep(mod, memory, anchor, end, kArmRadius, sweep_mask, frac, solid);
             if (ok) {
                 swept = true;
                 want = std::fmin(distance, frac * far - 0.05f);
@@ -1055,7 +1167,12 @@ void boom_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr cam
     memory.write<float>(state + kStateHeightVel, 0.0f);
     // Camera Position: Going Commando's own looks 6.3 degrees down at its length (its look point 0.5
     // under its eye at 4.65), the same angle however far the boom is in.
-    align_view(memory, state, fr.u, anchor, height, s.distance_style == 1 ? shown * kStandardLookDown : 0.0f);
+    float look_drop = s.distance_style == 1 ? shown * kStandardLookDown : 0.0f;
+    if (s.take_ease > 0) {
+        const float e = static_cast<float>(s.take_ease--) / static_cast<float>(ticks_for(kTakeEaseTicks));
+        look_drop += (s.take_drop - look_drop) * e * e * (3.0f - 2.0f * e);
+    }
+    align_view(memory, state, fr.u, anchor, height, look_drop);
     write_v3(memory, state + kStateOrbits[0], v);
     write_v3(memory, state + kStateOrbits[1], v);
     write_v3(memory, state + kStateEyes[0], {pivot.x + v.x, pivot.y + v.y, pivot.z + v.z});

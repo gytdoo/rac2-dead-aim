@@ -2,6 +2,49 @@
 // Dead Aim, a part of mod.cpp (included there in order, inside its namespace): the pad: the
 // player's buttons made the game's (on_pad).
 
+// Hybrid: the boom camera while he strafes or aims, the game's otherwise. Decided on foot (a jump's
+// air included; a swing, a scene, a menu keep the camera there was), and back to the game's only once
+// he has stopped a moment: a quick swap through the wrench is no cut to the game's and back. A turret
+// mounted or a thrown bot steered is aiming: Modern's there (its aim, its camera), however he came to it.
+constexpr int kHybridLetGo = 12;  // reports
+void hybrid_pad(strafe::Gate gate, bool strafing, bool aiming) {
+    if (s.style != Style::Hybrid) {
+        s.hybrid_off_for = 0;
+        return;
+    }
+    const auto memory = s.mod->memory();
+    const bool steering = s.in_turret || (memory.read<std::int32_t>(kHeroState) == kRemoteState && bot_glove(memory) != 0);
+    if (gate != strafe::Gate::Active && !steering) return;
+    const bool wanted = strafing || aiming || steering || s.fp_active || s.tp_active;
+    s.hybrid_off_for = wanted ? 0 : s.hybrid_off_for + 1;
+    const bool modern = wanted || (s.modern && s.hybrid_off_for < kHybridLetGo);
+    if (modern != s.modern) {
+        set_modern(modern);
+        if (!modern) s.stick_owned = false, s.stick_x_owned = true;  // (the stick's y the game's from this report)
+        s.take_picture = modern && !aiming && !steering;  // (aiming: first person, or the aim's own view)
+    }
+}
+
+// The states a jump starts from when Jump is pressed (hero_try_start_move_from_buffer's callers,
+// rac2-decomp decider.c:326, 399, 773, 1619): standing (0), walking (2, 0x2E, 0x70), 0x3D, and falling
+// or landing (6, 0x2C).
+bool jump_starts_from(std::int32_t state) {
+    return state == 0 || state == 2 || state == 0x2E || state == 0x70 || state == 0x3D || state == 6 || state == 0x2C;
+}
+
+// A turret's left stick turns it the way the right stick does (the camera's Up/Down and Left/Right
+// options, as modern_stick reads them). Joba's reads Up/Down itself; Snivelak's looks down when pushed
+// up whatever it says (as the game shipped, flight style); neither reads Left/Right (left turns
+// left). Tested on the bench. Where the mod aims the turret only (Classic leaves it the game's).
+void turret_left_stick(const openrac::Mod& mod, const openrac::Memory& memory, std::uint8_t* report, int size) {
+    if (!s.modern || size <= strafe::kLeftStickY) return;
+    const bool up_looks_up = memory.read<std::uint8_t>(boot_global(mod, kCameraUpDown)) == 0;
+    const bool left_looks_left = memory.read<std::uint8_t>(boot_global(mod, kCameraLeftRight)) == 0;
+    const auto flip = [&](int at) { report[at] = static_cast<std::uint8_t>(std::min(0x100 - report[at], 0xFF)); };
+    if (!left_looks_left) flip(strafe::kLeftStickX);
+    if (s.turret_snivelak && up_looks_up) flip(strafe::kLeftStickY);
+}
+
 void on_pad(int port, std::uint8_t* report, int size) {
     if (port != 0 || report == nullptr) {
         return;
@@ -10,6 +53,7 @@ void on_pad(int port, std::uint8_t* report, int size) {
     const auto memory = mod.memory();
     s.intent = strafe::read_intent(report, size);
     const std::uint8_t raw_high = size >= 2 ? report[strafe::kButtonsHigh] : 0xFF, raw_low = size >= 2 ? report[strafe::kButtonsLow] : 0xFF;
+    s.raw_strafe = strafe::held(raw_high, strafe::kL2) || strafe::held(raw_high, strafe::kR2);
     s.intent_at = std::chrono::steady_clock::now();
     const bool menu = strafe::opening_menu(report, size);
     const strafe::Gate gate = menu ? strafe::Gate::Off : gate_now(mod);
@@ -68,9 +112,9 @@ void on_pad(int port, std::uint8_t* report, int size) {
             g_square = false;
         }
     }
-    const std::uint32_t mouse = own_mouse_buttons(mod);  // (older OpenRAC)
     static strafe::Latches latches;  // Strafe on/off and Aim on/off, between reports
-    const strafe::Outcome done = strafe::rewrite(report, size, config, gate, mouse, &latches);
+    const strafe::Outcome done = strafe::rewrite(report, size, config, gate, &latches);
+    hybrid_pad(gate, done.strafe, done.aim);
     // The weapon wheel a Quick Select button opened: it masks the pad (its mode 2) or pauses the game, and
     // the buttons are the game's then, but Triangle stays down while that button is.
     static bool wheel = false;
@@ -78,7 +122,7 @@ void on_pad(int port, std::uint8_t* report, int size) {
         wheel = true;
     } else if (wheel) {
         const bool up = mod.play_status().phase == OPENRAC_PLAY_MENU || memory.read<std::int32_t>(kPadMode) == 2;
-        wheel = !menu && gate == strafe::Gate::Off && up && strafe::quick_select_only(report, size, config, mouse);
+        wheel = !menu && gate == strafe::Gate::Off && up && strafe::quick_select_only(report, size, config);
     }
     // In a turret, or steering a thrown Visibomb (state 0x1C), the pad otherwise the game's: the
     // player's Fire is its Circle (the trigger; the remote's detonation). Steering a Spiderbot or a
@@ -103,7 +147,7 @@ void on_pad(int port, std::uint8_t* report, int size) {
         // only Start leaves the report raw.
         const bool pausing = size >= 2 && strafe::held(report[strafe::kButtonsLow], strafe::kStart);
         if (bot && !pausing) {
-            const strafe::RemoteHeld held = strafe::remote_bot(report, size, config, glove_class == kTankbotGloveClass, mouse, stale);
+            const strafe::RemoteHeld held = strafe::remote_bot(report, size, config, glove_class == kTankbotGloveClass, stale);
             g_bot.aim = held.aim;
             // Strafing as Ratchet does: by Lock Strafe (the glove a weapon: With weapon or Always),
             // the other way while Hold to strafe is held or Toggle strafe has switched it.
@@ -124,10 +168,13 @@ void on_pad(int port, std::uint8_t* report, int size) {
                 }
             }
         } else if (!bot && !menu) {
-            strafe::fire_only(report, size, config, mouse);
+            strafe::fire_only(report, size, config);
+            if (s.in_turret) turret_left_stick(mod, memory, report, size);
         }
     }
     if (form == 0) auto_pad(report, size, gate);
+    // Gadgets on the d-pad (D-Pad): as Ratchet, on foot in play, the pad his (not a turret's or a bot's).
+    dpad_pad(report, size, form == 0 && in_play && !menu && gate != strafe::Gate::Off && !s.in_turret && !remote);
     // Crouch: Deadlocked's on the run, and the wrench toss (crouch_pad). In play only: the game's own
     // throw being pressed for a Throw button stops where the report is a menu's.
     const bool on_foot = form == 0 && in_play && !menu && gate == strafe::Gate::Active;
@@ -163,11 +210,21 @@ void on_pad(int port, std::uint8_t* report, int size) {
         s.stick_x = (static_cast<int>(report[kRightStickX]) - 0x80) / 127.0f;
         s.stick_y = (static_cast<int>(report[kRightStickY]) - 0x80) / 127.0f;
     }
-    own_pad_stick(report, size);  // (older OpenRAC)
     // Modern, in third person: the right stick is the mod's (its camera), the game's at rest.
     if (s.stick_owned && size > kRightStickY) {
         report[kRightStickX] = 0x80;
         report[kRightStickY] = 0x80;
         s.stick_live = false;
+    } else if (s.stick_x_owned && size > kRightStickX) {
+        report[kRightStickX] = 0x80;  // (Hybrid's game camera: turned by the mod, frame.ipp)
     }
+    // Strafe Jump: Deadlocked (strafe::StrafeJump), on the report as it goes to the game: strafing as
+    // the game will count it this tick (L2 or R2 held, or its count not yet run out), on foot as
+    // Ratchet, in a state his jump starts from.
+    static strafe::StrafeJump strafe_jump;
+    const bool game_strafes = (size > strafe::kButtonsHigh && (strafe::held(report[strafe::kButtonsHigh], strafe::kL2)
+                                                              || strafe::held(report[strafe::kButtonsHigh], strafe::kR2)))
+        || memory.read<std::int16_t>(kHeroStrafing) > 1;
+    strafe_jump.step(report, size, s.strafe_jump == StrafeJumpMode::Deadlocked && form == 0 && in_play && !menu && game_strafes
+                                       && jump_starts_from(memory.read<std::int32_t>(kHeroState)));
 }

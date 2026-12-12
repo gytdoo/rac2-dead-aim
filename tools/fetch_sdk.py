@@ -12,7 +12,7 @@ already there of that version and hash is kept. Prints the SDK's folder. Stdlib 
 A lock with no sha256 yet (a repository made from the SDK's template, whose own archive cannot name
 its hash) takes the hash the release publishes beside the archive (<url>.sha256) and writes it into
 sdk.lock: commit it, and every later build is held to it. This file is the SDK's
-(template/tools/fetch_sdk.py, 1.42.2); copy it again when it changes, keeping `download`: Dead Aim's
+(template/tools/fetch_sdk.py, 1.42.3); copy it again when it changes, keeping `download`: Dead Aim's
 own addition, which tries a download four times (GitHub's release downloads fail now and then, as
 HTTP 618 "jwt:expired"), and exits 1 if the last try fails too.
 """

@@ -11,7 +11,6 @@
 constexpr BootData kHeroFirstPersonRates = kHero + 0x14F0;  // f32 pitch rate, +4 yaw rate
 constexpr BootData kHeroFirstPersonEye = kHero + 0x151C;    // f32: the eye's height
 constexpr BootData kHeroGunAway = kHero + 0x14F8;
-constexpr BootData kHeroAimMode = kHero + 0x1500;  // s32: the aim some weapons take instead of state 29
 
 // The first-person view set to look where the camera looks, no steeper than kSteepestView (true
 // when it was).
@@ -58,7 +57,7 @@ void boom_behind_view(const openrac::Mod& mod, const openrac::Memory& memory) {
     // The game's hang point did not follow him while he looked in first person: put over his feet
     // now, still, so the first view back is not from where he started aiming (the jerk out of it).
     if (const gaddr camera = find_camera(mod); camera != 0) {
-        if (const gaddr state = memory.read<gaddr>(camera + kCamState); state != 0) {
+        if (const gaddr state = memory.read<gaddr>(camera + kCamState); in_ram(state)) {
             write_v3(memory, state + kStateAnchor, vec::add(read_v3(memory, state + kStateFeet), s.hero_step));
             for (gaddr off : kStateSmoothVel) write_v3(memory, state + off, {0, 0, 0});
         }
@@ -192,6 +191,40 @@ Look builtin_look(const openrac::Input& input, bool mod_view, bool aiming, bool 
     return look;
 }
 
+// Hybrid's game camera, turned by the mod (stick_x_owned): the game sees the stick's x at rest, and
+// with the stick at rest it turns by its own steer (st+0x1DC: lock-on, ladders, and a pull back to
+// its heading that undid the mod's turn: 0.8 degrees a tick held of 6.2). While the player pushes the
+// stick, that steer is set aside, as the game's own stick sets it aside (FollowCamera_ReadStick: the
+// float it turns by, `turn`).
+// The turn itself, each tick the stick turns: the game's goal (st+0x160) and its eye (st+0x170) turned
+// alike, so the eye is where the goal is at once, as the boom's is. What the game did to the goal since
+// (its walls hold it back: Barlow's run stopped it at a cliff while the eye went on round, 76 degrees
+// past it; its lazy follow as he runs) the eye is turned by too: it stops where the goal stops.
+void hybrid_turn(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, float yaw) {
+    const gaddr state = memory.read<gaddr>(camera + kCamState);
+    if (yaw == 0.0f || !in_ram(state)) {
+        s.hybrid_goal_set = false;
+        return;
+    }
+    hold_timed_steer(mod, memory);
+    const V3 u = camera_up(mod, memory);
+    if (s.hybrid_goal_set) {
+        const auto flat = [u](V3 v) { return vec::sub(v, vec::mul(u, vec::dot(v, u))); };
+        const V3 was = flat(s.hybrid_goal), now = flat(read_v3(memory, state + kStateOrbits[0]));
+        if (length(was) > 0.1f && length(now) > 0.1f) {
+            const float moved = std::atan2(vec::dot(u, vec::cross(was, now)), vec::dot(was, now));
+            turn_eye(memory, camera, moved);
+        }
+    }
+    turn_camera(memory, camera, yaw);
+    s.hybrid_goal = read_v3(memory, state + kStateOrbits[0]);
+    s.hybrid_goal_set = true;
+}
+
+void hybrid_turn_after(gaddr turn) {
+    if (s.stick_x_owned && deadlocked_shape(s.stick_x) != 0.0f) s.mod->memory().write<float>(turn, 0.0f);
+}
+
 void frame() {
     openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
@@ -226,19 +259,19 @@ void frame() {
         }
     }
     game_font_tick(mod, memory);  // the menu's text in the game's own font (mod interface 1.41 and newer)
+    figures_tick(mod, memory);    // the previews' Ratchet as the game's own, read as the drawn page comes up
     first_person_carry(mod, memory);  // a planetoid's first person, level as he walks round
     toss_tick(mod);  // Crouch: Deadlocked's wrench toss
     const auto status = mod.play_status();
     const auto input = mod.input();
     const bool playing = status.phase == OPENRAC_PLAY_PLAYING && !raw_level(status.level);
     kbm_refresh(mod);
-    own_capture(mod, playing);  // (older OpenRAC)
-    // The controller's gyro, by OpenRAC's gyro settings or the mod's own (older OpenRAC): read every
-    // tick while a gyro is wanted, used or not.
-    gyro::GyroOptions gyro_options = openrac_input() ? kbm_gyro_options() : own_gyro_options();  // (older OpenRAC)
-    // Only where its turn is used: with OpenRAC's own gyro that is Modern's views (Standard's camera
-    // OpenRAC turns itself), and nowhere beside Steam Deck Pack (its gyro is the right stick already).
-    if ((openrac_input() && !s.modern) || others().steam_deck) gyro_options.enabled = false;
+    // The controller's gyro, by OpenRAC's gyro settings: read every tick while a gyro is wanted, used
+    // or not. Only where its turn is used: Modern's views (Standard's camera OpenRAC turns itself),
+    // and nowhere beside Steam Deck Pack (its gyro is the right stick already) or with OpenRAC's
+    // keyboard, mouse and gyro turned off.
+    gyro::GyroOptions gyro_options = kbm_gyro_options();
+    if (!openrac_input() || !s.modern || others().steam_deck) gyro_options.enabled = false;
     Look gyro_turn;
     bool gyro_read = gyro_poll(mod, gyro_options, gyro_turn.yaw, gyro_turn.pitch);
     // Another window in front, or OpenRAC's own menu up: no turn, as OpenRAC's gyro has none then.
@@ -256,8 +289,8 @@ void frame() {
     // the turret's Fire let go.
     const auto let_go = [] {
         s.stick_owned = false;
+        s.stick_x_owned = false;
         s.in_turret = false;
-        own_reset();  // (older OpenRAC)
     };
     if (!playing) {
         // A scene begun while the boom had him faded (in close) shows him whole.
@@ -295,6 +328,7 @@ void frame() {
     const bool here = mod_camera_here(mod, memory, camera);
     const Turret turret = turret_now(mod, memory);
     s.in_turret = turret.moby != 0;
+    s.turret_snivelak = turret.snivelak;
     const bool boom_view = s.modern && here && !aiming && !fp;
     // Ratchet shown whole wherever the boom is not the view (it fades him only when it is in close):
     // first person, aiming, Standard, and every camera of the game's.
@@ -302,6 +336,33 @@ void frame() {
     // Turrets aimed by the right stick, the mouse and the gyro: Modern's (Standard leaves every
     // camera, and every view, the game's).
     const bool turret_aim_on = s.in_turret && s.modern;
+    // OpenRAC's own mouse and gyro, in a camera not its follow or first-person one (a turret's), are
+    // the pad's right stick in the report the mod reads (it comes first): the side to side the tick's
+    // motion, the up and down HELD where they leave it (its Camera tilt "Stays"), past the stick's
+    // dead zone however small. Read as the stick's speed, that held tilt turned the turret on without
+    // end (reported on 0.3.1). The mouse and gyro turn the turret themselves (builtin_look); the
+    // stick's turn is the thumb's: the controller's own right stick where the mod's reader has it
+    // open (a controller with a gyro), so stick and gyro (or mouse) work together. Else, from the
+    // first motion of the mouse (captured) or while OpenRAC's gyro aims, the report's stick is theirs
+    // until he leaves the turret, and none turns it. (OpenRAC's gyro "while aiming": L2 or R2 held,
+    // as it reads them.)
+    if (!s.in_turret) {
+        s.turret_stick_theirs = false;
+    } else if (openrac_input() && !others().steam_deck) {
+        const bool mouse_moved_here = g_kbm.capture && input.raw().captured && mouse_moved;
+        const bool gyro_aims = (g_kbm.gyro == "always" || (g_kbm.gyro == "aiming" && s.raw_strafe))
+            && (gyro_read || !DEAD_AIM_GYRO_READER);  // (no reader: a gyro is taken to be there)
+        if (mouse_moved_here || gyro_aims) s.turret_stick_theirs = true;
+    }
+    if (turret_aim_on) {
+        float thumb_x, thumb_y;
+        if (reader_right_stick(thumb_x, thumb_y)) {
+            s.stick_x = thumb_x, s.stick_y = thumb_y;
+        } else if (s.turret_stick_theirs) {
+            s.stick_x = s.stick_y = 0.0f;
+        }
+    }
+    const bool turret_stick = turret_aim_on;
     // Where the mod turns the view itself with OpenRAC's mouse and gyro: the boom, and the first
     // person of Free Movement (OpenRAC's built-in drives that view through the right stick, which the
     // mod holds there for its own stick speed).
@@ -310,30 +371,36 @@ void frame() {
     // is the mod's, as the mouse and gyro are.
     const bool third_person = here && !aiming && !fp;
     s.stick_owned = s.modern && (third_person || (s.fp_active && fp));
+    // Hybrid with the game's camera up: its turn about up is the stick's at Dead Aim's Turn Speed, as
+    // the boom's is, so the two turn alike (the game sees the stick's x at rest; its y still tilts the
+    // game's camera the game's way).
+    s.stick_x_owned = s.style == Style::Hybrid && !s.modern && third_person && !s.in_turret && g_bot.bot == 0;
     float stick_yaw = 0, stick_pitch = 0;
     // The aim assist (Modern's third person and Aim Movement's first person): its weight first, for the
     // stick's friction, and the view's follow of the enemy.
     float track_yaw = 0, track_pitch = 0;
     assist_tick(mod, memory, camera, s.stick_owned && !s.in_turret, track_yaw, track_pitch);
     // In a turret the right stick (which the game leaves alone there) turns it, as Modern's camera.
-    if (s.stick_owned || turret_aim_on) modern_stick(mod, memory, stick_yaw, stick_pitch);
-    if (!s.stick_owned && !turret_aim_on) s.stick_yaw_rate = s.stick_pitch_rate = 0;
+    if (s.stick_owned || turret_stick || s.stick_x_owned) modern_stick(mod, memory, stick_yaw, stick_pitch);
+    if (!s.stick_owned && !turret_stick) s.stick_pitch_rate = 0;
+    if (!s.stick_owned && !turret_stick && !s.stick_x_owned) s.stick_yaw_rate = 0;
+    if (s.stick_x_owned) {
+        hybrid_turn(mod, memory, camera, stick_yaw);
+        stick_pitch = 0;  // (the game's tilt)
+    } else {
+        s.hybrid_goal_set = false;
+    }
     // What the mouse and gyro ask for this tick.
     // OpenRAC's "only while aiming": the game's aim (a strafe button held, or first person). Here the
     // player's Aim button held, or first person; the mod's lock-strafe, held with any weapon out, is
     // not aiming.
     const bool aiming_for_gyro = s.aim_held || fp || aiming || s.fp_active;
     // (With Steam Deck Pack, its mouse is already the right stick: none of it again here.)
-    const Look look = others().steam_deck ? Look{}
-                      : openrac_input()   ? builtin_look(input, mod_view, aiming_for_gyro, gyro_read, gyro_turn)
-                                          : own_look(input, gyro_read, gyro_turn);  // (older OpenRAC)
+    const Look look = others().steam_deck || !openrac_input() ? Look{}
+                                                              : builtin_look(input, mod_view, aiming_for_gyro, gyro_read, gyro_turn);
     if (openrac_input() && !others().steam_deck) s.builtin_turn = look.yaw;
     const float yaw = stick_yaw + track_yaw + look.yaw, pitch = stick_pitch + track_pitch + look.pitch;
     const bool moved = yaw != 0.0f || pitch != 0.0f;
-    // The game's own cameras (Standard's, Clank's, the robot's, the Glider's, a vehicle's, the aim
-    // camera): only the mod's own mouse and gyro work them, as OpenRAC's built-in does on builds that
-    // have one.
-    if (!openrac_input()) own_game_camera(mod, memory, camera, here, fp, aiming, boom_view, turret_aim_on, look);  // (older OpenRAC)
     if (turret_aim_on) {
         if (moved) turret_aim(memory, turret, yaw, pitch);
         return;

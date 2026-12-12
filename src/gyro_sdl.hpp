@@ -10,6 +10,9 @@
 
 namespace gyro {
 
+// A controller as the menu's models tell them apart.
+enum class PadKind { Other, DualSense, DualShock4, DualShock3, XboxSeries, Xbox360, SwitchPro, SteamController, SteamDeck };
+
 // All of it from the game's thread.
 class SdlReader {
 public:
@@ -30,6 +33,13 @@ public:
 
     // What there is to log since the last call.
     std::vector<std::string> news();
+    // The controllers this SDL has found (opened or not: by what SDL knows of each from its maker's
+    // and product's numbers, Steam Input's pad as the controller behind it), the one in use first,
+    // then the latest found. None while the reader has not started (no gyro wanted yet).
+    std::vector<PadKind> pads_found();
+    // The right stick of the controller in use (-1..1, x right, y down), as its thumb holds it: false
+    // with none open (it opens only controllers with a gyro) or the reader not started.
+    bool right_stick(float& x, float& y);
 
 private:
     struct Inside;

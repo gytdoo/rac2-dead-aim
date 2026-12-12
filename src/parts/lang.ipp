@@ -5,7 +5,7 @@
 // (tr, trf: "{0}" and on filled in); the game's own words for its things, as its own text has them
 // on the PAL disc (its weapons, gadgets, Quick Select, the camera's options), and its address to the
 // player (tu, du, tú, tu). The other games by the names they had there (Ratchet: Gladiator, Ratchet &
-// Clank 3). The text pages (older OpenRAC) stay English.
+// Clank 3). The text pages (the fallback where the page cannot be drawn) stay English.
 
 enum class Lang : std::uint8_t { En, Fr, De, Es, It };
 Lang g_lang = Lang::En;  // the drawn page's while it is drawn (LangScope), else English
@@ -62,10 +62,10 @@ std::string trf(const std::string& en, std::initializer_list<std::string> args) 
     return t;
 }
 
-// The game's text language (mod interface 1.35 and newer), else English.
+// The game's text language, else English.
 Lang game_lang(const openrac::Mod& mod) {
     const openrac_api& api = mod.api();
-    if (api.api_minor < 35 || api.size < offsetof(openrac_api, game_language) + sizeof(void*) || api.game_language == nullptr) return Lang::En;
+    if (api.game_language == nullptr) return Lang::En;
     char code[8] = {};
     if (api.game_language(code, sizeof code) <= 0) return Lang::En;
     const std::string c = code;

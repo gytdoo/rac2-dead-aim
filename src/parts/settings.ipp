@@ -12,8 +12,11 @@ enum class Lock { Off = 0, Weapon = 1, Always = 2 };
 constexpr const char* kLockValues[] = {"off", "weapon", "always"};
 constexpr const char* kLockNames[] = {"Off", "With weapon", "Always"};
 
-constexpr const char* kStyleValues[] = {"modern", "classic"};
-constexpr const char* kStyleNames[] = {"Modern", "Standard"};  // ("classic" kept as the value: saved settings)
+// Style: the Dead Aim camera always (Modern), the game's always (Standard), or the Dead Aim camera
+// while he strafes or aims and the game's otherwise (Hybrid).
+enum class Style { Modern = 0, Standard = 1, Hybrid = 2 };
+constexpr const char* kStyleValues[] = {"modern", "classic", "hybrid"};
+constexpr const char* kStyleNames[] = {"Modern", "Standard", "Hybrid"};  // ("classic" kept as the value: saved settings)
 // Position (Modern): Deadlocked's and Up Your Arsenal's boom, 6 from the eye (hero_camera_set,
 // docs/notes/rac4-camera-review.md 1.1; rac3-strafe-camera.md 1), or the game's own follow distance.
 constexpr const char* kDistanceValues[] = {"deadlocked", "standard"};
@@ -47,6 +50,10 @@ constexpr const char* kGameSpeedNames[] = {"Slow", "Medium", "Fast"};
 
 // Aim Movement: On (Aim switches view and he keeps moving) or Off (the game's aim).
 constexpr const char* kAimValues[] = {"free", "standard"};
+// Auto Target, left to right: Off, Standard (the game as it shipped), On (in first person too).
+constexpr const char* kTargetValues[] = {"off", "standard", "on"};
+constexpr const char* kTargetNames[] = {"Off", "Standard", "On"};
+constexpr int kTargetOff = 0, kTargetStandard = 1, kTargetOn = 2;
 constexpr const char* kAimNames[] = {"On", "Off"};
 // Turn Speed (Modern): Deadlocked's five speeds, their names kept as the saved values (older
 // settings stay as they were), and the steps between, 20 to 150 percent of its base speed.
@@ -81,15 +88,22 @@ constexpr AssistStep kAssistSteps[] = {
 constexpr int kAssistSteps_count = static_cast<int>(sizeof kAssistSteps / sizeof kAssistSteps[0]);
 constexpr int kAssistUya = 10, kAssistDeadlocked = 15;
 
-// Auto Gadgets (see its part, further down).
-enum class AutoTier { Off, Swingshot, All };
+// Gadgets (Auto Gadgets, see its part, further down): which gadgets equip themselves (All Auto, Auto
+// Swing: the Swingshot only, Auto No-Swing: all but it), none (Manual), or the d-pad's (D-Pad: each
+// direction a gadget, none by itself). In the menu's order; saved by their values.
+enum class AutoTier { All, Swingshot, NoSwing, Off, DPad };
 // Wrench/Crouch: Going Commando's own (Standard here); Deadlocked's (held on the run it never stops him); Joe Wrench
 // (Deadlocked's, and the wrench tossed in the air too, as Joebannerlord's Contextual Wrench throws it).
 enum class CrouchMode { Standard = 0, Deadlocked = 1, JoeWrench = 2 };
 constexpr const char* kCrouchValues[] = {"game", "deadlocked", "joe"};
 constexpr const char* kCrouchNames[] = {"Going Commando", "Deadlocked", "Joe Wrench"};
-constexpr const char* kAutoValues[] = {"off", "swingshot", "all"};
-constexpr const char* kAutoNames[] = {"Off", "Swingshot", "All"};
+// Strafe Jump: Going Commando's own (Standard here: a side or back flip while strafing at a full push) or
+// Deadlocked's (always the jump, its double jump after it).
+enum class StrafeJumpMode { Standard = 0, Deadlocked = 1 };
+constexpr const char* kStrafeJumpValues[] = {"game", "deadlocked"};
+constexpr const char* kStrafeJumpNames[] = {"Going Commando", "Deadlocked"};
+constexpr const char* kAutoValues[] = {"all", "swingshot", "noswing", "off", "dpad"};
+constexpr const char* kAutoNames[] = {"All Auto", "Auto Swing", "Auto No-Swing", "Manual", "D-Pad"};
 
 constexpr const char* kPageName = "Dead Aim";
 
@@ -164,6 +178,7 @@ struct State {
     strafe::Config config;
     Lock lock = Lock::Weapon;
     CrouchMode crouch = CrouchMode::Deadlocked;  // crouch (strafe::RunCrouch, the toss)
+    StrafeJumpMode strafe_jump = StrafeJumpMode::Deadlocked;  // strafe_jump (strafe::StrafeJump)
     strafe::RunCrouch run_crouch;
 
     bool has_page = false;
@@ -173,7 +188,8 @@ struct State {
     // The camera.
     gaddr camera = 0;
     std::uint32_t camera_loads = 0xFFFFFFFF;
-    bool modern = true;        // camera_style: the boom camera for every input (the gun aims where it looks)
+    Style style = Style::Hybrid;  // camera_style (Hybrid the default)
+    bool modern = false;       // the boom camera now, for every input (the gun aims where it looks): Modern, or Hybrid strafing
     // The center reticle's size, first and third person (not the target markers); 0 none of the
     // mod's (crosshair_shown).
     float crosshair_size = 0.3f;
@@ -181,6 +197,9 @@ struct State {
     std::vector<gaddr> blades;  // the Multi-Star's blades seen so far
     int blink = 0;  // the Pulse Rifle / Vaporizer overlay's counter (0..20)
     bool stick_owned = false;  // the mod reads the right stick in third person (the game sees it at rest)
+    bool stick_x_owned = false;
+    V3 hybrid_goal{0, 0, 0};  // the game's goal orbit as hybrid_turn left it last tick
+    bool hybrid_goal_set = false;  // Hybrid, the game's camera up: the stick's x is the mod's (the game sees it at rest)
     float stick_x = 0, stick_y = 0;  // the right stick, -1..1 (x right, y down)
     float stick_yaw_rate = 0, stick_pitch_rate = 0;  // radians a tick
     int camera_speed = kTurnNormal;  // Turn Speed: a step of kTurnSteps, Deadlocked's Normal by default
@@ -218,10 +237,29 @@ struct State {
     // ground as the up turns (a planetoid's), so the frame's own turning never turns the view.
     V3 boom_heading{1, 0, 0}, boom_heading_written{1, 0, 0};
     V3 boom_up{0, 0, 1};  // the up the headings were last taken in
+    // Hybrid's switch to the boom: taken from the picture as it was (take_picture), the game's look down
+    // then eased away over take_ease ticks.
+    bool take_picture = false;
+    int hybrid_off_for = 0;  // reports since Hybrid last wanted the boom (hybrid_pad)
+    bool take_yaw_set = false;
+    float take_yaw = 0.0f;
+    float take_drop = 0.0f;
+    int take_ease = 0;
+    // The moby the boom turns with (the one he stands on, or jumped from) and its class and heading
+    // (its rot.z) last tick.
+    gaddr carry_moby = 0;
+    std::int16_t carry_class = 0;
+    float carry_yaw = 0;
     std::uint8_t page_buttons = 0;
     bool aim_input = false;  // the game's aim button held in the last report
     // Aim with movement (Modern, Aim Movement: On): first person while the aim button is held.
     bool aim_move = true;
+    int auto_target = kTargetStandard;  // Auto Target (kTargetOff, kTargetStandard, kTargetOn)
+    // Auto Target: On, in first person: the moby its search found last tick and for how many ticks,
+    // the one locked, and the gun it is for.
+    gaddr fpl_seen = 0, fpl_lock = 0, fpl_gun = 0;
+    std::int16_t fpl_class = 0;  // the class fpl_lock was locked as
+    int fpl_ticks = 0;
     bool fp_want = false;      // the aim button held, on foot (from the pad)
     bool fp_active = false;    // the mod turned first person on
     bool tp_active = false;    // the mod turned the player's own first person off (Aim held)
@@ -229,6 +267,9 @@ struct State {
     gaddr backpack = 0;        // Clank on his back (faded with him), 0 not found
     std::uint32_t backpack_seek = 0;  // the tick he may be looked for again
     bool in_turret = false;    // manning a turret (frame), for the pad's Fire
+    bool turret_snivelak = false;      // that turret is Snivelak's (frame), for the pad's left stick
+    bool turret_stick_theirs = false;  // in this turret the right stick is OpenRAC's mouse and gyro (frame)
+    bool raw_strafe = false;   // L2 or R2 held on the pad as it came to the mod (OpenRAC's gyro "while aiming")
     float last_want = 1e9f;    // the room behind him the boom found last tick
     V3 fp_up{0, 0, 1};         // the up the game's first person was turned about last tick (first_person_carry)
     bool fp_refused = false;   // the game did not take it: the game's aim this press
@@ -269,6 +310,15 @@ struct State {
 
 State s;
 
+// Modern's settings in use: Modern, or Hybrid (Modern's whenever it strafes); the menus show them.
+bool modern_style() { return s.style != Style::Standard; }
+// Auto Target On's first-person lock let go (out of first person, out of the mod's aim, a new level).
+void forget_lock() {
+    s.fpl_seen = s.fpl_lock = s.fpl_gun = 0;
+    s.fpl_class = 0;
+    s.fpl_ticks = 0;
+}
+
 // Crosshair not Off: the center crosshairs are the mod's, in third person, and sized in first.
 bool crosshair_shown() { return s.crosshair_size >= 0.05f; }
 
@@ -301,9 +351,39 @@ struct Kbm {
     float gyro_dead_zone = 0.0f, gyro_smoothing = 3.0f;  // degrees a second, as its settings give them
     bool gyro_calibrate = true;
     std::string gyro_button = "none", gyro_button_action = "enable";
-    std::string strafe_bind = "ShiftLeft", r2_bind = "KeyR,MouseForward";  // L2's and R2's keys
+    // The play actions' binds the menu shows (kKbmActions'), each as OpenRAC's setting holds it
+    // ("KeyF,MouseMiddle": up to two names of openrac/keys.h).
+    std::string binds[14] = {"KeyW", "KeyS", "KeyA", "KeyD", "AltLeft", "Space", "MouseLeft", "MouseRight", "KeyF,MouseMiddle",
+                             "ControlLeft,KeyC", "ShiftLeft", "KeyV,MouseBack", "", "KeyR,MouseForward"};
 };
 Kbm g_kbm;
+// OpenRAC's play actions the menu's keyboard shows, by their settings' keys (its kbm.hpp kActions,
+// in the order of Kbm::binds), and the pad's button each presses in play (its buttons_for; the four
+// moves the left stick).
+enum KbmAction { kKbmForward, kKbmBack, kKbmLeft, kKbmRight, kKbmWalk, kKbmJump, kKbmFire, kKbmQuickSelect, kKbmWrench, kKbmCrouch,
+                 kKbmStrafe, kKbmFirstPerson, kKbmAim, kKbmR2, kKbmCount };
+constexpr const char* kKbmKeys[kKbmCount] = {"move_forward", "move_back", "move_left", "move_right", "walk", "jump", "fire",
+                                             "quick_select", "wrench", "crouch", "strafe", "first_person", "aim", "r2"};
+// An action's binds. (Test builds: DEAD_AIM_TEST_PAD=keys_left or keys_arrows, OpenRAC's Left-handed
+// and Arrow keys presets' instead, for pictures of the page as it is drawn for them.)
+const std::string& kbm_bind(int action) {
+#ifdef DEAD_AIM_TEST_CLOCK
+    if (const char* pad = std::getenv("DEAD_AIM_TEST_PAD"); pad != nullptr && pad[0] == 'k') {
+        static const std::string left[kKbmCount] = {"KeyI", "KeyK", "KeyJ", "KeyL", "AltRight", "Space", "MouseLeft", "MouseRight",
+                                                    "KeyH,MouseMiddle", "ControlRight,KeyN", "ShiftRight", "KeyU,MouseBack", "",
+                                                    "KeyY,MouseForward"};
+        static const std::string arrows[kKbmCount] = {"ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "AltRight", "Space", "MouseLeft",
+                                                      "MouseRight", "KeyF,MouseMiddle", "ControlRight,KeyC", "ShiftRight", "KeyV,MouseBack",
+                                                      "", "KeyR,MouseForward"};
+        const std::string which = pad;
+        if (which == "keys_left") return left[action];
+        if (which == "keys_arrows") return arrows[action];
+        static const Kbm defaults;
+        return defaults.binds[action];
+    }
+#endif
+    return g_kbm.binds[action];
+}
 constexpr float kRadiansPerPixel = 0.0015f;  // OpenRAC's mouse: a pixel's turn at sensitivity 1 (kbm::DirectLook)
 bool kbm_gyro_on() { return g_kbm.gyro == "always" || g_kbm.gyro == "aiming"; }
 
@@ -329,9 +409,8 @@ gyro::GyroOptions kbm_gyro_options() {
 bool g_builtin_input = false;
 bool g_builtin_known = false;
 
-// Who turns the camera from the mouse and the gyro: OpenRAC's built-in where the build has one,
-// else this mod's own mouse buttons, mouse camera and gyro (older OpenRAC), for builds before
-// OpenRAC had them. Once those are dropped, always OpenRAC's.
+// Whether OpenRAC's built-in keyboard, mouse and gyro are there to turn the camera (every build
+// Dead Aim loads on has them; false only while they are not found, or turned off).
 bool openrac_input() {
     return g_builtin_input;
 }
@@ -357,20 +436,9 @@ constexpr std::int16_t kSpiderBotClass = 0xB58, kTurretSpiderBotClass = 0xE79;
 // The game's first person showing (further down, with its view).
 bool first_person_on(const openrac::Mod& mod, const openrac::Memory& memory);
 void game_font_tick(const openrac::Mod& mod, const openrac::Memory& memory);
+void figures_tick(const openrac::Mod& mod, const openrac::Memory& memory);
 void set_camera_invert(int i);
 
-// The mod's own mouse and gyro (older OpenRAC): their part, "Older OpenRAC: the mod's own mouse and
-// gyro", further down.
-void own_read_config(const openrac::Mod& mod);
-void own_restore_defaults();
-void own_reset();
-void own_capture(const openrac::Mod& mod, bool playing);
-gyro::GyroOptions own_gyro_options();
-std::uint32_t own_mouse_buttons(const openrac::Mod& mod);
-void own_pad_stick(std::uint8_t* report, int size);
-Look own_look(const openrac::Input& input, bool gyro_read, Look gyro);
-void own_game_camera(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, bool here, bool fp,
-                     bool aiming, bool boom_view, bool turret_aim, Look look);
 
 // Other mods Dead Aim makes room for, found once the game plays (before then, looked for each time):
 // where both want the same thing, the other mod's way is kept and Dead Aim's steps aside.
@@ -420,6 +488,7 @@ int index_of(const char* const (&values)[N], const std::string& value, int fallb
 }
 
 void set_modern(bool modern);
+void set_style(Style style);
 
 void read_config(const openrac::Mod& mod) {
     s.lock = static_cast<Lock>(index_of(kLockValues, mod.setting<std::string>("lock_mode"), static_cast<int>(Lock::Weapon)));
@@ -431,13 +500,15 @@ void read_config(const openrac::Mod& mod) {
         s.config.l3 = l3.empty() ? strafe::Config{}.l3 : strafe::action_from_value(l3);
     }
     s.crouch = static_cast<CrouchMode>(index_of(kCrouchValues, mod.setting<std::string>("crouch"), 1));
+    s.strafe_jump = static_cast<StrafeJumpMode>(index_of(kStrafeJumpValues, mod.setting<std::string>("strafe_jump"), 1));
     g_auto.tier =
         static_cast<AutoTier>(index_of(kAutoValues, mod.setting<std::string>("auto_gadgets"), static_cast<int>(AutoTier::All)));
-    const bool modern = index_of(kStyleValues, mod.setting<std::string>("camera_style"), 0) == 0;
-    if (modern != s.modern) set_modern(modern);
+    const Style style = static_cast<Style>(index_of(kStyleValues, mod.setting<std::string>("camera_style"), static_cast<int>(Style::Hybrid)));
+    if (style != s.style) set_style(style);
     s.crosshair_size = std::clamp(static_cast<float>(mod.setting<double>("crosshair_size")), 0.0f, 1.5f);
     s.crosshair_first_person = mod.setting<bool>("crosshair_first_person");
     s.aim_move = index_of(kAimValues, mod.setting<std::string>("aim_control"), 0) == 0;
+    s.auto_target = index_of(kTargetValues, mod.setting<std::string>("auto_target"), kTargetStandard);
     s.camera_speed = kTurnNormal;
     {
         const std::string v = mod.setting<std::string>("camera_speed");
@@ -456,5 +527,4 @@ void read_config(const openrac::Mod& mod) {
     }
     s.camera_invert = index_of(kInvertValues, mod.setting<std::string>("camera_invert"), 3);
     s.distance_style = index_of(kDistanceValues, mod.setting<std::string>("camera_distance"), 0);
-    own_read_config(mod);  // (older OpenRAC)
 }

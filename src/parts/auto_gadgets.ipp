@@ -30,7 +30,7 @@ constexpr BootData kHeroBlocked = kHero + 0x22BC;         // u8: equip requests 
 constexpr BootData kHeroTucked = kHero + 0x22BF;          // u8: the item tucked away
 constexpr BootData kHeroRequest = kHero + 0x22C8;         // s32: the item asked for (ApplyHeroEquipmentRequest)
 constexpr BootData kHeroChosen = kHero + 0x22E4;          // s32: the item chosen for the hand
-// g_menu_choice_table[0] (s32, the same on the three discs): the item Circle draws from the wrench.
+// g_menu_choice_table[0] (s32; a boot address, moved with the disc as every BootData is): the item Circle draws from the wrench.
 constexpr BootData kMenuChoice{0x001A7398};
 constexpr ByDisc kOwned{0x001A7AF8, 0x001A7B00, 0x001A7B80};       // u8 an item: owned
 constexpr int kAutoTimeout = 100;  // ticks for the game to answer an equip (Joe's and glawks')
@@ -51,17 +51,28 @@ struct GadgetInfo {
     const char* name;
     int item;
     std::int16_t hand;  // its moby's class, in his hand
-    AutoTier tier;      // the setting that has it
 };
 constexpr GadgetInfo kGadgets[] = {
-    {"", 0, 0, AutoTier::Off},
-    {"Swingshot", 13, kSwingshotClass, AutoTier::Swingshot},
-    {"Dynamo", 36, 0x825, AutoTier::All},
-    {"Tractor Beam", 46, 0xBC, AutoTier::All},
-    {"Thermanator", 39, 0xFB0, AutoTier::All},
-    {"Hypnomatic", 55, kHypnomaticClass, AutoTier::All},
+    {"", 0, 0},
+    {"Swingshot", 13, kSwingshotClass},
+    {"Dynamo", 36, 0x825},
+    {"Tractor Beam", 46, 0xBC},
+    {"Thermanator", 39, 0xFB0},
+    {"Hypnomatic", 55, kHypnomaticClass},
 };
 const GadgetInfo& gadget_info(Gadget g) { return kGadgets[static_cast<int>(g)]; }
+
+// Whether the Gadgets setting has `g` equip itself: All Auto every one, Auto Swing the Swingshot,
+// Auto No-Swing all but it; Manual and D-Pad none.
+bool auto_takes(AutoTier tier, Gadget g) {
+    switch (tier) {
+        case AutoTier::All: return true;
+        case AutoTier::Swingshot: return g == Gadget::Swingshot;
+        case AutoTier::NoSwing: return g != Gadget::Swingshot;
+        default: return false;
+    }
+}
+bool auto_on(AutoTier tier) { return tier == AutoTier::All || tier == AutoTier::Swingshot || tier == AutoTier::NoSwing; }
 
 // The Swingshot's targets, as the game's three finders leave them (> 0 one in reach): a swing node
 // (class 0x2F6), a node that pulls him to it (0x323), a blue target (0x99D).
@@ -635,7 +646,7 @@ bool auto_begin(const openrac::Mod& mod, const openrac::Memory& memory, bool jum
     gaddr target = 0;
     bool listed = true;
     int count = 0;
-    const auto wanted = [&](Gadget g) { return a.tier >= gadget_info(g).tier && item_owned(mod, memory, gadget_info(g).item); };
+    const auto wanted = [&](Gadget g) { return auto_takes(a.tier, g) && item_owned(mod, memory, gadget_info(g).item); };
     const auto take = [&](Gadget g, gaddr t, bool l) {
         if (gadget_info(g).item == item) count = 99;  // in hand already: the game's
         ++count;
@@ -695,7 +706,7 @@ void auto_pad(std::uint8_t* report, int size, strafe::Gate gate) {
         a.deferred = others().auto_gadgets;
         if (a.deferred) mod.info("auto gadget: Joebannerlord's Auto Gadgets is loaded: ours is off, so the two never both switch");
     }
-    if (a.tier == AutoTier::Off || a.deferred || gate == strafe::Gate::Off) {
+    if (!auto_on(a.tier) || a.deferred || gate == strafe::Gate::Off) {
         const bool capturing = a.gadget == Gadget::Hypnomatic && hypno_capturing(memory, a.target);
         if (!capturing && (a.phase == AutoPhase::Equipping || a.phase == AutoPhase::Replay || a.phase == AutoPhase::Active)) {
             auto_cancel(memory, "a menu or a scene");
@@ -983,4 +994,82 @@ void auto_frame() {
         case AutoPhase::Capture:
             break;
     }
+}
+
+// ---------------------------------------------------------------------------------------------
+// D-Pad: the gadgets on the d-pad
+// ---------------------------------------------------------------------------------------------
+//
+// The Gadgets setting's D-Pad: none equips itself; on foot in play the d-pad is the gadgets' (the
+// game sees it up: it walks him otherwise), Up the Dynamo, Right the Tractor Beam, Down the
+// Swingshot, Left the Thermanator. A fresh press asks for its gadget; pressed with that gadget in
+// hand (or asked for), the weapon or wrench he held last comes back, not a gadget before it
+// (strafe::dpad_item). Asked for as Auto Gadgets asks (kHeroRequest), and as it does, the wrench's
+// menu choice (what Fire draws from it) put back once the gadgets are put away.
+
+constexpr Gadget kDpadGadgets[4] = {Gadget::Dynamo, Gadget::Tractor, Gadget::Swingshot, Gadget::Thermanator};
+
+struct DpadGadgets {
+    strafe::DpadPresses presses;
+    int last = 0;                  // the weapon or wrench last live in his hand
+    int asked = 0;                 // the gadget the d-pad put in hand last (0 none, or put away)
+    bool came = false;             // ... seen in his hand since (or another of the d-pad's)
+    int ticks = 0;                 // ... the ticks since it was asked for
+    std::int32_t menu_choice = 0;  // the menu's choice before the d-pad's gadgets
+};
+DpadGadgets g_dpad;
+
+bool dpad_on() { return g_auto.tier == AutoTier::DPad && !g_auto.deferred && !others().auto_gadgets; }
+
+// A report on its way to the game (the player's buttons mapped). `on_foot`: Ratchet in play on foot,
+// the pad his (the d-pad then the gadgets').
+void dpad_pad(std::uint8_t* report, int size, bool on_foot) {
+    DpadGadgets& d = g_dpad;
+    if (!dpad_on()) {
+        d.presses.hold_all(report, size);
+        d.asked = 0;
+        return;
+    }
+    const openrac::Mod& mod = *s.mod;
+    const auto memory = mod.memory();
+    const int hand = hand_item(memory);
+    const bool armed = hand != 0 && (is_weapon(hand) || hand == kWrenchItem);  // a weapon or the wrench, live
+    if (armed) d.last = hand;
+    const std::int32_t request = memory.read<std::int32_t>(kHeroRequest);
+    if (d.asked != 0) {
+        ++d.ticks;
+        for (const Gadget g : kDpadGadgets) d.came = d.came || hand == gadget_info(g).item;
+    }
+    // The gadgets put away (one came, or never will: a weapon or the wrench in hand, nothing asked
+    // for): Fire from the wrench draws what it drew before them, not a gadget (nor the wrench, where
+    // asking for it put that).
+    if (d.asked != 0 && (d.came || d.ticks > 60) && armed && request == 0) {
+        const std::int32_t choice = memory.read<std::int32_t>(kMenuChoice);
+        bool gadget = choice == kWrenchItem;
+        for (const Gadget g : kDpadGadgets) gadget = gadget || choice == gadget_info(g).item;
+        if (gadget && choice != d.menu_choice) memory.write<std::int32_t>(kMenuChoice, d.menu_choice);
+        d.asked = 0;
+    }
+    if (!on_foot) {
+        d.presses.hold_all(report, size);
+        return;
+    }
+    const int way = d.presses.step(report, size);
+    strafe::hide_dpad(report, size);
+    if (way < 0) return;
+    const GadgetInfo& info = gadget_info(kDpadGadgets[way]);
+    // (What he has: asked for, else in hand, else the item the hand holds as it changes.)
+    const int now = request != 0 ? request : hand != 0 ? hand : memory.read<std::int32_t>(kHeroItem);
+    const int last = d.last != 0 && item_owned(mod, memory, d.last) ? d.last : 0;
+    const int want = strafe::dpad_item(info.item, now, last, kWrenchItem);
+    if (!item_owned(mod, memory, want) || !can_equip(mod, memory)) {
+        auto_log(std::string("d-pad: ") + info.name + (item_owned(mod, memory, want) ? " (he can't take it now)" : " (not owned)"));
+        return;
+    }
+    if (want == info.item) {
+        if (d.asked == 0) d.menu_choice = memory.read<std::int32_t>(kMenuChoice), d.came = false;
+        d.asked = info.item, d.ticks = 0;
+    }
+    memory.write<std::int32_t>(kHeroRequest, want);
+    auto_log(std::string("d-pad: item ") + std::to_string(want) + (want == info.item ? "" : " back") + " (item " + std::to_string(now) + " before)");
 }

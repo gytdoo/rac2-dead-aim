@@ -45,6 +45,106 @@ Report run(std::uint8_t high, const Config& config, Gate gate = Gate::Active) {
 
 }  // namespace
 
+// Gadgets on the d-pad: a direction asks for its gadget; again with it in hand (or asked for), the
+// weapon or wrench held last, never a gadget before it; presses one at a time, a held one once.
+void dpad_tests() {
+    constexpr int kWrench = 10, kGun = 30, kDynamo = 36, kTractor = 46, kSwing = 13, kTherm = 39;
+    check(dpad_item(kDynamo, kGun, kGun, kWrench) == kDynamo, "dpad: Up with a gun in hand: the Dynamo");
+    check(dpad_item(kDynamo, kDynamo, kGun, kWrench) == kGun, "dpad: Up again: the gun back");
+    // Up, Left, Left: the gun, not the Dynamo (the last weapon or wrench is kept through gadgets).
+    int last = kGun, now = kGun;
+    now = dpad_item(kDynamo, now, last, kWrench);
+    check(now == kDynamo, "dpad: Up: the Dynamo");
+    now = dpad_item(kTherm, now, last, kWrench);
+    check(now == kTherm, "dpad: Left with the Dynamo in hand: the Thermanator");
+    now = dpad_item(kTherm, now, last, kWrench);
+    check(now == kGun, "dpad: Left again: the gun, not the Dynamo");
+    check(dpad_item(kSwing, kSwing, 0, kWrench) == kWrench, "dpad: none held before: the wrench");
+    check(dpad_item(kTractor, kSwing, kWrench, kWrench) == kTractor, "dpad: Right with the Swingshot in hand: the Tractor Beam");
+    check(dpad_item(kSwing, kSwing, kWrench, kWrench) == kWrench, "dpad: the wrench before: the wrench back");
+
+    DpadPresses presses;
+    Report r = report(0, kUp);
+    check(presses.step(r.data(), kFullReport) == -1, "dpad: held at load: no press");
+    r = report();
+    check(presses.step(r.data(), kFullReport) == -1, "dpad: let go: none");
+    r = report(0, kUp);
+    check(presses.step(r.data(), kFullReport) == 0, "dpad: Up pressed: way 0");
+    check(presses.step(r.data(), kFullReport) == -1, "dpad: Up held: once");
+    r = report(0, kUp | kLeft);
+    check(presses.step(r.data(), kFullReport) == 3, "dpad: Left too: way 3");
+    r = report(0, kRight | kDown);
+    check(presses.step(r.data(), kFullReport) == 1, "dpad: Right and Down together: Right first");
+    check(presses.step(r.data(), kFullReport) == 2, "dpad: then Down");
+    check(presses.step(r.data(), kFullReport) == -1, "dpad: both held: no more");
+    r = report();
+    presses.step(r.data(), kFullReport);
+    r = report(0, kDown);
+    presses.hold_all(r.data(), kFullReport);
+    check(presses.step(r.data(), kFullReport) == -1, "dpad: held through a menu: no press");
+    check(presses.step(nullptr, 0) == -1, "dpad: no report: none");
+
+    r = report(kCross, kUp | kLeft | kStart);
+    r[kUpPressure] = 200, r[kLeftPressure] = 90, r[kCrossPressure] = 150;
+    hide_dpad(r.data(), kFullReport);
+    check(!down_low(r, kUp) && !down_low(r, kLeft) && r[kUpPressure] == 0 && r[kLeftPressure] == 0, "dpad hidden: up, pressures none");
+    check(down_low(r, kStart) && down(r, kCross) && r[kCrossPressure] == 150, "dpad hidden: the rest kept");
+    std::uint8_t digital[2] = {static_cast<std::uint8_t>(~kRight), 0xFF};
+    hide_dpad(digital, 2);
+    check(digital[kButtonsLow] == 0xFF, "dpad hidden: a digital report");
+}
+
+// Strafe Jump: Deadlocked. For a while after Jump comes down, while armed, the left stick the game
+// reads is kept under its flip's 0.9, its direction and its zero axes kept; otherwise untouched.
+void strafe_jump_tests() {
+    const auto read = [](const Report& r) { return game_stick_push(game_stick(r[kLeftStickX]), game_stick(r[kLeftStickY])); };
+    check(game_stick(0x80) == 0.0f && game_stick(0xFF) == 1.0f && game_stick(0x00) == -1.0f && game_stick(0x7F + 0x30 + 0x26) > 0.49f,
+          "strafe jump: the game's reading of a stick byte");
+    for (const auto& [sx, sy] : std::array<std::pair<int, int>, 5>{{{0xFF, 0x80}, {0x00, 0x80}, {0x80, 0xFF}, {0xFF, 0xFF}, {0x10, 0xF0}}}) {
+        StrafeJump j;
+        Report r = report(kCross);
+        r[kLeftStickX] = static_cast<std::uint8_t>(sx), r[kLeftStickY] = static_cast<std::uint8_t>(sy);
+        const float x0 = game_stick(r[kLeftStickX]), y0 = game_stick(r[kLeftStickY]);
+        check(j.step(r.data(), kFullReport, true), "strafe jump: a full push with Jump down is kept under");
+        const float x = game_stick(r[kLeftStickX]), y = game_stick(r[kLeftStickY]);
+        check(read(r) <= StrafeJump::kMost && read(r) > 0.8f, "strafe jump: kept just under the flip's 0.9");
+        check((x == 0) == (x0 == 0) && (y == 0) == (y0 == 0) && x * x0 >= 0 && y * y0 >= 0, "strafe jump: its direction and zero axes kept");
+        check(std::fabs(std::atan2(y, x) - std::atan2(y0, x0)) < 0.05f, "strafe jump: the same way");
+    }
+    {
+        StrafeJump j;
+        Report r = report(kCross);
+        r[kLeftStickX] = 0xFF;
+        check(!j.step(r.data(), kFullReport, false), "strafe jump: not armed (not strafing): untouched");
+        check(r[kLeftStickX] == 0xFF, "strafe jump: not armed: the byte as it was");
+    }
+    {   // Held ready for kWindow reports from the press (Jump still held), then the whole stick again.
+        StrafeJump j;
+        int kept = 0;
+        for (int i = 0; i < 20; ++i) {
+            Report r = report(kCross);
+            r[kLeftStickX] = 0x00;
+            kept += j.step(r.data(), kFullReport, true) ? 1 : 0;
+        }
+        check(kept == StrafeJump::kWindow, "strafe jump: kept for the press's window only, held or not");
+        Report r = report(0);
+        r[kLeftStickX] = 0x00;
+        check(!j.step(r.data(), kFullReport, true) && r[kLeftStickX] == 0x00, "strafe jump: no new press: the whole stick");
+        r = report(kCross);
+        r[kLeftStickX] = 0x00;
+        check(j.step(r.data(), kFullReport, true), "strafe jump: a new press: kept again");
+    }
+    {   // A push already under it, or a digital report: untouched.
+        StrafeJump j;
+        Report r = report(kCross);
+        r[kLeftStickX] = 0x7F + 0x30 + 0x30;
+        check(!j.step(r.data(), kFullReport, true) && r[kLeftStickX] == 0x7F + 0x30 + 0x30, "strafe jump: a smaller push untouched");
+        StrafeJump d;
+        std::uint8_t two[2] = {0xFF, static_cast<std::uint8_t>(~kCross)};
+        check(!d.step(two, 2, true), "strafe jump: a digital report untouched");
+    }
+}
+
 // Crouch: Deadlocked. Held back on the run for as long as it is held; Cross or the game's throw take
 // it; stopping gives it; a tap is given late; the toss spends it.
 void run_crouch_tests() {
@@ -159,7 +259,7 @@ void remote_bot_tests() {
         check(only(sp, kCircle), "spiderbot: the Wrench button blows it up");
         Report st = report(kSquare);
         const std::uint8_t held_before[2] = {kSquare, 0};
-        remote_bot(st.data(), kFullReport, wrench_on_r1, true, 0, held_before);
+        remote_bot(st.data(), kFullReport, wrench_on_r1, true, held_before);
         check(!down(st, kCross) && !down(st, kCircle) && !down(st, kSquare), "tankbot: Square held from the throw charges nothing");
     }
     const Report w = run(kTriangle, true);
@@ -177,11 +277,11 @@ void remote_bot_tests() {
     // Held since before the steering began.
     Report h = report(kL1 | kL2 | kCross);
     const std::uint8_t stale[2] = {static_cast<std::uint8_t>(kL1 | kL2 | kCross), 0};
-    const RemoteHeld held_on = remote_bot(h.data(), kFullReport, c, false, 0, stale);
+    const RemoteHeld held_on = remote_bot(h.data(), kFullReport, c, false, stale);
     check(!down(h, kCircle) && held_on.aim, "spiderbot: Jump held from the throw does not blow it up, Aim held goes on");
     Report h2 = report(kL1 | kR1);
     const std::uint8_t stale2[2] = {kL1, 0};
-    remote_bot(h2.data(), kFullReport, c, false, 0, stale2);
+    remote_bot(h2.data(), kFullReport, c, false, stale2);
     check(down(h2, kCircle), "spiderbot: Crouch pressed afresh beside a held Jump does");
 }
 
@@ -248,15 +348,15 @@ void throw_and_robot_strafe_tests() {
         check(!down(r, kL2) && !down(r, kL1), "robot strafe buttons: Hold to strafe held lets it go (no aim)");
         Latches latches;
         Report a = report(kR1);
-        rewrite(a.data(), kFullReport, robot, Gate::Active, 0, &latches);
+        rewrite(a.data(), kFullReport, robot, Gate::Active, &latches);
         check(!down(a, kL2) && !down(a, kR1), "robot strafe buttons: Toggle strafe pressed switches it off, no R1");
         Report b = report();
-        rewrite(b.data(), kFullReport, robot, Gate::Active, 0, &latches);
+        rewrite(b.data(), kFullReport, robot, Gate::Active, &latches);
         check(!down(b, kL2), "robot strafe buttons: off it stays when let go");
         Report c = report(kR1);
-        rewrite(c.data(), kFullReport, robot, Gate::Active, 0, &latches);
+        rewrite(c.data(), kFullReport, robot, Gate::Active, &latches);
         Report d = report();
-        rewrite(d.data(), kFullReport, robot, Gate::Active, 0, &latches);
+        rewrite(d.data(), kFullReport, robot, Gate::Active, &latches);
         check(down(d, kL2), "robot strafe buttons: the next press switches it back on");
         robot.actions = {Action::Jump, Action::Aim, Action::Crouch, Action::Fire};  // no strafe button
         r = run(kR1, robot);
@@ -315,6 +415,8 @@ int main() {
     passed_shoulder_tests();
     throw_and_robot_strafe_tests();
     run_crouch_tests();
+    strafe_jump_tests();
+    dpad_tests();
     toss_tests();
     const Config stock = stock_config();
     const Config defaults{};
@@ -372,7 +474,7 @@ int main() {
         const auto step = [&](std::uint8_t high, bool l3) {
             Report r = report(high);
             if (l3) r[kButtonsLow] = static_cast<std::uint8_t>(r[kButtonsLow] & ~kL3);
-            rewrite(r.data(), kFullReport, c, Gate::Active, 0, &latches);
+            rewrite(r.data(), kFullReport, c, Gate::Active, &latches);
             return r;
         };
         check(!down(step(0, false), kL1), "aim on/off: off at first");
@@ -385,7 +487,7 @@ int main() {
               "strafe on/off: pressed, switched off, and stays off when let go");
         check(down(step(kR2, false), kL2), "strafe on/off: pressed again, strafing");
         Report m = report();
-        rewrite(m.data(), kFullReport, c, Gate::Off, 0, &latches);
+        rewrite(m.data(), kFullReport, c, Gate::Off, &latches);
         check(!latches.aim, "aim on/off: let go in a menu");
     }
     {   // The on/off buttons across a menu (Gate::Off): one held through it, or pressed in it and still
@@ -397,7 +499,7 @@ int main() {
         const auto step = [&](std::uint8_t high, bool l3, Gate gate = Gate::Active) {
             Report r = report(high);
             if (l3) r[kButtonsLow] = static_cast<std::uint8_t>(r[kButtonsLow] & ~kL3);
-            rewrite(r.data(), kFullReport, c, gate, 0, &latches);
+            rewrite(r.data(), kFullReport, c, gate, &latches);
             return r;
         };
         check(!down(step(kR2, false), kL2), "on/off across a menu: Strafe switched off in play");
@@ -422,16 +524,13 @@ int main() {
         Latches latches;
         Report a = report(kR2);
         a[kButtonsLow] = static_cast<std::uint8_t>(a[kButtonsLow] & ~kL3);
-        rewrite(a.data(), kFullReport, c, Gate::Active, 0, &latches);
+        rewrite(a.data(), kFullReport, c, Gate::Active, &latches);
         check(latches.strafe && latches.aim && !down(a, kL2) && down(a, kL1), "rebinding: both switched on (strafe off, aiming)");
         c.actions[kShoulderR2] = Action::Fire;  // the buttons changed in the launcher, mid-play
         c.l3 = Action::Throw;
         Report b = report();
-        rewrite(b.data(), kFullReport, c, Gate::Active, 0, &latches);
+        rewrite(b.data(), kFullReport, c, Gate::Active, &latches);
         check(!latches.strafe && !latches.aim && down(b, kL2) && !down(b, kL1), "rebinding: no button for them left, both off");
-        c.mouse[kMouseMiddle] = Action::ToggleStrafe;  // (the mod's own mouse: an input like the others)
-        rewrite(b.data(), kFullReport, c, Gate::Active, kMouseButtonInfo[kMouseMiddle].bit, &latches);
-        check(latches.strafe, "rebinding: a mouse button set to it switches it");
         c.passed = static_cast<std::uint8_t>(1u << kShoulderR2);
         c.actions[kShoulderR2] = Action::ToggleAim;
         check(!c.has(Action::ToggleAim), "has: a shoulder another mod takes is not the mod's");
@@ -491,21 +590,7 @@ int main() {
         Report r = run(kR2 | kL1, defaults, Gate::Off);
         check(down(r, kR2) && down(r, kL1) && !down(r, kCircle) && !down(r, kCross), "off: raw");
     }
-    {   // The mod's own mouse buttons (older OpenRAC): left fires, right swings the wrench, only in play.
-        Report r = report();
-        rewrite(r.data(), kFullReport, defaults, Gate::Active, kMouseButtonInfo[kMouseLeft].bit);
-        check(down(r, kCircle) && r[kCirclePressure] == 0xFF, "left click fires");
-        r = report();
-        rewrite(r.data(), kFullReport, defaults, Gate::Active, kMouseButtonInfo[kMouseRight].bit);
-        check(down(r, kSquare), "right click swings the wrench");
-        r = report();
-        rewrite(r.data(), kFullReport, defaults, Gate::Off, kMouseButtonInfo[kMouseLeft].bit);
-        check(!down(r, kCircle), "no click in menus");
-        r = report();
-        rewrite(r.data(), kFullReport, defaults, Gate::Active, 0);
-        check(!down(r, kCircle) && !down(r, kSquare), "no mouse: nothing");
-    }
-    {   // A shoulder set to Wrench, or to Nothing, which only the mouse buttons offer (older OpenRAC).
+    {   // A shoulder set to Wrench, or to Nothing (the menu offers Nothing for L3 only).
         Config c = defaults;
         c.actions[kShoulderL1] = Action::Wrench;
         c.actions[kShoulderR1] = Action::None;
