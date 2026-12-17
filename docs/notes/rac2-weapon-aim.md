@@ -57,9 +57,8 @@ projectile_spawn_targeted v1 0x3AB9C0 / v2 0x3ACE00, L00_003AB9C0-g8.c:125-145):
 Others: Seeker (hero_fire_effect_from_facing v1 0x3AB8B8 / v2 0x3ACCF0): state 29 camera forward, else +0x760,
 then homes on +0xBF8; the seeker projectile also searches 360 deg / 8 u around itself. Blitz (v1 0x3A53E8 /
 v2 0x3A6818, L00_003A53E8-g16.c:188-197): fires along +0x760, overwriting +0x760/+0x730 toward +0xBF8.
-Many more read +0x760 (minirocket, spread, lock-on, megarocket, SpawnAimedProjectile...; full v2 reader list in
-a scan of the references (not kept),
-which may be cleaned up). H
+Many more read +0x760 (minirocket, spread, lock-on, megarocket, SpawnAimedProjectile...; the full v2 reader
+list came from a scan that was not kept). H
 
 Auto-aim (cone) selection: SelectBestTargetInCone (boot 0x2AF580; L00 v1 0x324528 / v2 0x3257A0;
 src/game/002AF580-qcopy.c): a yaw box and a pitch box around `direction` (not a true cone), limit eased from
@@ -71,7 +70,8 @@ mask 18. Callers: H
 - weapon_update_target_lock (v1 0x3B6158 / v2 0x3B7598): same axis, 35 -> 10 deg yaw, 45 -> 20 deg pitch, 30 u.
 - Seeker/charged-beam style (L00_003A0F30-lock.c:121-140): axis = +0x760, 18/17 deg at 75 u (4 deg in state 29).
 - Bomb Glove (v1 0x397E60 / v2 0x399290, L00_0038F178.c:412): axis = +0x760, 22.5/45 deg, 11.1 u.
-Note the convention: vec_build_spherical_offset is (cos y cos p, sin y cos p, sin p): **+pitch = up**.
+Note the convention of +0x774: **+ = down**. The game's own aim (state 29) writes it so: looking down, +0x774 =
++32.2 deg with +0x760's z at -0.53, that is +0x774 = -asin(D.z) (measured in play, 2026-12-16).
 In 3rd person +0x774 is the hero's pitch (~0), so the vertical box is centered on the horizon.
 
 Lobbed (CalculateAimedLaunchVelocity, v1 L00 0x37CEE8 / v2 0x37E328, src/game/002FDF40-g8.c:56-90; Bomb Glove,
@@ -87,7 +87,7 @@ Do NOT set +0x1500 or +0x22B5 (H for the mechanism, M for how bad it looks):
   back to the hand. Lancer also drops its auto-aim. It would glitch every tick.
 - +0x22B5 hides Ratchet and his items (hero_set_objects_flag_bit, L00_002A6DD0.c:114) and, in states 1/29,
   snaps his yaw to the camera (L00_002BA7D8.c:585-590). It is first-person only.
-Neither pitches the upper body. Vanilla 3rd person has no free upper-body aim: only UpdateHeroAutoAimAngles
+Neither pitches the upper body. As the game shipped, 3rd person has no free upper-body aim: only UpdateHeroAutoAimAngles
 turning the torso to +0xBF8 (yaw +-59, pitch -25..+35 deg; attach block +0x1C8 yaw / +0x114 pitch) and the head.
 
 Recommended write set, each on_frame (after the tick; the next tick's weapon update reads it, then
@@ -95,12 +95,14 @@ hero_update_items_frame overwrites it): M-H
 - M = muzzle estimate: held gun moby (*(hero+0x1220)) +0x10, or hero pos + up*~1.0.
 - P = crosshair point (section 4). D = normalize(P - M) (fallback camera forward).
 - hero+0x760 = (D, 0): straight shots, Blitz, seekers' launch, and the assist axis of Seeker/beam/Bomb Glove.
-- hero+0x778 = atan2(D.y, D.x), hero+0x774 = asin(D.z) (+ = up): Lancer and weapon_update_target_lock assist
-  cones now follow the crosshair, vertically too (keeps auto-aim, centered on the reticle, like UYA).
-- Leave +0x730..+0x750 as the game wrote them (they also orient muzzle effects); the mod's strafe already turns
-  the hero to the camera yaw, so lobbed weapons go the right way at max reach. Writing a pitched row0 would aim
-  the lob at src + max*D (beyond P when P is near); crosshair-accurate lobbing needs the L1 branch, which can't
-  be faked without entering hero state 1.
+- hero+0x778 = atan2(D.y, D.x), hero+0x774 = -asin(D.z) (+ = down, as the game writes it): Lancer and
+  weapon_update_target_lock assist cones now follow the crosshair, vertically too (keeps auto-aim, centered on the
+  reticle, like UYA).
+- Leave +0x730..+0x750 as the game wrote them for straight shots (they also orient muzzle effects). Lobbed weapons
+  are steered through row0 instead: pointed at where the arc through P meets the weapon's max reach, the game's own
+  throw passes through P (rac2-lobbed-aim-reticle.md A4; the mod's `lob_row`, src/parts/aim.ipp). Weapons that fire
+  along the basis (the Blitz, the Tesla Claw, the Sheepinators) have it turned whole to the aim
+  (rac2-aim-pitch-limits.md).
 - Just-in-time alternative: `rac2.weapon.take_ammo` (weapon_spend_ammo v1 0x2D3F30 / v2 0x2D42D0) runs inside
   most weapons' fire path right before the shot spawns, after the gun is on the hand: write +0x760 there with
   the exact gun position. Not every weapon spends before spawning (Bomb Glove spends, spawns 20 ticks later).
@@ -115,8 +117,8 @@ crates of g_target_l00_list (level 0: v1.01 0x1FACE0, v2.00 0x1FAC60, PAL 0x1FAD
 the hero's update (hook rac2.player.update, which runs the held weapon's update) and marked back after it.
 Taking them out of the list instead also stops the Clank Zapper, the Box Breaker, the wrench's turn to its
 target and his look at what is near (they read the list without +0x31), and a list empty for every weapon
-stops the ones whose search is what they do (the Zodiac's pulse, the Sheepinator). H (bench:
-dev/bench/auto_target_test.py, all three discs).
+stops the ones whose search is what they do (the Zodiac's pulse, the Sheepinator). H (on a test bench,
+all three discs).
 Auto Target: On (0.4, the same file): the lock in first person too. With +0x1500 set, lancer_update and
 weapon_update_target_lock (Chopper, Multi-Star) skip their search and clear their lock each tick; the held
 gun's update runs there from UpdateHeroHeldObject, inside UpdateHeroAimAndTransitions, with no hook about it.
@@ -131,7 +133,7 @@ numbers (Lancer: angle 6 deg, vertical 6 deg, range 20 / Heavy 30, near 35 / 45 
 0.1*d, a crate's times 0.8*range; line of sight mask 18), holds a find 4 ticks before it locks, and queues
 the game's lock marker (type 38, scale |0.9 - d*0.00433|) on the target with the marker list filled after it,
 so the gun's center reticle is refused (the gun draws no lock marker there: its lock is cleared by then).
-The Minirocket, Plasma Coil and the bombs already search in first person. H (bench: PARTS=first, all three
+The Minirocket, Plasma Coil and the bombs already search in first person. H (on a test bench, all three
 discs: a crate 7 deg off the crosshair broken with On, standing with Standard; the Chopper's handoff seen on
 every first-person shot in a one-off build that let it take crates, never with Standard).
 Optional upper-body pitch: the arm block +0x694 pitch / +0x690 yaw (attach block, used by the wall pose,
@@ -141,7 +143,7 @@ Optional upper-body pitch: the arm block +0x694 pitch / +0x690 yaw (attach block
 fps_aim_pos (NTSC-U 0x1A6230) = hit of a 30 u ray from the camera along its forward, or the end; guns call
 aim_bend_to_point in lock-strafe and first person: velocity = speed*dir(muzzle -> fps_aim_pos), or
 hero_fire_dir turned toward it by at most 80 deg (20 for the scoped Flux; a tenth within 4 u)
-(rac3 config/names.tsv:117, 1463). Assist is camera friction toward the fps_cam_find_target target (30 u,
+(rac3 config/names.tsv:117, 1594). Assist is camera friction toward the fps_cam_find_target target (30 u,
 15 deg) plus lock_target; shots are not auto-bent to enemies in lock-strafe. Lock-strafe camera: boom 6 u
 straight back from an eye 2 u above the feet, no shoulder offset (rac3-strafe-camera.md 1c). H (from names.tsv)
 
@@ -151,15 +153,17 @@ straight back from an eye 2 u above the feet, no shoulder offset (rac3-strafe-ca
   a world point at g_reticle_screen_params[0..1] (0x1A7348, runtime-set; presumably the center)
   (src/game/0026EA00-qcopy.c:99-113); the overlay API's 512x448 picture center is (256, 224). M
 - If the mod adds a shoulder offset, the center ray no longer passes over the hero; convergence still works.
-- P: cast from the camera C along f, ignore hits before t0 = dot(heroEye - C, f) (the hero/near clutter
-  between camera and hero; the game's own version starts at C and skips only the hero moby), out to
-  t0 + R (R = 30 like rac2/UYA guns; 75 like projectile_spawn_targeted). P = first hit, else the ray's end.
-  Use the SDK's collision_line (1.17) if rac2 answers it (check for OPENRAC_HOOK_UNKNOWN), mask both level and
-  mobys, ignore the hero's slot. Aim from the muzzle at P (converge); clamp the bend (rac2 20-30 deg, UYA 80).
+- P: cast from the camera C along f, ignore hits before t0 = dot(heroEye - C, f) (the hero/near clutter between camera
+  and hero; the game's own version starts at C and skips only the hero moby), out to t0 + R (R = 30 like rac2/UYA
+  guns; 75 like projectile_spawn_targeted). P = first hit, else the ray's end. The SDK's collision_line answers
+  nothing on Going Commando: the mod calls the level program's own CollLine instead (`game_line`,
+  src/parts/game_calls.ipp), by the camera's line mask, passing over the hero's moby. Aim from the muzzle at P
+  (converge); clamp the bend (rac2 20-30 deg, UYA 80).
 - Optional: collision_line(M -> P); if it hits short of P, draw a second dot at project(hit) (blocked shot).
 
 ## Not determined
-- Data addresses in levels other than L00; whether the overlay/collision_line calls are present for rac2.
+- Data addresses in levels other than L00. (Settled: collision_line answers nothing on Going Commando; the overlay
+  is there, and the mod's menu draws with it.)
 - Exact on_frame vs game-tick ordering beyond the prior notes' claim (writes after the tick are read next tick).
 - Visual result of the arm/torso manipulator writes; g_reticle_screen_params values; meaning of the per-item
   flag 0x20 that gates the L2+R2 lock (v1 symbol g_movie_seen_flags, probably misnamed).

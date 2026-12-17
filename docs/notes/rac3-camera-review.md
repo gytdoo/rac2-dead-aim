@@ -1,11 +1,20 @@
 # UYA's camera, read wide, and a review of the Modern camera
 
+**Status at 0.4.2.** Written before Dead Aim's first release (November 2026), against its source then (`mod.cpp`,
+one file; `src/parts/` now): its line numbers and names (`stick_shape`, `anchor_push`, `push_out`, `swing_target`,
+`hold_direction` and others) are that copy's. Taken since: R1 (the view along the boom: `align_view`,
+src/parts/camera.ipp), R2 (the boom takes the view back at once), R3 (hung from Ratchet himself, 2.0 over his feet),
+R5 as Deadlocked's quick turn and dead zones (src/parts/aim.ipp), R6 (Aim Assist's friction) and 6d's pick by the
+view (`swing_pick`, src/parts/auto_gadgets.ipp). Not taken: R7 (grinds and swings keep the game's own cameras). The
+source is the authority on what the mod does now.
+
 Sources:
 - `rac3:` = rac3-decomp (R&C3 **PAL**). Matched C in `src/levels/shared/`,
   `src/frontbin/`; drafts in `nonmatching/functional/` (each says "functional: high/medium");
   names and NTSC-U descriptions in `config/names.tsv`; layouts in `include/structs/camera.h`.
 - `rac2:` = rac2-decomp (only to check what our boom inherits).
-- `mod.cpp` = repos/rac2-dead-aim/src/mod.cpp at b8f9a75 (clean tree; 4,743 lines).
+- `mod.cpp` = Dead Aim's source before its first release, one file of 4,743 lines then (`src/parts/` now). Its line
+  numbers and names below are that version's.
 - Read first: rac3-strafe-camera.md (fps_cam, fps_cam_place, follow-camera collision), rac2-spring-arm.md,
   rac2-sphere-collision.md, rac2-camera-situations-2.md, rac2-follow-camera-tilt.md, rac2-aim-movement.md,
   rac2-weapon-aim.md. This note does not repeat them.
@@ -29,13 +38,14 @@ its length, slow pull-in recovery and many per-state rules. The **hero view** (m
 first-person setting) is fps_cam: the view is pure stick yaw and pitch, the position is eye - forward x L, and
 collision only shortens L. Our Modern camera is the second kind built on top of rac2's first kind.
 
-Where we differ from UYA's hero view in ways a player sees:
+Where we differed from UYA's hero view in ways a player saw, when this was written (all five have changed since: see
+the status at the top):
 1. **Our view is not along the boom.** rac2's build_view aims the camera from the eye at its own look point (about
    0.5 below our hang point, horizontally at the unlagged hero). UYA's hero view looks along the boom through the
    eye point. This one difference is the "hat" in close quarters, much of the need for fading, and very likely the
    "camera pushes Ratchet" (the move direction is the view's yaw, and that yaw becomes unstable when the eye gets
    close to the look point). See section 3.
-2. **The boom is retaken only on a tilt.** After any stand-aside (a swing, a zone, a scene, Clank) the stock camera
+2. **The boom is retaken only on a tilt.** After any stand-aside (a swing, a zone, a scene, Clank) the game's own camera
    runs until the player gives pitch input.
 3. **The hang point lags sideways** by rac2's look-point springs (about 13 ticks of his motion); UYA's hero view hangs
    from the hero rigidly.
@@ -131,7 +141,8 @@ Layout: `rac3:include/structs/camera.h:122-217` (CameraFollow).
   move . camera_axis <= -0.3, the distance target rises from the rest distance (4.64) toward 6.0 by speed (full at
   0.07 u/frame), kept at the highest reached, with a stiffer length spring (gain 0.02 -> 0.04, damping 0.2 -> 0.3).
   It stays while he stands facing the camera. Volumes outside 4.64-6.0 turn it off. H. rac2 has a face-the-camera
-  pull-out too (rac2-spring-arm.md 3); our boom inherits it through D (st+0x18C). M.
+  pull-out too (rac2-spring-arm.md 3); our boom inherits it through D (st+0x18C) with Position: Going Commando only
+  (Deadlocked/UYA, the default, keeps 6). M.
 - No lateral look-ahead was found.
 - Platform carry: added to every point at once; its z is rate-limited (`L01_003E5700.c:1732-1748`). H.
 
@@ -179,7 +190,8 @@ camera_vertical_modes and camera_follow_vertical (`rac3:src/levels/shared/L01_00
   shorten it to the 1.5 floor; if that still does not fit, the camera presses into the wall and after 25 blocked
   frames it is reset.
 - **No hero fade** was found: no hero alpha write in names.tsv, and no camera code writes the hero (L for absence;
-  names cover only part of the code). Deadlocked's fade is not in any decomp we have.
+  names cover only part of the code). Deadlocked's fade, if it has one, is not in any decomp we
+  have (rac4-camera-review.md 1.6 found none).
 
 ### 1.10 Aim, assist and lock-on
 - L1 look (mode 4) and the hero view (0x20) take fps_cam's position and rows. Blend in 0.075 a frame (about 13 NTSC
@@ -235,7 +247,7 @@ camera_vertical_modes and camera_follow_vertical (`rac3:src/levels/shared/L01_00
 
 ---
 
-## 2. Our camera, as it behaves (facts the review uses)
+## 2. Our camera, as it behaved then (facts the review uses)
 
 From mod.cpp:2281-2545 (boom_tick), 2638-2679, 3054-3145, 3147-3206, 3364-3448, 3486-3624. H for the reading.
 - The boom writes the goal and smoothed orbits (v = dir x L), the eyes, rec+0x30 = anchor + v, zeroes the eye springs,
@@ -257,7 +269,7 @@ From mod.cpp:2281-2545 (boom_tick), 2638-2679, 3054-3145, 3147-3206, 3364-3448, 
   eye next tick as st+0xC0 + U x h + st+0x170. If the picture is built in the tick (before on_frame), the eye on
   screen is the game's anchor + v, not ours + v (see open question 1). M.
 - The boom is taken only when the player gives pitch input (`if (pitch == 0.0f) return;`, mod.cpp:2303). After any
-  stand-aside the stock camera (lazy follow, spring-back tilt, 1.5 floor) runs until then.
+  stand-aside the game's own camera (lazy follow, spring-back tilt, 1.5 floor) runs until then.
 - Swings (groups 13, 14, 33) and grinds (15, 16) are move_group, so the boom runs there and holds its direction.
 - modern_stick: per-axis dead zone 0.12, rescaled, squared; top yaw speed = the game's rotation option (st+0x1D4),
   pitch 4/3 of it, UYA's ramp and instant stop; no quick turn, no outer dead zone, no friction.
@@ -266,9 +278,9 @@ From mod.cpp:2281-2545 (boom_tick), 2638-2679, 3054-3145, 3147-3206, 3364-3448, 
 
 ## 3. Close quarters: backing into a wall with the camera between
 
-The player backs Ratchet into a wall. The boom shortens to kBoomMin 0.25 from the anchor (about 1.64 above his feet).
-The eye ends just behind and above his head, looking down at it ("like a hat"). He fades under 1.3 u. The player also
-feels the camera "push" him along the wall.
+The player backed Ratchet into a wall. The boom shortened to kBoomMin 0.25 from the anchor (about 1.64 above his
+feet). The eye ended just behind and above his head, looking down at it ("like a hat"). He faded under 1.3 u. The
+player also felt the camera "push" him along the wall.
 
 ### 3a. What UYA does there (H, from fps_cam_place and 1.9)
 - The camera slides in **along the view ray** to the eye point. There is no minimum: at L <= 0 it sits at the eye.
@@ -283,7 +295,7 @@ feels the camera "push" him along the wall.
 - The follow camera (not the hero view) never gets there: its arm floor is 1.5, so its eye-to-aim geometry stays well
   conditioned.
 
-### 3b. Why ours looks like a hat and pushes (H mechanism, M magnitude)
+### 3b. Why ours looked like a hat and pushed (H mechanism, M magnitude)
 - build_view aims at the look point, height minus look height = 2.0 - 1.5 = 0.5 under the anchor (rac2's defaults,
   `rac2:src/levels/shared/L00_004233F8-g8.c:90, 111`). Seen from 0.25 behind the anchor that point is steeply
   below: the view looks down at the top of his head. At L = 0.25 and lift 20 deg the view pitch is about 68 deg down
@@ -352,7 +364,7 @@ lock-strafe.)
   read the rows), and the 70 deg clamp.
 
 **R2. Retake the boom at once on hand-back.** (Player sees: after a swing, a zone, a scene or Clank, the camera is the
-Modern one straight away, not the stock lazy camera until the first tilt.)
+Modern one straight away, not the game's own lazy camera until the first tilt.)
 - UYA: hand-back is continuous; the next camera starts from the last pose (1.11).
 - Change: in boom_tick, drop `if (pitch == 0.0f) return;` once the boom has been owned in this level (or always), and
   adopt yaw, lift and length from the game's smoothed orbit as it does now. Keep the start-of-level behavior if it is
@@ -401,8 +413,8 @@ him instead of holding still.)
   (rate = speed x (2x - x^2), x = angle off / 90 deg, speed about 2-3 deg/tick). Player input overrides at once.
 - Effort: small. Risk: low; it is an auto camera, so keep it to these groups (or a setting).
 
-**R8. A short blend into first person (Aim: Move).** (Player sees: holding Aim zooms quickly into his head instead
-of cutting.)
+**R8. A short blend into first person (Aim Movement: On).** (Player sees: holding Aim zooms quickly into his head
+instead of cutting.)
 - UYA: hero view in 0.22 s; lock-strafe to first person eases the boom to 0.
 - Change: in aim_move_tick, on the press ease s.boom_length to 0 over about 6-8 ticks (with R1 the view does not move),
   then turn first person on. Exit stays as boom_behind_view (1.3, then the UYA ease).
@@ -422,14 +434,15 @@ Probably unnecessary or over-complicated (H for what the code does; M for "unnec
   when sphere_sweep cannot be asked. Keep one line (UYA's: margin 0.5 along the ray) or none.
 - **kBoomSlack and kBoomClearTicks** add a hold on top of the 30-tick min ring, which already holds the nearest want
   for 0.5 s. One hold is enough (keep the ring: the player confirmed it fixed the jitter).
-- **The behind-a-moby placement** (moby_side, moby_in, kMobyRoom, the second reverse line). UYA: mobys only shorten
+- **The behind-a-moby placement** (moby_side, moby_in, kMobyRoom, the second reverse line; since replaced by
+  Deadlocked's rule, rac4-camera-review.md R5). UYA: mobys only shorten
   the arm when the camera already touches one (a 0.51 u query at the camera); otherwise the arm passes through them.
   The sphere sweep already stamps mobys out. Simpler: pull in in front of a moby only when the camera point is inside
   or touching it.
-- **anchor_room + push_out + anchor_push + its line of sight**: three guards for one point, and per section 2 they may
+- **anchor_room + push_out + anchor_push + its line of sight** (since cut to anchor_room's sweeps from his chest):
+  three guards for one point, and per section 2 they may
   not reach the screen. With R3 the room sweep becomes UYA's short vertical guard; the push-out is doubtful since
   first_root ignores starting contacts that move away.
-- Dead code: `hx, hy, hz` in level_line, `want_now`.
 - boom_yaw, boom_yaw_written, boom_heading and boom_heading_written store the same direction twice (as angles and as
   vectors). The vectors alone suffice; derive the yaw in the frame when needed.
 - With R1 option 1, the whole write set (orbits, eyes, springs, shortfall, timer, lock, tilt) and the rescue filters
@@ -443,10 +456,10 @@ What we do that UYA does not:
 - **A smooth pull-in (0.08 s) unless the camera is behind a face.** UYA always pulls in at once. Smoother; good.
 - **The crosshair ray starts at Ratchet's depth.** UYA's starts at the camera. Better in third person; good.
 - **Auto-aim cones kept and centered on the crosshair.** UYA's lock-strafe turns auto-aim off and uses camera friction.
-  Fine for a pad; R6 adds UYA's friction on top.
+  Fine for a pad; Aim Assist adds UYA's friction on top (R6), and Auto Target: Off turns the game's lock-on off.
 - **The heading kept as a world vector for planetoids.** UYA turns fps_cam through the gravity basis; same aim. Good.
-- **hold_direction taking back the game's turns.** UYA does not need it because its view is its own; R1 option 1
-  would retire it for Modern.
+- **Keeping the boom's direction against the game's re-aiming** (`hold_direction` then; in boom_tick now). UYA does
+  not need it because its view is its own; R1 option 1 would retire it for Modern.
 
 ---
 
@@ -456,11 +469,11 @@ The player's report: auto Swingshot works standing, but needs very precise aim. 
 rac2 paths are under `rac2:src/levels/shared/`, UYA's under `rac3:src/levels/shared/`. I re-read the cone and scorer
 lines myself; the rest comes from a delegated read of the same files.
 
-### 6a. Why it feels precise today (rac2 + our mod)
-1. **The finders look along his body's heading (+0x98), not the camera.** mod.cpp's swing_target (:646-659) runs
+### 6a. Why it felt precise (rac2 + the mod before 0.1.0)
+1. **The finders look along his body's heading (+0x98), not the camera.** mod.cpp's swing_target (:646-659) ran
    rac2's three finders as they are. Standing, nothing turns +0x98: the idle states do not steer it, and lock-strafe
    turns him to the camera only while he walks (`L00_002BA7D8.c:563-612`, `L00_002B35A0.c:31-35`). So with Modern's
-   free camera, turning the view at a node does nothing; he has to be turned. H for the code, M that this is the
+   free camera, turning the view at a node did nothing; he had to be turned. H for the code, M that this is the
    whole feel.
 2. **Node class 0x323 has a 45 deg vertical window from his feet**, range 16, and must be no more than 3 below him
    (`L00_002C3BB0.c:42-53`). A node high above a near ledge is refused until he backs off or jumps. H.
@@ -468,9 +481,10 @@ lines myself; the rest comes from a delegated read of the same files.
    no fallback to the next (`L00_002C3BB0.c:58-69`, `L00_002C3E18.c:63-78`). A nearer blocked node inside the cone
    hides the one he wants. H.
 4. **Aiming (state 0x1D) or looking (1) narrows the cone to 5 deg in both axes, measured from the camera**
-   (`L00_002C3BB0.c:49-50`; `L00_002AE388-range.c:31-36`). With our Aim held it becomes very precise. H.
-5. The mod checks at the press and again after the equip (mod.cpp:998, :1117), accepting any ready class, not the
-   same node. A heading change during the equip can drop the target. M.
+   (`L00_002C3BB0.c:49-50`; `L00_002AE388-range.c:31-36`). With Aim held (Aim Movement: Off, the game's aim) it
+   becomes very precise. H.
+5. The mod checked at the press and again after the equip (mod.cpp:998, :1117), accepting any ready class, not the
+   same node. A heading change during the equip could drop the target. M.
 
 ### 6b. The two games' selection
 | | rac2 | UYA |
@@ -539,7 +553,9 @@ or starting state 43/35 ourselves) is possible but invasive; not first.
 
 1. **Render order.** Does the picture use what on_frame writes (rec+0x30, rows), or is it built inside the tick from the
    game's own st+0xC0 + U x h + st+0x170? Test: in on_frame, log the camera block's position (block+0x140) and compare
-   it with the previous on_frame's anchor + v. This decides R1's option and R4.
+   it with the previous on_frame's anchor + v. This decides R1's option and R4. (Settled: the picture is built inside
+   the tick from the game's own state, which Dead Aim writes before it: `align_view` and the follow camera's
+   stick-read hook, src/parts/camera.ipp.)
 2. What "part" means for camera_set on rac2 (SDK by-area table). Test whether the move direction (block+0x158) follows.
 3. Whether st+0x48 (extra yaw) survives rac2's end-of-tick reset (the reset list in rac2-follow-camera-tilt.md does not
    name it).
@@ -549,4 +565,5 @@ or starting state 43/35 ourselves) is possible but invasive; not first.
 7. UYA's pad dead zones (fps_cam has none of its own); hero state type 20.
 8. Whether alpha 0 on the hero moby draws nothing in rac2 (for a full fade).
 9. Where the anchor really is: the code gives follow point + 2.0 (rac2's default height), the player's measure gives
-   1.64 above his feet. Log st+0x60, st+0xC0, st+0x190 and hero +0x80 standing still to settle it.
+   1.64 above his feet. Log st+0x60, st+0xC0, st+0x190 and hero +0x80 standing still to settle it. (Moot: the boom
+   hangs from Ratchet himself now, 2.0 over his feet.)

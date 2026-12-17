@@ -91,7 +91,7 @@ gate (L1 and +0x1500 == 0).
 - hero +0x22B4 == 0 (normal Ratchet, no vehicle or other form), +0x229C != 0x14, health +0x24CC != 0;
 - state +0x2294 is not 0x6F, 0x31, 0x1C or 0x8C.
 When any of these fails the game is plain third person while the toggle stays on, and first person comes back by
-itself afterward. The mod's `first_person_on` (mod.cpp:1726) leaves out the game-mode and the four state checks.
+itself afterward. The mod's `first_person_on` (src/parts/aim.ipp) leaves out only the game-mode check.
 The functions are present in all 27 levels (`config/levels/functions.tsv`, UpdateHeroAimAndTransitions etc.).
 
 ### 2c. What it does each tick, in update order (hero_l00_update_frame_2, `L00_002A6DD0.c:77-128`; v2 `src/us2/levels/shared/L00_002A67F8.c:53-141`)
@@ -158,10 +158,11 @@ The functions are present in all 27 levels (`config/levels/functions.tsv`, Updat
   Chopper/Multi-Star. The **state 29** gated ones (Blitz, Seeker/HK-22, Plasma Coil/Storm, Hover/Tetrabomb,
   Mini/Megarocket) and the **state 1** one (Tesla Claw) draw **nothing**, because first person never enters 1 or
   29. Sources: rac2-weapon-reticles.md table; Blitz checked at `L00_003A53E8-g16.c:112-121`. H. The mod's
-  `first_person_crosshair` already queues them when `first_person_on`. Mini/Megarocket are "left to game" there,
-  so in first person they have no center reticle unless ported.
+  `first_person_crosshair` (src/parts/aim.ipp) queues them in first person; since 0.4.2 the Minirocket Tube's,
+  Megarocket's and Plasma Coil's too.
 - The Pulse Rifle scope works (+0x1500): R1 zooms in, R2 out (`L00_003A2EE0-g8.c:197-225`). In first person R1
-  also crouches (state 4, eye 0.75). M
+  also crouches (state 4, eye 0.75). M (Dead Aim also zooms with d-pad Up and Down since 0.4.2:
+  `strafe::scope_zoom`, src/controls.hpp.)
 
 ### 2e. Input side effects (important for the mod) H
 - **L1 and L2 fire** (the mask |= 5 above). Pressing L1 or L2 with the wrench out also draws the quick-select
@@ -196,6 +197,8 @@ The functions are present in all 27 levels (`config/levels/functions.tsv`, Updat
   raise/lower blend and the camera cuts. H
 - Pause menu: while it is on, the options page shows "On". Toggling it there clears +0x1500/+0x14F8, and the mod
   would set it again. The Aranos lift skips its camera pose if the mode is on at that moment.
+  (Dead Aim gives the toggle the player's own value while a menu is up, and takes Aim Movement's view back after:
+  `lend_first_person`, src/parts/frame.ipp.)
 
 ## 3. Options for "aim with movement"
 
@@ -234,7 +237,7 @@ Recipe:
   4. Make sure the follow record holds the boom pose on the first third-person frame. Either keep computing it
      during first person (the game ignores the record while the mode is on), or write it on the exit tick.
      Otherwise expect a one-frame pop. Then give L2 back to lock-strafe.
-  5. Classic camera: turn the follow orbit to the view yaw (the mod's turn_camera), or accept the cut.
+  5. Standard camera: turn the follow orbit to the view yaw (the mod's turn_camera), or accept the cut.
 - **Fields** (hero + offset = absolute):
 
   | field | offset | absolute |
@@ -258,7 +261,8 @@ Recipe:
     aiming and keep the boom in step.
   - Grind rails, ladders and swingshot are **not** excluded: allow the hold only in on-foot ground/air states.
   - Lobbed weapons go to maximum reach along the view.
-  - Reticles of the state-29 weapons must come from the mod (they already do; Mini/Megarocket do not).
+  - Reticles of the state-29 weapons must come from the mod (they do, the Minirocket Tube's and Megarocket's included
+    since 0.4.2).
   - The camera cuts.
   - The Pulse Rifle's R1 both crouches and zooms.
   - The player's own menu setting must be restored, never left on.
@@ -267,7 +271,7 @@ Recipe:
 ### (b) Keep the game's aim mode and move him. Feasibility M, feel poor (not recommended)
 - Nothing in state 29 moves him (1b), so the mod would have to do all of it:
   - zero the left stick in the report (bytes 4..5 = 0x80, and the d-pad bits), so the aim camera falls back to the
-    right stick (1c; the mod's mouse/gyro `aim_camera_tick` keeps working);
+    right stick (1c; OpenRAC's own mouse and gyro turning keeps working);
   - drive the body itself, from the real left stick.
 - **Saner lever**: write the leftover slide vector **+0x160** (0x189F80) every tick before the hero update, as the
   wanted per-tick displacement plus 0.0049 along it. The standing handler shrinks it by 0.0049, adds it to +0xF0,
@@ -323,7 +327,9 @@ Recipe:
 ## 4. Not determined
 - How long the gun raise/lower takes. The rates are known (10, 15); the exact semantics of
   math_step_value_toward_target's arguments are not.
-- Where the follow camera ends up after a first-person session in Classic: its right-stick read was not located.
+- Where the follow camera ends up after a first-person session in Standard. (Its right-stick read is located since:
+  ship_read_steer_and_throttle in cam_follow_run_frame, rac2-follow-camera-tilt.md, which OpenRAC hooks as
+  rac2.camera.follow.read_stick.)
 - Whether the 0x1A8F00 game-mode word is boot or level data for OpenRAC's relocation (the mod found the marker list
   at 0x1B7580 to be boot data despite its address).
 - What hero states 0x31, 0x6F, 0x8C, 17 and 98-100 are. 0x1C (28) is entered when a remote-controlled Visibomb
@@ -331,4 +337,5 @@ Recipe:
 - The relative order of the hero update and cam_update_state within a frame (assumed hero first).
 - Whether the menu hides the option until it is unlocked (not traced). The hero code does not care.
 - Nothing here was run in game: the first test of (a) should check the entry direction, the exit pop, that L1/L2
-  are stripped (no auto-fire), and walking/strafing speed.
+  are stripped (no auto-fire), and walking/strafing speed. (Option (a) shipped as Aim Movement, and has been
+  played since.)

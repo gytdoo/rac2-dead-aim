@@ -1,17 +1,26 @@
 # rac2 Auto Gadgets for Dead Aim: spec
 
+**Status at 0.4.2.** The spec Auto Gadgets was built from, before Dead Aim's first release (November 2026). Its
+`AC/src/mod.cpp:` line numbers are of the source then (one file; the code is in `src/parts/auto_gadgets.ipp` now).
+It shipped in 0.1.0 and has been played and measured since; where it differs from this spec, the source is the
+authority.
+
 Goal: the player presses their mapped **Fire** near a target a gadget can use. The mod equips that gadget for a
-moment, uses it, and puts the previous item back. The player picks a tier: **Off / Swingshot / Swingshot + Dynamo +
-Tractor Beam / All** (All adds the Thermanator and the Hypnomatic).
+moment, uses it, and puts the previous item back. The player picks the Gadgets setting:
+**All Auto** (all five), **Auto Swing** (the Swingshot only), **Auto No-Swing** (all but the Swingshot), **Manual**,
+or **D-Pad** (the d-pad puts the Dynamo, Tractor Beam, Swingshot or Thermanator in hand; nothing is automatic).
 
 Sources (path roots used below):
-- **J** = `dev/reference/openRAC-RC2-AutoGadget`: Joebannerlord's Auto Gadgets 0.1.5 (commit 2257709).
+- **J** = [Joebannerlord/openRAC-RC2-AutoGadget](https://github.com/Joebannerlord/openRAC-RC2-AutoGadget):
+  Joebannerlord's Auto Gadgets 0.1.5 (commit 2257709).
   GPL-3.0-or-later, USA v1.01 only, OpenRAC 1.1.0 only. It covers Dynamo, Tractor Beam, Thermanator and
   Hypnomatic. The Swingshot is left to manual equip (J/README.md:30).
-- **G** = `dev/reference/auto-swingshot`: glawks' Auto Swingshot 1.0.0 for **rac1** (commit 1aaa2ea). MIT.
-- **D** = `dev/reference/rac2-decomp/src`: v1.01 C. `D/us2` is the v2.00 C. Per-level addresses come from
-  `config/levels/functions.tsv` (v1) and `config/us2/levels/functions.tsv` (v2, matched by fingerprint).
-- **AC** = `dev/repos/rac2-dead-aim`: our mod (`src/mod.cpp`, `src/controls.hpp`).
+- **G** = [glawks/auto-swingshot](https://github.com/glawks/auto-swingshot): glawks' Auto Swingshot 1.0.0 for **rac1**
+  (commit 1aaa2ea). MIT.
+- **D** = [rac2-decomp](https://github.com/OpenRAC/rac2-decomp) `src`: v1.01 C. `D/us2` is the v2.00 C. Per-level
+  addresses come from `config/levels/functions.tsv` (v1) and `config/us2/levels/functions.tsv` (v2, matched by
+  fingerprint).
+- **AC** = this repository: our mod (`src/mod.cpp`, `src/controls.hpp`; `src/parts/` now).
 - Nothing here was run in game. Joe's README says he checked his gadget behavior in play on v1.01
   (J/README.md:67).
 
@@ -140,7 +149,7 @@ glawks (rac1): item == Swingshot and the global item state == 2 (G/src/mod.cpp:1
 
 ## 2. Each gadget
 
-### 2.1 Swingshot (item 13): tier 1 (new; Joe has none)
+### 2.1 Swingshot (item 13): All Auto, Auto Swing (new; Joe has none)
 
 **How the game decides (H).** Case 13 of `ProcessHeroEquippedItemInput` (D/levels/shared/L00_002C9448-g8.c:282-321)
 runs **only while the Swingshot is in hand**. It first calls three finders that leave their results in hero
@@ -200,10 +209,10 @@ target finder (§2.6).
 
 **Our camera**: the Swingshot cones use Ratchet's heading +0x98. With Lock strafe "With weapon" and a gun drawn,
 he faces the camera, so the cone follows the Modern camera at the press. Once the Swingshot is in hand,
-`is_weapon` is false, so our lock drops (AC/src/mod.cpp:383-384). Decide whether to keep the lock as it was for
-the auto gadget's length (design).
+`is_weapon` is false, so the lock is taken from the item before the gadget for the auto gadget's length (`lent`,
+src/parts/pad.ipp).
 
-### 2.2 Dynamo (item 36): tier 2
+### 2.2 Dynamo (item 36): All Auto, Auto No-Swing
 
 **How the game decides (H).**
 - `dynamo_update` is the hand's update (D/game/0030F7B0-launch-g8.c:64-175).
@@ -233,7 +242,7 @@ Used = hand state 2..4 (J/src/native.hpp:482). At rest = state <= 1 (:496).
 **Levels (H per Joe, J/src/levels.hpp:68-87; J/README.md:36; the dispatch agrees)**: 1 Oozla, 3 Endako (0x12EA),
 6 Notak, 9 Dobbo, 11 Joba, 16 Snivelak, 17 Smolg, 20 Yeedil.
 
-### 2.3 Tractor Beam (item 46): tier 2
+### 2.3 Tractor Beam (item 46): All Auto, Auto No-Swing
 
 **How the game decides (H).** Case 46 of the item input (L00_002C9448-g8.c:256-279) runs only with the Tractor in
 hand. On a Circle **press edge**:
@@ -247,8 +256,8 @@ hand. On a Circle **press edge**:
 The beam itself (D/levels/shared/L00_00396288.c:38-139):
 - Hand state 0 starts a 16-tick unfold timer.
 - In state 1 it becomes active (state 3) when hero+0x5C0 is set and the timer has run out.
-- In state 3 a Circle **release edge** (pad+0x1A8) drops the beam's hold and resets it to state 1 (:114-117). So in
-  stock play you hold Circle to carry and press again to drop **M**.
+- In state 3 a Circle **release edge** (pad+0x1A8) drops the beam's hold and resets it to state 1 (:114-117). So as
+  the game shipped, the player holds Circle to carry and presses it again to drop **M**.
 
 **Before equip**: Joe calls the level's `SelectBestEligibleTarget` with the same arguments and the same LOS (J/src/native.hpp:202-228).
 - Oozla's boxes (class 0xACB/0xACC) are a special case. They refresh their eligibility flag only every 16 ticks
@@ -276,7 +285,7 @@ sticky (J/src/mod.cpp:288-299).
 **Levels (H per Joe, J/src/levels.hpp:68-87; J/README.md:37)**: 1 Oozla (with the box preview), 2 Maktar, 7 Siberius,
 12 Todano, 20 Yeedil.
 
-### 2.4 Thermanator (item 39): tier "All"
+### 2.4 Thermanator (item 39): All Auto, Auto No-Swing
 
 **How the game decides (H).** `thermanator_update` (D/game/0032EB28-beam.c:80-209) runs each tick in hand. It does:
 - The muzzle = joint 0 (:91).
@@ -311,7 +320,7 @@ without another equip (J/src/mod.cpp:150-151, :322-334).
 
 **Levels (H per Joe; J/README.md:38)**: 4 Barlow, 6 Notak, 8 Tabora, 18 Damosel, 20 Yeedil.
 
-### 2.5 Hypnomatic (item 55): tier "All"
+### 2.5 Hypnomatic (item 55): All Auto, Auto No-Swing
 
 **How the game decides (H).** `hypnomatic_update` → `target_lock_on_update(obj, vars)`
 (D/levels/shared/L00_003B9CB8.c:119-122; body D/levels/shared/L00_003B3158-lock-g8.c:97-235).
@@ -369,9 +378,10 @@ capture (J/src/mod.cpp:310-314; J/tests/plugin_test.cpp:578-592).
 These are the level copies. They are identical code on both discs (same fingerprint in the two tsv tables) **H**.
 Joe's v1 entries in J/src/levels.hpp all match this table (checked: L01, L18).
 - Item_Equip, the Dynamo search and the Thermanator functions are "boot" functions with a copy in every level.
-- CollLine is already in AC (`kCollLineV101/V200`, AC/src/mod.cpp:955-966). Its result block is decoded from its
-  own lui/addiu (:987-993). Save 0x18..0x7F of that block around any game call (Joe's PreserveCollision).
-- The moby table is already in AC (`kMobyTableV101/V200` with `relocate`, AC/src/mod.cpp:2052).
+- CollLine is already in AC (`kCollLine`, src/parts/game_calls.ipp; AC/src/mod.cpp:955-966 then). Its result block is
+  decoded from its own lui/addiu (:987-993). Save 0x18..0x7F of that block around any game call (Joe's
+  PreserveCollision).
+- The moby table is already in AC (`kMobyTable`, src/parts/game.ipp, read through `boot_global`).
 - "-" means no copy in that level.
 
 | function | L01 | L02 | L03 | L04 | L06 | L07 | L08 | L09 | L11 | L12 | L13 | L16 | L17 | L18 | L19 | L20 | L30 |
@@ -468,8 +478,8 @@ until the physical Fire is released. A held Fire then cannot fire the restored w
 
 | case | Joe | our mod |
 |---|---|---|
-| **Quick Select / manual choice** | His `rac2.item.equip` hook closes the auto gadget if a real equip happens during it (J/src/mod.cpp:89-98). `validate` also closes when +0x22C8, +0x22E4 or the hand show an item that is neither ours nor the previous one (:396-405). Tested: "manual selection wins" (J/tests/plugin_test.cpp:404-408). | Opening Triangle or Start makes our gate Off (AC/src/controls.hpp:284-287) → call cancel. After the menu, `validate` (state comparison) is enough. I did not find whether the Quick Select calls Item_Equip; its HUD, D/game/0034CEA0-menu-g8.c, has no call (M). So rely on state; the hook is optional. |
-| **Menus** | Start or Triangle in the report, or play phase MENU → cancel (:118-124). Not PLAYING in frame → cancel (:189-194). The restore runs after, once `can_equip`. | Same, from our gate (`opening_menu` / `gate_now`, AC/src/mod.cpp:352-372, 380). |
+| **Quick Select / manual choice** | His `rac2.item.equip` hook closes the auto gadget if a real equip happens during it (J/src/mod.cpp:89-98). `validate` also closes when +0x22C8, +0x22E4 or the hand show an item that is neither ours nor the previous one (:396-405). Tested: "manual selection wins" (J/tests/plugin_test.cpp:404-408). | A menu (play phase MENU) leaves the auto gadget as it is (since 0.4.2: auto_pad returns while the play phase is MENU, and auto_frame waits while play is stopped). After it, `validate` (state comparison) is enough. I did not find whether the Quick Select calls Item_Equip; its HUD, D/game/0034CEA0-menu-g8.c, has no call (M). So rely on state; the hook is optional. |
+| **Menus** | Start or Triangle in the report, or play phase MENU → cancel (:118-124). Not PLAYING in frame → cancel (:189-194). The restore runs after, once `can_equip`. | A pausing menu: as above. Gate Off in play (a scene, the pad masked) → cancel; the restore runs after, once `can_equip` (`gate_now`, src/parts/game_calls.ipp). |
 | **Square / wrench** | Square down → release the Tractor, clear our request, close without restoring: the game's Square switches to the wrench (:128-136; equip.c:97-106). | Our Wrench action outputs Square. Read the rewritten Square bit. |
 | **Jumping** | Cross, or group 2/4, stops a Tractor start and drops a held Tractor (:147-148, :162-164). Dead Aim (0.1.2) keeps the hold through a jump: the game's beam lets go only on a Fire release (tractor_beam_update, L00_00396288.c case 3), and a hold the game drops is seen as "its hold lost". Other gadgets may start in groups 2/4 (`is_foot_group`, J/src/input.hpp:34-36). | Read the rewritten Cross (our Jump). The Swingshot may start mid-jump (its case accepts group 2/5). A double jump sets +0x22B7 (forced wrench), and Joe's guard refuses there. |
 | **R2** | With Contextual Wrench (R2 → Circle), R2 with a gun drawn always fires the gun. It cancels a pending equip (:138-145). R2 drops the Tractor and restores the gun, and holding R2 fires it after (J/tests/plugin_test.cpp:453-466). | **Does not apply**: our mod never reports R2 to the game in Active/Busy (AC/src/controls.hpp:11-13). Our single Fire is both "gun" and "gadget". Recommended guard (design, L): don't start an auto gadget while Fire was pressed within the last ~20 ticks, i.e. the player is shooting. Option: a setting "Auto gadgets on: Fire / Circle only". Physical Circle is untouched by our remap, so "Circle only" gives Joe's split. |
@@ -486,11 +496,12 @@ until the physical Fire is released. A held Fire then cannot fire the restored w
 
 ## 5. Where it goes in Dead Aim
 
-Today, `on_pad` (AC/src/mod.cpp:374-457) does this:
+As the mod stood then, `on_pad` (AC/src/mod.cpp:374-457; src/parts/pad.ipp now) did this:
 1. It builds the gate (Off for menus, scenes, vehicles and non-Ratchet forms; Busy off foot; Active on foot).
-2. It calls `strafe::rewrite` (:414). The shoulders the player mapped to Fire, and the mod's mouse Fire, become
-   Circle (bit 0x20 of byte 1 and pressure byte 11, AC/src/controls.hpp:187-257). Physical face buttons pass through.
-3. Then the turret Fire (:416), Aim: Move and the stick.
+2. It calls `strafe::rewrite` (:414). The shoulders the player mapped to Fire (and keys or mouse buttons OpenRAC binds
+   to them) become Circle (bit 0x20 of byte 1 and pressure byte 11, AC/src/controls.hpp:187-257). Physical face
+   buttons pass through.
+3. Then the turret Fire (:416), Aim Movement and the stick.
 
 `frame` and `aim_frame` are on_frame callbacks (:3745-3746). `frame` returns early in many cases (no camera, not
 playing).
@@ -502,9 +513,9 @@ Recommended additions:
 inline bool circle_held(const uint8_t* r, int n) { return n >= 2 && held(r[kButtonsHigh], kCircle); }
 inline void set_circle(uint8_t* r, int n, bool down, uint8_t p = 0xFF);   // Joe's circle_report
 
-// mod.cpp on_pad, right after line 416 (after rewrite and the turret line), before Aim: Move:
+// mod.cpp on_pad, right after line 416 (after rewrite and the turret line), before Aim Movement:
 if (s.auto_tier != Off && form == 0 && gate != strafe::Gate::Off && !in_turret) {
-    // Fire intent = the rewritten Circle (mapped Fire shoulders + mouse Fire + physical Circle).
+    // Fire intent = the rewritten Circle (mapped Fire inputs + physical Circle).
     // Jump / Wrench intent = the rewritten Cross / Square.
     auto_gadgets_pad(report, size, circle_held(report, size), held(report[1], kCross), held(report[1], kSquare), gate);
     // May clear Circle (suppress / swallow), press it (replay) or hold it (hold gadgets).
@@ -531,10 +542,11 @@ mod.on_frame(auto_gadgets_frame);   // ++tick, replay→active, canceling→rest
   - Don't compute in on_frame and act a tick later in on_pad: that would delay every ordinary gun shot by a tick.
 - **Gate**: start only in Joe's foot groups (Active, plus group 2/4). Keep tracking in Busy: the swing is Busy, and
   Fire must pass through as Circle there.
-- **Lock strafe**: while the auto gadget is in hand, consider computing `config.lock_strafe` from the *previous*
-  item, so the strafe does not drop for a Dynamo shot (AC/src/mod.cpp:383-384) (design).
-- **Setting** (manifest, section "Buttons"): `auto_gadgets` choice `off` / `swingshot` / `traversal` (Swingshot,
-  Dynamo, Tractor Beam) / `all`. Add Joe's `thermanator_return_delay` (2–5 s, default 3) if the Thermanator is kept.
+- **Lock strafe**: while the auto gadget is in hand, `config.lock_strafe` is computed from the *previous* item, so
+  the strafe does not drop for a Dynamo shot (`lent`, src/parts/pad.ipp).
+- **Setting** (manifest, section "Buttons"): `auto_gadgets`, named Gadgets: `all` (default) / `swingshot` /
+  `noswing` / `off` / `dpad`. The Thermanator's return waits a fixed 3 s (`kMeterTicks`, Joe's default); there is no
+  delay setting.
 - **Log** each start, cancel and restore with the reason, as glawks does (`Auto Swingshot:` lines,
   G/src/mod.cpp:147-164, 197, 210, 237). The user's test loop reads logs.
 - **Tests**: Joe's offline harness (J/tests/plugin_test.cpp) simulates RAM, the pad, the native functions and the
@@ -601,17 +613,17 @@ Notice: MIT needs its copyright and permission text kept with substantial portio
 `LICENSE-AUTO-SWINGSHOT` with "Copyright (c) 2026 glawks" and the MIT text (the copy in J/LICENSE-AUTO-SWINGSHOT),
 and link it from the README credits (https://github.com/glawks/auto-swingshot).
 
-### 6.3 SDK / API (our manifest `api` 1.20; our sdk.lock is 1.36.0)
+### 6.3 SDK / API (written against `api` 1.20 and SDK 1.36.0; now `api` 1.42, SDK 1.42.3)
 
-All of these are in API 1.20 or older. **No version bump.**
+All of these are in API 1.20 or older.
 - `on_pad` and `on_frame`; `memory`.
 - `function_at`, `StackFrame` (`stack_push`/`stack_pop`) and `relocate` / `relocate_level`: API 1.0.
 - `play_status` and `loaded_level`.
 - `mods()`: API 1.14 (SDK 1.20 include/openrac/mod.hpp:1799-1825).
-- Optional: `mod.hook<openrac::rac2::Item_Equip>` (`rac2.item.equip`, `i32(i32)`). The SDK 1.20 reference lists it
-  for ntsc, pal and ntsc2 (sdk 1.20 docs/reference/hooks-rac2.md:22). If used, add `"rac2.item.equip"` to the
-  manifest's `hooks` (today `[]`). That matters because the launcher shows shared hook points, and Joe's mod also
-  takes this one.
+- Optional: `mod.hook<openrac::rac2::Item_Equip>` (`rac2.item.equip`, `i32(i32)`). The SDK 1.20 reference lists it for
+  ntsc, pal and ntsc2 (sdk 1.20 docs/reference/hooks-rac2.md:22). If used, add `"rac2.item.equip"` to the manifest's
+  `hooks` (Dead Aim lists rac2.camera.follow.read_stick, rac2.player.update and rac2.weapon.take_ammo; not
+  rac2.item.equip). That matters because the launcher shows shared hook points, and Joe's mod also takes this one.
 - We don't need `mod.function(name)`. Joe uses it to cross-check addresses, and it resolves names "in this disc's
   build", so on v2 the names may differ (unknown).
 
@@ -626,8 +638,8 @@ All of these are in API 1.20 or older. **No version bump.**
    replacement (receiver moby state 7 / hero+0x1E0) needs checking in play.
 4. Whether `relocate_level(0, …)` maps the target list (0x1FACE0) and the camera block for every level (it does for
    the camera slot in our tests) **M**.
-5. The Tractor's stock feel: whether the object needs Circle held to stay carried, or whether hero+0x5C0 alone
-   carries it **M**. This decides between hold-to-carry (recommended for a shoulder Fire) and Joe's sticky mode.
+5. The Tractor's feel as the game shipped: whether the object needs Circle held to stay carried, or whether hero+0x5C0
+   alone carries it **M**. This decides between hold-to-carry (recommended for a shoulder Fire) and Joe's sticky mode.
 6. The Oozla box eligibility refresh cadence (16 ticks per Joe) **L** (not read).
 7. Whether the Quick Select's equip goes through Item_Equip **L**. Detect by state anyway.
 8. What `vec_fast_helper_a` (an equip refusal, equip.c:236) and `func_00283DB8` (the Dynamo's visibility test) test

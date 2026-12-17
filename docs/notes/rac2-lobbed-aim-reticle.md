@@ -17,7 +17,7 @@ All hero weapons pass sourceMoby = 0, so:
   - else if (pad held 0x138320 & 4 = L1) && hero+0x22BC == 0: direction = camera forward flattened onto the
     ground plane; reach = horizontal distance from the **camera eye** to where the camera ray meets the plane
     through S, clamped [min,max], then max*ease_out_quad(reach/max). T = S + flatdir*reach (at S's height).
-    Not the crosshair hit point even in vanilla.
+    Not the crosshair hit point even as the game shipped.
   - else: **T = S + normalize(+0x730 row0, 3-D) * max** (matrix_mul_vec3 with (1,0,0) = row0, VU0 code;
     vec_scale_to_length normalizes). No min clamp here. H
 - Velocity: horizontal (wrt n) = speed * unit(horiz(T - origin)); D = |horiz|/speed ticks;
@@ -86,7 +86,7 @@ Each on_frame while a CALV weapon is held (and no lock target):
 3. If |P-S| < max: bisect t in [tP, tP+600] for |X(t)-S| = max (f(tP) < 0, f grows without bound);
    row0 = normalize(X(t) - S). The game's own arc from O to S+max*row0 = X(t) is then the same parabola, so it
    passes through P (and the projectile hits the surface there). Else row0 = normalize(P-S) (falls short on the
-   line, like vanilla max reach).
+   line, like the game's own max reach).
 4. Write hero+0x730 = (row0, 0). Leave +0x740/+0x750.
 For Mini-Nuke / Gravity Bomb only, simpler and exact: row0 = normalize(P-S) and write the max global
 = |P-S| (L00 addresses above; per-level addresses unknown), restoring 12 when not aiming.
@@ -118,7 +118,8 @@ formula of A4 step 2 and write the velocity once. Exact, but the game's landing 
 - Look: one sprite, 64x64 effect texture `type`, drawn 40*scale px square at the center. Type 38 scale 1.0
   (Chopper, Lancer, lock weapons); 39 scale 1.25 (minirocket/megarocket) or 2.0 (scoped, seeker); 33 scale 1.3
   (blitz, spread); 31 (tesla, hoverbomb). Color 0x600FFF0F green ready, 0x600000FF red while cooling. H
-  Texture image: not determined (needs extracting effect textures 31-39).
+  Texture image: effect textures 31 to 39 (the fonts are 1 to 3); the mod reads them for its Crosshair preview
+  (src/parts/game_art.ipp).
 - Screen: NTSC 512x416 frame (SetupFS_AA_buffer(0x200,0x1A0)), center (256,208); PAL 512x448. M
 - Mod recipe (M-H): each on_frame while a weapon is held and the hero is not in 29/+0x1500, call
   hud_add_moby_marker(gun = *(hero+0x1220), 0x600FFF0F, 0, 38, -1, 4; 1.0, 0, 90), or write an entry

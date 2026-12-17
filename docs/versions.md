@@ -13,20 +13,24 @@ asks for mod interface 1.42, the one 1.2.0 has, so older releases can't load it.
 |---|---|:---:|
 | 1.0 and 1.1 releases | 1.14–1.20 | No (won't load; Dead Aim 0.3.1 is the last for them) |
 | 1.2.0 release (latest release) | 1.42 | Yes, tested |
-| Latest development builds | 1.42 and later | Yes (checked on 1.2.1-dev.1341) |
+| Latest development builds | 1.42 and later | Yes (checked on 1.2.1-dev.1026432) |
 
 - **The settings page** is drawn in the game's own look, with Going Commando's font, button icons
   and menu shapes, which Dead Aim reads from the running game when a level is loaded (it ships none
   of them). It fills the picture at any shape OpenRAC draws, 4:3 to 32:9: on a narrower one the
   preview beside the options gives way first, then the options' column. Its previews play under the
-  current level's sky, read from the OpenRAC data (`port/<disc>/level_NN/sky.png`); without it they
-  use a plain sky. If the game's art can't be read, the same settings show as **text pages**, a page
-  a tab, in the game's own menu.
+  current level's sky, read from the OpenRAC data (`port/<disc>/level_NN/sky.png`), and Ratchet in
+  them is the game's model from the same folder (`mobys/moby_0.glb`, and the model of what he
+  holds), posed by his animations read from the running game. Without the sky they use a plain one,
+  and without the models a figure of simple shapes stands in. If the game's art can't be read, the
+  same settings show as **text pages**, a page a tab, in the game's own menu.
 - **Mouse and gyro**: Dead Aim uses OpenRAC's own keyboard, mouse and gyro bindings and settings
   (open them with **`** or **Start + Select**).
 - **The keyboard** has no key for L3 in OpenRAC's controls, so Wrench Throw's default button is a
   controller's. On the keyboard, Crouch + Square throws the wrench, or Wrench Throw can be set on
-  another button.
+  another button. The d-pad has no keys in play either: in a rifle's scope the keyboard zooms in with
+  Crouch (and out with R2 where it is set to Hold to Strafe), and each press of Aim starts the zoom
+  over.
 
 ## Game discs
 
@@ -37,8 +41,8 @@ asks for mod interface 1.42, the one 1.2.0 has, so older releases can't load it.
 | PAL (Europe) | `pal` | Yes |
 | Japan | | No |
 
-Every supported disc gets every feature, the drawn menu page included. Most of the automated testing
-ran on v1.01; Auto Gadgets and the wrench toss have been checked less on v2.00 and PAL.
+Every supported disc gets every feature, the drawn menu page included. The automated tests run on all
+three (since 0.4.2 Auto Gadgets and the wrench throw too); playing by hand is on v1.01.
 
 - **PAL runs at 50 fps** (the USA discs at 60), as the disc shipped. Dead Aim's camera,
   stick turning, eases and timings are scaled to match, so they feel the same in real time on
@@ -117,19 +121,22 @@ one. When another mod's page takes the other (Steam Deck Pack's, or Multiplayer'
 first), Dead Aim's page goes on the title menu, under Options, as text pages.
 
 This table is a record of one check, not a promise: other mods change on their own schedule.
-Dead Aim 0.4.0 was checked on 12 December 2026, on OpenRAC 1.2.0, against every Going Commando mod
+Dead Aim 0.4.2 was checked on 16 December 2026, on OpenRAC 1.2.0, against every Going Commando mod
 in OpenRAC's mod index, each at its newest version that day: Accessibility Pack, Ammo at the most,
 Auto Gadgets, Boldan Nanotech at any hour, Challenge Bolt Streak, Challenge Environment Bolts,
 Challenge Minigame Skip, Charge Boots, Contextual Wrench and Fire, Cutscene Manager, Difficulty,
-Ear & Tail Physics, Early Bolt Multiplier, Expanded Quick Select, HD Achievements, Item randomizer,
-Levitator Pack, Megaturret Fix, Model Swap Framework, Multiplayer, NG++, Platinum Weapons, Run on
-Mud & Water, Seeker Fix, Showroom Star Explorer, Stadia button icons, Steam Deck Pack and Xbox
-button icons. Each one ran beside Dead Aim through the same course of moves (walking, jumps,
-crouching, strafing, aiming, firing) and was compared with Dead Aim alone, tick for tick; only
-Contextual Wrench and Fire changed anything, on L2 and R2 as it should. Challenge Bolt Streak,
-Challenge Environment Bolts, Challenge Minigame Skip and Charge Boots publish Windows builds only:
-they were built from their source for the check. A mod that stops getting on with Dead Aim is
-worth [an issue](https://github.com/gytdoo/rac2-dead-aim/issues).
+Ear & Tail Physics, Early Bolt Multiplier, Encore, Expanded Quick Select, HD Achievements, Item
+randomizer, Levitator Pack, MASB, Megaturret Fix, Model Swap Framework, Multiplayer, NG++, Platinum
+Weapons, Run on Mud & Water, Seeker Fix, Showroom Star Explorer, Stadia button icons, Steam Deck
+Pack and Xbox button icons. Each one but Multiplayer (which does not load, as the table says) ran
+beside Dead Aim through the same course of moves (walking, jumps, crouching, strafing, aiming,
+firing) and was compared with Dead Aim alone, tick for tick, up to the course's strafing, where Dead
+Aim alone varies by a hair from run to run. Only Contextual
+Wrench and Fire changed anything, on L2 and R2 as it should; with Steam Deck Pack, Ratchet's place
+and the view differed by a thousandth at most, as Dead Aim leaves the turning to it. Challenge
+Bolt Streak, Challenge Environment Bolts, Challenge Minigame Skip and Charge Boots publish Windows
+builds only: they were built from their source for the check. A mod that stops getting on with
+Dead Aim is worth [an issue](https://github.com/gytdoo/rac2-dead-aim/issues).
 
 ## Multiplayer
 

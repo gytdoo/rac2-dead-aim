@@ -72,6 +72,87 @@ bool auto_target_off(const openrac::Mod& mod, const openrac::Memory& memory) {
     return false;
 }
 
+// Strafe Jump: Deadlocked, the landing. Going Commando's walk, entered from a jump with the stick
+// more than a quarter turn from his facing, starts from no speed (hero_set_action's walk: the turn
+// round of a runner who lands with the stick behind him), strafing or not: a jump back while strafing
+// stopped dead where it landed and took 18 ticks to pick up again (reported on 0.4). Deadlocked's
+// strafing jump lands at speed: on the update that enters the walk, the speed he had before it is put
+// back where the game has just cleared it (the walk's handler first runs the tick after).
+constexpr float kWalkEntryMost = 0.116667f;  // the walk entry's own cap, u a 60th of a second (PAL's 0.14 a tick)
+constexpr std::int32_t kWalkState = 2, kJumpGroup = 4;
+void landing_speed(const openrac::Memory& memory, std::int32_t state_before, float speed_before) {
+    if (s.strafe_jump != StrafeJumpMode::Deadlocked || state_before == kWalkState || !(speed_before > 0.0f)) return;
+    if (memory.read<std::int32_t>(kHeroState) != kWalkState || memory.read<std::int32_t>(kHeroGroupBefore) != kJumpGroup) return;
+    if (memory.read<std::int16_t>(kHeroStrafing) == 0 || memory.read<float>(kHeroSpeed) != 0.0f) return;
+    memory.write<float>(kHeroSpeed, std::fmin(speed_before, per_tick(kWalkEntryMost)));
+}
+
+// A strafing run's stop. Going Commando slows a runner whose stick is let go along a heading it keeps
+// for that (his facing; rac2-decomp L00_002BA7D8.c, the walk's handler), strafing or not: stopping a
+// strafing run to the side or back he hopped 0.14 the way he faces. Its own camera's springs hide that;
+// in a camera that stays with him the whole picture jerked at every such stop. Strafing, the heading it
+// keeps is the one he strafes on, so he slides to the stop the way he was going.
+constexpr BootData kHeroStopVector = kHero + 0x3F0, kHeroStopHeading = kHero + 0x408;        // vec, f32
+constexpr BootData kHeroStrafeVector = kHero + 0x1440, kHeroStrafeHeading = kHero + 0x1458;  // vec, f32
+void strafing_stop(const openrac::Memory& memory) {
+    if (s.lock == Lock::Off && !s.modern) return;  // (the game's strafing in the game's camera: all its own)
+    if (memory.read<std::uint8_t>(kHeroForm) != 0 || memory.read<std::int32_t>(kHeroState) != kWalkState) return;
+    if (memory.read<std::int16_t>(kHeroStrafing) == 0) return;
+    write_v3(memory, kHeroStopVector, read_v3(memory, kHeroStrafeVector));
+    memory.write<float>(kHeroStopHeading, memory.read<float>(kHeroStrafeHeading));
+}
+
+// Strafe Jump: Deadlocked, the double jump while he fires. Going Commando's jump takes no second jump
+// while his gun fires (kHeroFiring), so aiming and shooting he had only the one; firing on into a
+// double jump it does allow. Deadlocked's takes it. On the update that can take the press (the game's
+// second jump comes 15 ticks into the first at the soonest, 13 on PAL; a bomb's throw, his whole body's, refuses
+// it all the same), the mark is off for it, the game's own rules for the second jump as they are.
+// After it the mark is back, so a trigger held fires on, but where the jump took the place of the
+// firing's animation (a gun that fires with his whole body): that shot is over, and the next marks itself.
+constexpr std::int32_t kDoubleJumpState = 0xE;
+constexpr int kJumpHeldReady = 30;                 // ticks the game looks back for the press
+constexpr std::int32_t kDoubleJumpSoonest = 12;    // (PAL's, before the update: it counts the tick first)
+constexpr int kDoubleJumpTries = 5;                // (to USA's from there, and a tick or two)
+struct FiringHidden {
+    std::uint8_t mark = 0, above = 0, animation = 0;  // (mark 0: not hidden)
+};
+std::uint8_t hero_animation(const openrac::Memory& memory) {
+    const gaddr moby = memory.read<gaddr>(kHeroMoby);
+    return in_ram(moby) ? memory.read<std::uint8_t>(moby + 0x43) : std::uint8_t{0};
+}
+FiringHidden hide_firing(const openrac::Memory& memory) {
+    if (s.strafe_jump != StrafeJumpMode::Deadlocked || s.jump_since > kJumpHeldReady || s.double_tries >= kDoubleJumpTries) return {};
+    const std::uint8_t mark = memory.read<std::uint8_t>(kHeroFiring);
+    if (mark == 0 || memory.read<std::uint8_t>(kHeroMayDouble) == 0 || memory.read<std::uint8_t>(kHeroForm) != 0) return {};
+    if (memory.read<std::int32_t>(kHeroGroup) != kJumpGroup || memory.read<std::int32_t>(kHeroState) == kDoubleJumpState) return {};
+    const std::int32_t ticks = memory.read<std::int32_t>(kHeroStateTicks);
+    if (ticks < kDoubleJumpSoonest || s.jump_since >= ticks) return {};  // (the press that began this jump)
+    if (!s.aim_held && memory.read<std::int16_t>(kHeroStrafing) == 0) return {};
+    ++s.double_tries;
+    memory.write<std::uint8_t>(kHeroFiring, 0);
+    return {mark, memory.read<std::uint8_t>(kHeroFiringAbove), hero_animation(memory)};
+}
+// Whether the weapon in his hand is there to stay: no other asked for, no change of weapon going on.
+bool hand_settled(const openrac::Memory& memory) {
+    return memory.read<std::int32_t>(kHeroHandMode) == 2 && memory.read<std::int32_t>(kHeroRequest) == 0 && memory.read<std::int32_t>(kHeroItem) != 0;
+}
+void show_firing(const openrac::Memory& memory, const FiringHidden& h) {
+    if (h.mark == 0 || memory.read<std::uint8_t>(kHeroFiring) != 0 || !hand_settled(memory)) return;  // (a change of weapon ends the firing)
+    if (h.above != 0 ? memory.read<std::uint8_t>(kHeroFiringAbove) != 0 : hero_animation(memory) == h.animation) {
+        memory.write<std::uint8_t>(kHeroFiring, h.mark);
+    }
+}
+
+// The end of the game, in the shipped one too: a shot in a jump at a wall, the trigger held on till he stands there, is over
+// with the mark of his upper body's firing (kHeroFiringAbove) still on, and a change of weapon (its cancel_hero_item_animation)
+// takes the two marks off only where the first is on. Let go of the stick, running, in the few ticks a change leaves his hand
+// empty, and the pose he stops in was looked up for no weapon at all: animation -1, which the game then reads from far past
+// the last one. A change of weapon takes the mark off.
+void firing_mark_off(const openrac::Memory& memory) {
+    if (memory.read<std::uint8_t>(kHeroFiringAbove) == 0 || memory.read<std::uint8_t>(kHeroFiring) != 0 || hand_settled(memory)) return;
+    memory.write<std::uint8_t>(kHeroFiringAbove, 0);
+}
+
 // His update, the list's creatures and crates not shown while it runs.
 template <typename Original>
 void hero_update_hook(Original original) {
@@ -100,7 +181,19 @@ void hero_update_hook(Original original) {
             }
         }
     }
+    const std::int32_t state_before = memory.read<std::int32_t>(kHeroState);
+    const float speed_before = memory.read<float>(kHeroSpeed);
+    firing_mark_off(memory);
+    const FiringHidden firing = hide_firing(memory);
+    const CrouchUpdate crouch = crouch_before(mod, memory);
+    strafing_stop(memory);
+    camera_object_away(mod, memory);
+    const PressesHidden bot = s.bot_pad ? hide_presses(memory) : PressesHidden{};
     original();
+    if (memory.read<std::int32_t>(kHeroState) == kRemoteState) show_presses(memory, bot);
+    crouch_after(memory, crouch);
+    show_firing(memory, firing);
+    landing_speed(memory, state_before, speed_before);
     if (count == 0) return;
     // Shown again: but one that went in his update (its state says so, or its record is another's
     // now), or all of them where the level's mobys are not the same any more: as the game left it.
@@ -234,7 +327,7 @@ gaddr lock_search(const openrac::Mod& mod, const openrac::Memory& memory, const 
 }
 
 const LockRule* first_person_rule(const openrac::Mod& mod, const openrac::Memory& memory, gaddr& gun) {
-    if (s.auto_target != kTargetOn || !s.modern) return nullptr;
+    if (s.auto_target != kTargetOn || !modern_aim(mod, memory)) return nullptr;
     const auto status = mod.play_status();
     if (status.phase != OPENRAC_PLAY_PLAYING || raw_level(status.level)) return nullptr;
     if (memory.read<std::int32_t>(kHeroAimMode) == 0 || memory.read<std::uint8_t>(kHeroForm) != 0) return nullptr;

@@ -38,11 +38,13 @@ double tenths(double v) { return kTenths[std::clamp(static_cast<int>(std::lround
 constexpr int kVerticalCustomLowest = 3, kVerticalCustomHighest = 20;  // tenths: 30 to 200 percent
 // Invert Settings: the game's own Options > Camera rows (Up/Down movement, Left/Right movement; 1 is its
 // Normal, 0 Inverted), set from the mod's page and, for a new game, from this setting (Both: up looks
-// up and left looks left, as games do now).
+// up and left looks left, as games do now). A new game starts with the rows the title has; a loaded
+// one brings its own.
 constexpr const char* kInvertValues[] = {"off", "vertical", "horizontal", "both"};
 constexpr const char* kInvertNames[] = {"Off", "Vertical", "Horizontal", "Both"};
 constexpr ByDisc kCameraUpDown{0x001A7BA4, 0x001A7BAC, 0x001A7C2C};     // u8: Up/Down movement (g_invert_aim_option)
 constexpr ByDisc kCameraLeftRight{0x001A7BA8, 0x001A7BB0, 0x001A7C30};  // u8: Left/Right movement
+constexpr ByDisc kPlayTime{0x001A7BC0, 0x001A7BC8, 0x001A7C48};         // s32: the game's play time in 60ths of a second, its save's
 // s32: Change camera rotation speed, 0 Slow, 1 Medium (the game's start), 2 Fast: the follow camera's
 // turn rate from a table by it (rac2-decomp g_control_mode_option, hero_refresh_linked_object).
 constexpr ByDisc kCameraRotationSpeed{0x001A7BAC, 0x001A7BB4, 0x001A7C34};
@@ -196,21 +198,29 @@ struct State {
     bool crosshair_first_person = true;  // off (size 0): the game's first-person reticle kept, or none at all
     std::vector<gaddr> blades;  // the Multi-Star's blades seen so far
     int blink = 0;  // the Pulse Rifle / Vaporizer overlay's counter (0..20)
+    bool target_marked = false;  // the gun in his hand put a marker on a target in the tick just run
     bool stick_owned = false;  // the mod reads the right stick in third person (the game sees it at rest)
-    bool stick_x_owned = false;
-    V3 hybrid_goal{0, 0, 0};  // the game's goal orbit as hybrid_turn left it last tick
-    bool hybrid_goal_set = false;  // Hybrid, the game's camera up: the stick's x is the mod's (the game sees it at rest)
+    bool stick_x_owned = false;  // Hybrid, the game's camera up: the stick's x is the mod's (the game sees it at rest)
+    V3 hybrid_goal{0, 0, 0};     // the game's goal orbit as hybrid_turn left it last tick
+    float hybrid_yaw = 0;        // the turn hybrid_turn gave it then (what the game may take back of it)
+    bool hybrid_goal_set = false;
     float stick_x = 0, stick_y = 0;  // the right stick, -1..1 (x right, y down)
     float stick_yaw_rate = 0, stick_pitch_rate = 0;  // radians a tick
+    float zoom = 1.0f;  // the picture's field of view over its usual one: under 1 in the rifles' scope (frame.ipp)
     int camera_speed = kTurnNormal;  // Turn Speed: a step of kTurnSteps, Deadlocked's Normal by default
     int vertical = 0;             // Vertical Sensitivity: 0 Deadlocked's, 1 Up Your Arsenal's, 2 Custom
     float vertical_custom = 0.7f; // Custom Sensitivity: the vertical speed as a share of the horizontal
     int quick_ticks = 0;            // ticks the stick has been held right over (Deadlocked's quick turn)
     int assist_style = kAssistDeadlocked;  // Aim Assist: a step of kAssistSteps (0 off), Deadlocked's by default
+    bool pull_seen = false;                // the game's first-person pull seen where the mod looks for it (aim_pull)
+    float pull_kept = 0.75f;               // and its value there
     int camera_invert = 3;          // Invert Settings for a new game (kInvertValues): Both (up looks up, left looks left)
-    bool invert_pending = true;     // at the title (or the start): the next game's first tick of play is looked at
+    bool at_title = false;          // at the title the tick before: its first tick sets the game's camera rows
     int distance_style = 0;         // Position: 0 Deadlocked's, 1 the game's own
     std::uint32_t boom_wrote = 0;   // the tick the boom last wrote the camera (hold_springs)
+    // Since then, with the view another camera's: a place's own had it (not the follow camera, nor the game's aim), and the
+    // player looked meanwhile (the right stick, the mouse or the gyro, an aim, first person, Hybrid's own camera).
+    bool away_place = false, away_looked = false;
     float close_drop = 0.0f;        // the hang point lowered toward his eyes, coming in close
     bool springs_held = false;      // the game's eye springs stilled (hold_springs)
     float springs_saved[4] = {};
@@ -220,35 +230,86 @@ struct State {
     V3 assist_rel{0, 0, 0};         // where that enemy was from him last tick
     std::uint32_t assist_loads = 0xFFFFFFFF;  // the level's moby arrays that enemy is of
     bool left_live = false;         // the left stick off center (the assist's tracking runs while a stick moves)
+    bool looks_by_hand = false;     // the mouse or the gyro turned the view last, not the right stick
     std::uint32_t frame_no = 0;     // frames of the mod's own (frame()), to tell consecutive ticks
+    bool stopped = false;           // a menu has the game stopped this frame (stopped_frame): the mod stands still too
+    std::int32_t stopped_state = -1, stopped_ticks = -1;  // his state and its ticks the frame before
     V3 hero_seen{0, 0, 0};          // where he was last frame (seen every frame, the boom's or not)
     std::uint32_t hero_seen_frame = 0;
     V3 hero_step{0, 0, 0};          // how far he went in the last tick
     int fp_ease = 0;                // Aim Movement's ease in: ticks so far (0 none)
     float fp_ease_from = 0;         // the boom's length when it began
+    float fp_ease_speed = 0;        // how far it took the boom in the last tick (it comes to rest by that, let go)
     bool boom_owned = false;
     float boom_lift = 0, boom_length = 0;
+    float lift_before_bot = 0;  // its lift as a bot was taken over: back with Ratchet's own camera after it
     int boom_clear = 0;
     bool aim_held = false;  // the player's Aim button this tick
+    bool strafe_asked = false;  // a Strafe button of the player's own, held or switched on
     bool boom_fresh = false;
     float boom_yaw = 0, boom_turn = 0, boom_yaw_written = 0;  // in the up's frame (the world's on level ground)
-    float builtin_turn = 0, builtin_turn_before = 0;  // the turn of OpenRAC's own mouse and gyro, this tick and the last
-    // The mouse's part of it, and whether OpenRAC's own mouse turns the follow camera's eye by it too
-    // (camera.ipp: the boom written that turn short).
-    float mouse_turn = 0, mouse_turn_before = 0;
+    float boom_drop = 0;  // how far under the eye's way it looks, of its length (boom_look)
+    // The turn of OpenRAC's own mouse and gyro, this tick and the last, and all they turned of late (either way).
+    float builtin_turn = 0, builtin_turn_before = 0, builtin_lately = 0;
+    // The mouse's and the gyro's parts of it in the boom's view, and whether OpenRAC's own mouse turns the
+    // follow camera's eye by it too (camera.ipp: the boom written that turn short).
+    float mouse_turn = 0, mouse_turn_before = 0, gyro_turn = 0, gyro_turn_before = 0;
     bool builtin_mouse = true;
+    float port_mouse_share = 1.0f;  // the share of the mouse's turn OpenRAC last turned the follow camera by: its own Aim key's, or whole
+    // What of them OpenRAC turns the eye by in the tick the boom was last written for (port_turn_to_come), and
+    // by how much the boom was written short for it.
+    bool port_on = false, mouse_left = false, gyro_left = false;
+    float boom_ahead = 0.0f;
+    // The eye's offset as the follow camera's stick read left it (view_hook_after), OpenRAC's own turn yet to come:
+    // where it is by the next frame tells that turn.
+    V3 port_eye{0, 0, 0}, port_eye_up{0, 0, 1};
+    gaddr port_eye_state = 0;
+    std::uint32_t port_eye_tick = 0;
+    float port_own = 0.0f;  // the mod's own turn of it since
+    // The gyro as OpenRAC read it against the mod's own reading (take_port_turn): apart by so much of late, the most
+    // either read of late, and no turn of OpenRAC's there at all (another controller's gyro).
+    float gyro_apart = 0.0f, gyro_most = 0.0f;
+    int gyro_seen = 0;
+    bool gyro_alone = false;
+    int gyro_live = 0;           // ticks the reader still counts as giving motion (its samples do not come in every tick)
+    bool gyro_shared = false;    // the boom takes the gyro's turn, by the mod's own reading
+    bool gyro_unwanted = false;  // the boom is not to be turned by the gyro now (OpenRAC's "only while aiming")
+    int reset_left = 0;          // ticks left of OpenRAC's Reset camera key's swing behind him (on_pad, boom_tick)
+    std::uint32_t aligned_at = 0;  // the last tick the game's own aim had the view
     // The boom's heading and the one last written, as directions in the world: carried along the
     // ground as the up turns (a planetoid's), so the frame's own turning never turns the view.
     V3 boom_heading{1, 0, 0}, boom_heading_written{1, 0, 0};
     V3 boom_up{0, 0, 1};  // the up the headings were last taken in
     // Hybrid's switch to the boom: taken from the picture as it was (take_picture), the game's look down
-    // then eased away over take_ease ticks.
+    // then eased away over take_ease ticks, and with it the tilt back to the boom's own (take_lift in all,
+    // take_step of it the next tick).
     bool take_picture = false;
-    int hybrid_off_for = 0;  // reports since Hybrid last wanted the boom (hybrid_pad)
+    bool boom_was_view = false;  // the boom was the view last tick
+    bool boom_placed = false;    // first person has just put the boom behind him (boom_behind_view)
+    bool looking = false;        // the game's own aim begun last tick, its camera yet to come
+    int hybrid_off_for = 0;  // ticks since Hybrid last wanted the boom (hybrid_pad)
+    bool camera_here = false;  // plain play for the mod's camera in the last frame (mod_camera_here): else the game's own
+    std::uint32_t hybrid_counted = 0;  // the last of them
     bool take_yaw_set = false;
     float take_yaw = 0.0f;
-    float take_drop = 0.0f;
-    int take_ease = 0;
+    float take_drop = 0.0f, take_lift = 0.0f, take_step = 0.0f;
+    // The picture's look turned across off his look point (radians; the game's extra yaw among it), eased away with
+    // take_drop; and that turn as the boom last wrote it (boom_look).
+    float take_extra = 0.0f, boom_extra = 0.0f;
+    // The picture's lift past the boom's highest or lowest (an overhead camera's), eased away with take_drop; and the
+    // part of it last shown (boom_look).
+    float take_over = 0.0f, over_shown = 0.0f;
+    int take_ease = 0, take_ticks = 1;  // (the take's ease left, and its whole length)
+    // A picture over him (right over him, or passed on over him, its eye in front looking on away): the boom's eye starts
+    // from the picture's and goes to where the boom's steepest leaves it, on its side of him, with the take's ease. The
+    // picture's eye, its offset from the boom's found in the boom's first tick (eased out by take_left), and whether that
+    // is still to be found.
+    V3 take_seen{0, 0, 0}, take_shift{0, 0, 0};
+    bool take_shift_new = false;
+    // Out of first person looking steeper than the boom stands: how far down (radians), and the ticks left of easing off it.
+    float steeper = 0.0f;
+    int steeper_ease = 0;
+    long long steeper_tick = -10;  // ... the frame it was last so, for the tick after it (view_hook_after)
     // The moby the boom turns with (the one he stands on, or jumped from) and its class and heading
     // (its rot.z) last tick.
     gaddr carry_moby = 0;
@@ -267,28 +328,57 @@ struct State {
     bool fp_want = false;      // the aim button held, on foot (from the pad)
     bool fp_active = false;    // the mod turned first person on
     bool tp_active = false;    // the mod turned the player's own first person off (Aim held)
+    int fp_back = 0;           // ticks in which it comes back: the rifles' wait lifted (aim_move_tick)
+    bool first_person_lent = false;  // and either undone while a menu is up (menu_frame), till play goes on (menu_over)
     int faded = 0x80;          // the alpha the boom last gave Ratchet (0x80 his own)
-    gaddr backpack = 0;        // Clank on his back (faded with him), 0 not found
-    std::uint32_t backpack_seek = 0;  // the tick he may be looked for again
+    gaddr camera_object = 0;   // the game's camera object (camera.ipp), 0 not found
+    std::uint32_t camera_object_seek = 0;  // the tick it may be looked for again
+    bool camera_close = false;         // the mod's camera is up, or has left the game's close to him
     bool in_turret = false;    // manning a turret (frame), for the pad's Fire
+    bool bot_pad = false;     // the pad last a thrown bot's: what was pressed for it is none of his (hide_presses)
+    bool turret_right = false;         // the right stick turns that turret (frame): the left one is off
+    int jump_since = 1000;             // reports since Jump came down, as the game sees it (pad)
+    int double_tries = 0;              // updates that press was tried as a double jump while he fires
     bool turret_snivelak = false;      // that turret is Snivelak's (frame), for the pad's left stick
     bool turret_stick_theirs = false;  // in this turret the right stick is OpenRAC's mouse and gyro (frame)
     bool raw_strafe = false;   // L2 or R2 held on the pad as it came to the mod (OpenRAC's gyro "while aiming")
+    bool raw_look = false;     // its right stick past OpenRAC's dead zone there (OpenRAC's mouse and gyro rest)
     float last_want = 1e9f;    // the room behind him the boom found last tick
     V3 fp_up{0, 0, 1};         // the up the game's first person was turned about last tick (first_person_carry)
     bool fp_refused = false;   // the game did not take it: the game's aim this press
     int fp_wait = 0;
     std::int32_t fp_saved = 0;  // the player's own first-person setting, put back after
     int fp_grace = 0;          // ticks after leaving it: the boom keeps the view's direction
+    int remote_grace = 0;      // a thrown bot or a missile steered, and ticks after: the same (frame.ipp)
+    bool remote_from_boom = false;  // the boom the view as that began, or since: its heading the way he looks
+    bool missile = false;      // the Visibomb Gun's missile in flight as of the last frame (missile_over)
+    int swing_hung = 0;        // ticks the Swingshot's camera has been hung up behind something (swing_camera_free)
+    gaddr swing_node = 0;      // what he hung on as of the last frame, in that camera
     float boom_speed = 0.0f;   // the ease out's speed, u a tick (0: not easing)
+    float boom_in_step = 0.0f;  // how far it came in in the last tick (carried on through a tick's wait: boom_tick)
+    int boom_out = 0;          // ticks left of its way out after first person: no wait and no slack in them
+    float boom_distance = 0.0f;  // the boom's full length the last tick (0: none)
     float anchor_room = 1.0f;
-    float want_ring[30] = {};  // the boom's want, the last kWantHold ticks
+    V3 hang_at{0, 0, 0};       // where that put the point the boom hangs from, and in which tick
+    long long hang_tick = -10;
+    V3 boom_body{0, 0, 0};     // where he was in the boom's last tick, and which tick that was (put somewhere else: boom_tick)
+    long long boom_body_tick = -10;
+    long long put_tick = -1000;        // the tick he was last found put somewhere else, whoever had the camera (a return after a death)
+    bool boom_put = false;     // put somewhere else with no picture of the game's there: the boom's length that place's at once
+    bool boom_put_carried = false;  // (and the picture there the boom's own, carried with him: no take of it)
+    V3 roof_at[4] = {};        // where a roof let it be in each of the last kInWayTicks ticks (met: one was there)
+    bool roof_met[4] = {};
+    float want_ring[30] = {};  // how far what is in the way let the boom go, the last kWantHold ticks
+    float want_over[30] = {}, want_high[30] = {};  // and the point it hung from then: over him, and how high along up
     int want_at = 0;
     // Deadlocked's eye (camera.ipp): its height over his feet, sprung, and the jump hold (the eye
     // kept level through a jump while he is under kJumpHold over where he left the ground).
     bool plat_floor = false;  // the moby he stands on (or jumped from) is the camera's floor past its rim
     float plat_floor_h = 0.0f;
     float eye_h = 2.0f, eye_v = 0.0f;
+    float eye_stand = 2.0f;  // its height over him standing, the last tick: less in close (close_drop)
+    float ease_off = 0.0f;   // Free Movement easing in: how far toward his eyes' height it has the eye (camera.ipp)
+    float ease_from = 0.0f;  // and how far it had it as this ease began
     bool robot_snap = false;   // the boom just took over the Hypnomatic's robot: to its own length (camera.ipp)
     float robot_zoom = 0.0f;   // the robot aiming: 0 out, 1 in
     int robot_owned = 0;       // ticks the picture has been the Modern camera's on the robot (its crosshair after kRobotRingAfter)
@@ -298,15 +388,40 @@ struct State {
     float picture_turn = 0.0f;  // and the angle between the picture's forward and the follow camera's
     std::vector<gaddr> robot_shots;  // the Hypnomatic robot's shots already turned at the crosshair (aim.ipp)
     float eye_held = 2.0f;   // the held eye's height over him last tick, in a jump (camera.ipp)
+    float eye_short = 0.0f;  // how far under its standing height the eye was where the jump was taken from
     bool eye_onto = false;   // a jump up onto something: the hold let go, the eye rising as on landing
     // What align_view gave the game's view, for the stick read's fix-up (camera.ipp view_hook_after).
     V3 view_up{0, 0, 1};
-    float view_hang_up = 0.0f;
+    float view_hang_up = 0.0f, view_look = 0.0f;  // (the hang point's height; the look point's over it, as written)
+    float view_added = 0.0f;                       // (the height the game adds over the hang point, as written: view_hook_after)
+    V3 view_shift{0, 0, 0};  // (across, the hang point and the look point both off where he is: take_shift's share)
+    float look_step = 0.0f;  // the game's spring's step of the latter in a tick
     gaddr view_state = 0;
     long long view_tick = -10;
+    long long view_anew = -10;  // the frame in whose tick the game set its follow camera anew (he was put somewhere else)
+    V3 hook_orbit{};             // the game's own orbit as it set it in the tick of the frame hook_orbit_tick, before the
+    long long hook_orbit_tick = -10;  // boom's was put back (view_hook_after)
+    V3 orbit_written{};          // the orbit the boom wrote into the game's camera last (boom_tick's put: carried or not)
+    // The game's follow camera given the view with the boom in close (camera.ipp give_tick): ticks left (0: none), that
+    // camera, the frame it last ran, the boom's last look, the arm's heading then and its turn since, its eased length
+    // and speed.
+    int give_left = 0;
+    gaddr give_camera = 0;
+    long long give_frame = -10;
+    V3 give_look{};
+    float give_heading = 0.0f, give_turn = 0.0f, give_len = 0.0f, give_speed = 0.0f;
+    long long fresh_at = -100;  // the frame the boom last started over from the game's camera (boom_tick)
     bool eye_jump = false, eye_let_go = false;
     V3 eye_takeoff{0, 0, 0};
     gaddr ground_moby = 0;  // the moby he stands on, or stood on up to 2 s ago (a jump off it)
+    gaddr boom_touched = 0;  // the moby that touched the camera and took the boom in, as of the frame boom_touched_tick
+    long long boom_touched_tick = -10;
+    float arm_cap = 1e9f;    // the hang point held under this height over his feet: the way out behind his head met higher up
+    float arm_over = 0.0f;   // its height over his feet as the boom last hung from it, as of the frame arm_tick
+    long long arm_tick = -10;
+    float touched_want = 0.0f;  // what that touch asked of the boom: 0.5 short of where the boom's line met the moby
+    float touched_len = 0.0f;  // the boom's length as it touched, and where the camera was then, he was, the boom pointed
+    V3 touched_eye{0, 0, 0}, touched_hero{0, 0, 0}, touched_dir{0, 0, 0};
     int ground_moby_ticks = 0;
     float boom_inside = 0;     // this tick, the nearest level face along the boom, with no margin
     bool stick_live = false;   // the right stick off center in the last report (the game's, when it has it)
@@ -347,6 +462,7 @@ constexpr int kConfirmGuardFrames = 12;
 // OpenRAC's own mouse and gyro settings (its built-in keyboard-mouse mod): see kbm_refresh.
 struct Kbm {
     float sens_x = 1.0f, sens_y = 1.0f;
+    float aim_sens = 1.0f;  // the mouse's share of them while aiming (its Aim sensitivity)
     bool invert_y = false, capture = true;
     std::string gyro = "off";  // off, always, aiming
     float gyro_x = 2.0f, gyro_y = 2.0f;
@@ -359,6 +475,7 @@ struct Kbm {
     // ("KeyF,MouseMiddle": up to two names of openrac/keys.h).
     std::string binds[14] = {"KeyW", "KeyS", "KeyA", "KeyD", "AltLeft", "Space", "MouseLeft", "MouseRight", "KeyF,MouseMiddle",
                              "ControlLeft,KeyC", "ShiftLeft", "KeyV,MouseBack", "", "KeyR,MouseForward"};
+    int camera_reset[2] = {OPENRAC_BIND_NONE, OPENRAC_BIND_NONE};  // its Reset camera key's
 };
 Kbm g_kbm;
 // OpenRAC's play actions the menu's keyboard shows, by their settings' keys (its kbm.hpp kActions,
@@ -388,6 +505,23 @@ const std::string& kbm_bind(int action) {
 #endif
     return g_kbm.binds[action];
 }
+// A setting's binds, each by its name.
+std::vector<std::string> bind_names(const std::string& binds) {
+    std::vector<std::string> out;
+    std::string name;
+    for (const char c : binds + ",") {
+        if (c == ',' || c == ' ') {
+            if (!name.empty()) out.push_back(name);
+            name.clear();
+        } else {
+            name += c;
+        }
+    }
+    return out;
+}
+constexpr int kResetTicks = 30;       // OpenRAC's Reset camera key: its swing behind him
+constexpr int kGyroLive = 60;  // ticks without a sample before the mod's reader of the gyro counts as silent (port_look.ipp)
+constexpr float kResetOver = 0.005f;  // radians in a tick: the gyro turning more than this, the hand turns the view
 constexpr float kRadiansPerPixel = 0.0015f;  // OpenRAC's mouse: a pixel's turn at sensitivity 1 (kbm::DirectLook)
 bool kbm_gyro_on() { return g_kbm.gyro == "always" || g_kbm.gyro == "aiming"; }
 
@@ -424,6 +558,7 @@ bool openrac_input() {
 struct Look {
     float yaw = 0, pitch = 0;
     float mouse_yaw = 0;  // the mouse's part of the turn
+    bool gyro = false;    // the gyro's turn is in it
 };
 
 // A thrown Spiderbot or Tankbot while it is steered (the hero's state 0x1C), Modern: the follow
@@ -433,6 +568,7 @@ struct BotCam {
     gaddr bot = 0;       // the bot steered (0: none)
     bool aim = false;    // Aim held (pad.ipp, remote_bot): the view zooms in
     bool strafe = false; // strafing: it faces the view, walks where the stick says, shoots at the crosshair
+    bool hold_strafe = false;                  // Hold to strafe held
     bool toggled = false, toggle_was = false;  // Toggle strafe's latch
 };
 BotCam g_bot;
@@ -494,6 +630,7 @@ int index_of(const char* const (&values)[N], const std::string& value, int fallb
 
 void set_modern(bool modern);
 void set_style(Style style);
+void give_length_back(const openrac::Mod& mod, const openrac::Memory& memory);  // camera.ipp
 
 void read_config(const openrac::Mod& mod) {
     s.lock = static_cast<Lock>(index_of(kLockValues, mod.setting<std::string>("lock_mode"), static_cast<int>(Lock::Weapon)));

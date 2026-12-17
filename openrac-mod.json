@@ -2,7 +2,7 @@
   "format": 2,
   "id": "rac2-dead-aim",
   "name": "Dead Aim",
-  "version": "0.4.1",
+  "version": "0.4.2",
   "author": "gytdoo",
   "description": "Deadlocked-style controls and camera for Going Commando: lock-strafe, remappable buttons, a free camera for the stick, mouse and gyro, aiming on the move, each weapon's own crosshair, aim assist, Auto Gadgets and a menu in the game's own look. Settings: Pause > Options > Dead Aim.",
   "license": "GPL-3.0-or-later",
@@ -629,7 +629,7 @@
       "type": "choice",
       "default": "deadlocked",
       "section": "Gameplay",
-      "description": "With a weapon in hand, near an enemy the right stick slows and the view follows it while moving. Its strength, in percent of Deadlocked's (20 degrees, 45 units), from 30% up to Deadlocked's own; Up Your Arsenal's is 75% (15 degrees, 30 units). Or Off. The mouse and gyro are never slowed.",
+      "description": "With a weapon in hand, near an enemy the right stick slows and the view follows it while moving. Its strength, in percent of Deadlocked's (20 degrees, 45 units), from 30% up to Deadlocked's own; Up Your Arsenal's is 75% (15 degrees, 30 units). Or Off, which also turns off the game's own pull in first person. The mouse and gyro are left alone.",
       "choices": [
         {
           "value": "off",

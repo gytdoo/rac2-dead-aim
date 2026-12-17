@@ -26,7 +26,7 @@
 #include "controls.hpp"
 
 // The mod's version: the one it declares (OPENRAC_MOD_CPP, below) and the one its page's header shows.
-#define DEAD_AIM_VERSION "0.4.1"
+#define DEAD_AIM_VERSION "0.4.2"
 
 #include "pad_models.hpp"
 #include "hero_model.hpp"
@@ -60,6 +60,7 @@
 #include <sstream>
 #include <thread>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 // The controller gyro reader (gyro_sdl.cpp) is on every desktop. Android's SDL needs the app's own Java
@@ -132,6 +133,7 @@ void load(openrac::Mod& mod) {
         mod.hook<openrac::rac2::FollowCamera_ReadStick>([](auto original, std::uint32_t camera, std::uint32_t turn, std::uint32_t tilt) {
             original(camera, turn, tilt);
             hybrid_turn_after(turn);
+            missile_over(camera, turn, tilt);
             view_hook_after(camera);
             port_look_after(camera);
         });
@@ -156,6 +158,7 @@ void load(openrac::Mod& mod) {
     } catch (const openrac::Error&) {
         // (No hook after all: the Chopper's family keeps the game's first person.)
     }
+    mod.on_frame(stopped_frame);
     mod.on_frame(auto_frame);
     mod.on_frame(frame);
     mod.on_frame(aim_frame);  // after the camera is placed

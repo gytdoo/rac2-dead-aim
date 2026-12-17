@@ -11,7 +11,8 @@ The decomp is PAL (50 Hz). The free-look/lock-strafe code (fps_cam, eye height) 
 accelerations x1.44 relative to NTSC. Check: fps_offset_length ease is 0.008 / 0.4 in PAL C
 (L01_00412FE0.c:441) and 0.00556 / 0.333 in names.tsv:118 (NTSC); eye height 0.0064 / 0.64 (L01_00513FD8.c:259) vs
 0.00444 / 0.533 (names.tsv:1593). The **follow camera's** springs are NOT rescaled (0.015/0.2 in both), though some of
-its rates are (pull-in bump 0.09 PAL vs 0.075 NTSC). rac2 is 60 Hz, so use the NTSC column below.
+its rates are (pull-in bump 0.09 PAL vs 0.075 NTSC). rac2's USA discs run at 60 Hz (its PAL disc at 50, where
+Dead Aim scales these per tick), so use the NTSC column below.
 
 ## 1. Lock-strafe (hero_camera_mode 1) is the first-person camera with a boom, not the follow camera
 - hero_camera_mode D_001A6290 (names.tsv:119). Modes 1 and 2 both run **fps_cam** (FpsCamVars at hero+0x1540 =
@@ -48,7 +49,8 @@ State: yaw +0x40, yaw speed +0x44, pitch +0x60 (**positive = looking down**), pi
    (1 - 0.5 w) yaw, (1 - 0.6 w) pitch (:231-252), and while the stick is non-zero the camera tracks the hero-vs-target
    relative motion (gains 0.666 yaw / 0.85 pitch, yaw nudge clamped +-0.0314 PAL / 0.02618 NTSC) (:278-307). Optional. H
 6. Orientation = euler (roll 0, pitch, yaw) (:336-341); with a non-upright gravity basis (hero+0x1480, walls/planets)
-   it is turned through that basis instead (:328-335). rac2 mod can ignore the basis. H
+   it is turned through that basis instead (:328-335). H (Dead Aim turns its camera through the same kind of
+   basis on the planetoids and Joba's drum: the follow camera's up, `camera_up` in src/parts/camera.ipp.)
 
 ### 1b. Pitch limits
 - hero_camera_set(1) (L01_00514378.c:323-331): +0xB4 = +1.2217 (70 deg **down**), +0xB8 = -1.0472 (60 deg **up**),
@@ -137,14 +139,14 @@ pill 7; camera_collider_test names.tsv:1186), bounding circle tested in xy (vec_
 Used by camera_collider_push (names.tsv:1103, sphere push-out from such a shape) inside camera_end_sphere and by
 point_in_camera_collider (names.tsv:1104) to skip arm-sweep and line-of-sight tests inside them. Only the follow camera
 uses it; fps_cam_place does not (it gets camera geometry through sweep mask bit 0x100 instead, M). H for the function,
-M for the mask reading. rac2 has no known equivalent; skip it.
+M for the mask reading. rac2 has the same grid (rac2-sphere-collision.md §6c); Dead Aim's boom does not test it.
 
 ## 3. Differences from rac2's follow camera that matter for feel
 1. rac2 follow: goal orbit -> pushed out of geometry -> tilt re-derived from the pushed orbit -> second-order springs
    (0.015/0.2, ~0.5 s) on the eye -> eye push again; pitch rate capped at 0.0305 rad/tick. Collision fights the input and
    the eye has memory, so a fast commanded pitch can put it inside the floor before the push catches it.
    UYA lock-strafe: view = input yaw/pitch exactly; position = eye - forward * L, rebuilt each frame from the eye;
-   collision touches only L. No tunnelling, no fighting.
+   collision touches only L. No tunneling, no fighting.
 2. Response: rate control with linear spin-up and instant stop, squared stick (UYA) vs the follow camera's springs.
 3. Distance 6 behind an eye 2.0 up (UYA lock-strafe) vs the follow camera's 4.64 / height 2.0 / look height 1.5
    (camera_follow_init, names.tsv:1115). The lock-strafe view looks *through* a point above the head; no shoulder offset.
@@ -190,13 +192,14 @@ out:
 approach(v, t, a): move v toward t by at most a.
 approach_eased(v, spd, t, acc, dec, max) (names.tsv:625): spd moves by acc toward sign(t-v)*min(max, sqrt(2*dec*|t-v|));
 v += spd, no overshoot (snap and zero spd when it would pass t).
-Which rac2 fields to write each tick: see rac2-spring-arm.md (other agent) / rac2-aim-camera.md (rec+0x00 forward,
+Which rac2 fields to write each tick: see rac2-spring-arm.md and rac2-aim-camera.md (rec+0x00 forward,
 +0x30 eye). The point of the UYA design for that write set: never feed the game's pushed eye back into the orbit;
 own yaw, pitch and L, and recompute the position from the eye every tick after the game's own update.
 
 ## 5. What the decomp does not settle
 - Collision mask meanings (line masks 4 and 2; sweep masks 0x84 / 0x104 beyond bit 0x100 = camera groups, bit 0x80 =
-  some extra list via func_L01_003FDCA0). Map rac2's terrain-only mask yourself.
+  some extra list via func_L01_003FDCA0). For rac2, Dead Aim uses the masks rac2's own camera uses
+  (kCamLineMask, kCamPointMask in src/parts/game_calls.ipp).
 - D_001D6530 = 0.4 and D_001D6534 = 0.2 come from names.tsv text; the data words are not in the repo (no asm/ROM).
 - func_003D4D00 is named ball_damage but is used here and in camera_obstacles as "mobys within radius of a point"
   (returns a count). M.
@@ -206,6 +209,5 @@ own yaw, pitch and L, and recompute the position from the eye every tick after t
 - Feel in game: none of this was run.
 
 ## rac4 (Deadlocked) reference
-the rac4 decompilation: src/ is mostly game/net/overlay matches, research/ps2recomp-pal
-holds drafts and packing evidence; grep finds no camera names or camera code in src, nonmatching, research or docs
-(the only hits are "campaign"/"camvtbl" in config). Nothing usable for this.
+Deadlocked's camera is in rac4-camera-review.md, read from the retail code (the rac4 decompilation matches only
+the camera's small helpers).

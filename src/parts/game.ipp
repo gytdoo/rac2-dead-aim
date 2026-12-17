@@ -56,13 +56,16 @@ struct PerLevel {
 // The hero record (D_00189E20 on both USA discs; PAL's 0x80 on) and the fields read of it.
 constexpr BootData kHero{0x00189E20};
 constexpr BootData kHeroAimMode = kHero + 0x1500;  // s32: first person, the aim some weapons take instead of state 29
+constexpr BootData kHeroAimWait = kHero + 0x2534;  // s32: ticks of aiming until a gun fires (40 at its start; the rifles': of first person)
 constexpr BootData kHeroPosition = kHero + 0x80;    // f32[3]
 constexpr BootData kHeroFacing = kHero + 0x98;      // f32: the way he faces, radians (rot.z)
+constexpr BootData kHeroLookRow = kHero + 0x730;    // vec: the way he looks; his facing each tick on a planetoid
 constexpr BootData kHeroAimPitch = kHero + 0x774;   // f32: aiming, how far he looks down, radians (< 0 up)
 constexpr BootData kHeroAimYaw = kHero + 0x778;     // f32: aiming, the way he looks, radians
 // Aiming (the Aim button held, state 29): the right stick turns his facing and moves the aim
 // pitch at a rate (seen by holding them in play); the follow camera stands still.
 constexpr std::int32_t kAimState = 29;
+constexpr std::int32_t kLookState = 1;  // its first ticks (about six), the follow camera still up
 // The follow camera's tilt (its state +0x1C8, -1..1; +0x1CC how fast it moves): what the right
 // stick's y drives toward (seen by holding the stick).
 constexpr gaddr kStateTilt = 0x1C8, kStateTiltSpeed = 0x1CC;
@@ -73,8 +76,26 @@ constexpr BootData kHeroState = kHero + 0x2294;     // s32: his state
 // s16: strafing as the game counts it: set each tick L2 or R2 is held, then counted down (rac2-decomp
 // L18_002C4000.c:101-104); its jump tests it for the flip (strafe::StrafeJump).
 constexpr BootData kHeroStrafing = kHero + 0x1454;
+constexpr BootData kHeroStrafeWay = kHero + 0x1457;  // u8: strafing, the stick against his facing: 2 ahead, 3 back, 0 and 1 to the sides
+constexpr BootData kHeroStrafeTurn = kHero + 0x145C;  // f32: strafing, the turn his body carries from tick to tick, radians
+// f32: his speed over the ground, the walk's own (its handler brings it to the speed wanted, +0x1B0,
+// by 0.005 a tick; in the air while strafing it is his flat speed), and s32: the group of the state he
+// left (rac2-decomp L00_002C42E0-state-g8.c:345-357, hero_l00_set_action's walk).
+constexpr BootData kHeroSpeed = kHero + 0x1B4;
+constexpr BootData kHeroGroupBefore = kHero + 0x22A4;
+// u8: his gun firing (its animation; a held trigger's, as long as it is held), and u8: the jump he is
+// in allows the double jump (rac2-decomp L00_002CB3A8-decider.c:1996-1999).
+constexpr BootData kHeroFiring = kHero + 0x22B8;
+constexpr BootData kHeroMayDouble = kHero + 0x52F;
+constexpr BootData kHeroFiringAbove = kHero + 0x22BA;  // u8: that animation his upper body's alone (the legs' is another)
+constexpr BootData kHeroStateTicks = kHero + 0x1B8;    // s32: ticks in his state
+// u8: the jump he is in becomes a flip for a direction pressed in its first ticks with R1 held (rac2-decomp
+// L00_002CB3A8-decider.c:1777-1797), and s32: not 0 while he touches the ground.
+constexpr BootData kHeroMayFlip = kHero + 0x52E;
+constexpr BootData kHeroOnGround = kHero + 0x340;
 constexpr BootData kHeroHand = kHero + 0x1220;            // u32: the moby in his hand
 constexpr std::int16_t kSpiderbotGloveClass = 0x0907, kTankbotGloveClass = 0x0E7A;  // the glove in his hand
+constexpr std::int16_t kVisibombGunClass = 163;
 constexpr std::int32_t kRemoteState = 0x1C;      // his state steering a thrown Spiderbot or Visibomb (Circle ends it)
 constexpr BootData kHeroGroup = kHero + 0x229C;     // s32: his state's group
 constexpr BootData kHeroNoUpdate = kHero + 0x22BD;  // u8: his update stopped
@@ -84,6 +105,16 @@ constexpr BootData kHeroForm = kHero + 0x22B4;      // u8: his form: 0 Ratchet, 
 // non-zero while a scene or a menu masks the pad.
 constexpr BootData kPadMode = BootData{0x00138180} + 0x1CC;
 constexpr BootData kPadHeld = BootData{0x00138180} + 0x1A0;  // u32: the buttons the game saw held last poll
+constexpr BootData kPadPressed = BootData{0x00138180} + 0x1A4;  // u32: those of them that came down in it
+// u32, both: the buttons held in the poll before, a press being one of this poll's that is not among them;
+// and where the next poll takes them from (rac2-decomp game/002B7E28-g8.c:301, 002B7E28-pad.c).
+constexpr BootData kPadHeldBefore = BootData{0x00138180} + 0x1AC, kPadHeldLatched = BootData{0x00138180} + 0x348;
+constexpr std::uint32_t kPadR1 = 8;                             // R1's bit in both
+// s32: the mode of the game's asked for (a menu, a scene), -2 for none, and the kind of menu up (rac2-decomp
+// request_begin_slot, game/002B49E0-g8.c; menu_is_state_seven, game/00287E18.c: the weapon wheel's).
+constexpr ByDisc kModeAsked{0x001A8BB8, 0x001A8BB8, 0x001A8C68};
+constexpr ByDisc kMenuKind{0x001BACC0, 0x001BAC40, 0x001BACC0};
+constexpr std::int32_t kWheelKind = 7;
 // The moby table's first and end pointers (+0, +8), the executable's; its records, 0x100 bytes each.
 constexpr ByDisc kMobyTable{0x001B1B5C, 0x001B1ADC, 0x001B1B5C};
 constexpr gaddr kMobyRecord = 0x100;
@@ -102,7 +133,8 @@ bool foot_group(std::int32_t group) {
 }
 
 // A move of his own begun on foot (ledges 3, the hover 5, melee and throws 6, 7, 8, 10, the
-// swingshot 13, 14, 33, grinding 15, 16, deadly liquid 25, 26, charge boots 28, the Levitator 30):
+// swingshot 13, 14, 33, grinding 15, 16, deadly liquid 25, the path hang 26, charge boots 28, the
+// Levitator 30):
 // the buttons still the player's mapping (a held Jump keeps hovering), no strafe.
 bool move_group(std::int32_t group) {
     switch (group) {
@@ -135,13 +167,18 @@ constexpr bool is_weapon(int item) {
         || item == 16 || item == 17 || item == 18 || item == 37 || item == 53 || item == 9;
 }
 
+// Used as they are chosen, what he holds staying in his hand (the Synthenoids, the Shield Charger, the Clank
+// Zapper): rac2-decomp levels/shared/L00_002AFBC0-equip.c.
+constexpr bool used_as_chosen(int item) { return item == 9 || item == 31 || item == 45 || item == 61; }
+
 // The follow camera (rac2-decomp src/levels/shared/L00_004224D0*.c). g_follow_camera_object, a
-// level 0 program global, points at it: its rows (+0x00 forward, +0x10 right, +0x20 up), its eye
+// level 0 program global, points at it: its rows (+0x00 forward, +0x10 left, +0x20 up), its eye
 // (+0x30), its state (+0x70). USA v1.01 has the pointer at D_L00_001B8E10; USA v2.00 0x80 below
 // (found by its shape, checked in play). The state (CameraVars; its reset writes these): +0x00 and
 // +0x210 copies of the eye, +0xB0 the pivot behind the hero the orbit is measured from, +0x160 the
 // orbit (eye - pivot) and +0x170 its smoothed copy.
 constexpr ByDisc kFollowCamera{0x001B8E10, 0x001B8E10 - 0x80, 0x001B8E50};
+constexpr gaddr kCamUp = 0x20;  // its view's rows: ahead, right, up
 constexpr gaddr kCamEye = 0x30;
 constexpr gaddr kCamState = 0x70;
 constexpr gaddr kCamType = 0x86;  // s16: 0 the follow camera, 4 the aim camera
@@ -155,6 +192,7 @@ constexpr gaddr kStateEyes[] = {0x00, 0x210};
 constexpr float kPi = 3.14159265f;
 constexpr float kDeg = kPi / 180.0f;
 constexpr int kRightStickX = 2, kRightStickY = 3;
+constexpr int kPortStickDead = 38;  // the right stick this far out and the camera is the pad's: OpenRAC's mouse and gyro rest
 
 // An angle brought into -pi..pi (0 for one that is no number).
 float wrap_pi(float a) { return std::isfinite(a) ? std::remainder(a, 2 * kPi) : 0.0f; }

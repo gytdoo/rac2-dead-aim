@@ -1,6 +1,13 @@
 # Deadlocked (rac4) camera, and what it means for Dead Aim's Modern camera
 
-Sources and method. The rac4 decomp (`dev/reference/rac4-decomp`) has ~10,000 matched C files, but **no
+**Status at 0.4.2.** Written before Dead Aim's first release (November 2026). Its `mod.cpp:` line numbers and names
+(`stick_shape`, `anchor_push`, `push_out`, `moby_in`, `hold_direction` and others) are the source of that time, one
+file then (`src/parts/` now). Taken since: R1 (the view along the boom: `align_view`, src/parts/camera.ipp), R2 (the
+eye hung from Ratchet himself, 2.0 over his feet), R3 (Deadlocked's stick, speeds and quick turn: `deadlocked_shape`,
+src/parts/aim.ipp), R5 (the 0.51 moby query), R9 (as Aim Assist) and section 4's pick by the view. Not taken: R4
+(the 30-tick hold stays), R7, R8 (still -60 deg) and R10 (still 30 u). The source is the authority on the mod now.
+
+Sources and method. The [rac4 decomp](https://github.com/OpenRAC/rac4-decomp) has ~10,000 matched C files, but **no
 names**, and the camera's big functions are **not** in C: in the camera range only the small helpers are
 matched (`config/us/map.tsv`; e.g. `src/overlays/shared/L01_00524EC0.c` = UYA camera_hero_view_init,
 `L00_0058A778.c` = camera_aim2_spring, `src/game/0043A068.c` = the GameCamera FOV reset). Some files say which
@@ -11,7 +18,8 @@ with float and address annotation; L01 addresses map to the decomp's `func_` nam
 gp = 0x22597F (`tools/audit_relocs.py:63`).
 
 Addresses below are **US L01** (`.text` 0x3C7C80). The decomp name follows in brackets. All Deadlocked constants
-are per 60 Hz frame (US build), so they drop straight into rac2. Confidence: **H** read in the code,
+are per 60 Hz frame (US build), so they drop straight into rac2's USA discs (on its PAL disc, 50 Hz,
+Dead Aim scales them per tick). Confidence: **H** read in the code,
 **M** read but the meaning inferred, **L** guess. UYA numbers are from `rac3-strafe-camera.md` (NTSC column).
 
 Function map (all H for location, names are mine, by match with UYA's names in `rac3-decomp/config/names.tsv`):
@@ -44,7 +52,7 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 - Camera modes (`lvl.camvtbl`, 5 words per mode: id, ?, init, update, check): 0 follow, 4 look, 5, 7 swing,
   0x13, 0x17 fixed, 0x20 hero view. Same set as UYA.
 - The camera option table (core.data 0x1711D0, one word per player) is **1 (lock-strafe) for every player** in a
-  new game. The menu calls it "Camera mode: Lock-strafe" (`~/Games/openRAC/deadlocked example.jpg`).
+  new game. The menu calls it "Camera mode: Lock-strafe".
 - So normal play is camera mode 0x20, which copies the hero's fps_cam each frame (0x524F58: `lq 0x230(cam)` ->
   update object +0x30, matrix from +0x200). Blend in 0.075 a frame (13 frames, 0x524F10), blend out 0.045 (22
   frames, 0x525020). Same as UYA.
@@ -83,10 +91,10 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 - Ramp time at full stick: 0.0524 / 0.002 = 26 frames (0.43 s) to 180 deg/s; holding it fully over, the quick
   turn then takes it on to 360 deg/s at 0.0036 a frame (about 15 more frames).
 - Effective curve. With the 37.8 % dead zone and a linear map, Deadlocked's speed fraction against raw stick
-  deflection r is (r - 0.378) / 0.598. Our `stick_shape` is ((r - 0.12) / 0.88)^2. They are close:
-  r 0.45: 0.12 vs 0.14; r 0.6: 0.37 vs 0.30; r 0.8: 0.71 vs 0.60. **So the shape is not the problem, the top
-  speed is**: Deadlocked's full speed is twice UYA's, plus the 360 deg/s quick turn at full deflection. (M:
-  arithmetic on H constants.)
+  deflection r is (r - 0.378) / 0.598. Our `stick_shape` was ((r - 0.12) / 0.88)^2. They were close:
+  r 0.45: 0.12 vs 0.14; r 0.6: 0.37 vs 0.30; r 0.8: 0.71 vs 0.60. **So the shape was not the problem, the top
+  speed was**: Deadlocked's full speed is twice UYA's, plus the 360 deg/s quick turn at full deflection. (M:
+  arithmetic on H constants.) Dead Aim's Modern stick is now Deadlocked's (`deadlocked_shape`, src/parts/aim.ipp).
 - Turn assist toward a target (as UYA): a push of 0.85 or more toward the side the target is on keeps a virtual
   stick (+0x88) going for **7** frames (UYA 6) (0x5624F8-0x562514).
 
@@ -282,21 +290,21 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 - **The candidate idea (lower the hang point to ~1.3 below 1 u of arm, eye in his head, fully faded)**:
   Deadlocked does the opposite: the eye stays high (2.0) and the camera goes to it. Lowering into the head
   needs a full fade (with the gun and Clank faded too), shows the near plane cutting his model, and moves the
-  view down as you back up, which reads as motion. It also changes where the crosshair ray starts
+  view down as he backs up, which reads as motion. It also changes where the crosshair ray starts
   (`aim_frame`). I would not do it. If anything, raise the hang point toward 1.9-2.0 when the arm is short and
   the ceiling allows (the hang sweep already tests the room), so the camera is above the ears, as in
   Deadlocked.
 - **Effort**: small after R1. **Risk**: low.
 
 ### R7. Yaw ownership without the yaw-jump heuristic (spins and flips in corridors)
-- **Player sees**: no 180 deg flips when the stock camera "rescues" itself.
+- **Player sees**: no 180 deg flips when the game's own camera "rescues" itself.
 - **Deadlocked**: the yaw is never read back from anything (1.7).
 - **Ours**: each tick `game_yaw` is compared with what we wrote; a jump > 0.5 rad is adopted unless
   `last_want < kStuckLength` (mod.cpp:2319-2334). That guard is a patch for the game's own reset.
 - **Change**: adopt the game's yaw only on events: a hero teleport (position jump > ~4 u in a tick), a level
   load, `fp_grace`, leaving a scripted/override camera. Never from the orbit alone.
-- **Effort**: small. **Risk**: low-medium (doors that re-aim the camera; check the doors listed in
-  `rac2-camera-situations-2.md`).
+- **Effort**: small. **Risk**: low-medium (doors that re-aim the camera; check the rewrites listed in
+  `rac2-camera-situations-2.md` §4).
 
 ### R8. Up limit 70 deg and pitch top as Deadlocked (small)
 - `kBoomLowest = -60 deg` -> -70 deg (mod.cpp:1892). Floors are already handled by the length (Deadlocked
@@ -317,7 +325,7 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 
 ---
 
-## 3. Unnecessary or over-complicated next to Deadlocked
+## 3. Unnecessary or over-complicated next to Deadlocked (as it was then)
 1. **Hysteresis stack** (R4): `kWantHold` ring of 30, `kBoomClearTicks`, `kBoomSlack`, `kBoomInSeconds`,
    `boom_inside` and its extra CollLine. Deadlocked: snap in, S-curve out, nothing else.
 2. **Five-line fallback** (mod.cpp:2425-2436, `kBoomRadius`): only runs when `sphere_sweep` fails. If
@@ -326,10 +334,11 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 3. **Three hang-point mechanisms**: `anchor_room` (sweep, with a level_line fallback), `anchor_push`
    (push_out + LOS), both eased. Deadlocked: one 0.4 sweep from pivot to eye, and only for a low eye. With R2
    (anchor from the hero) keep one 0.4 sweep from a low pivot (hero + 0.7) to the hang point and drop the push.
-4. **Moby front/back sides** (R5): ~40 lines; Deadlocked's rule is one query.
+   (Since done: only anchor_room's sweeps from his chest are left.)
+4. **Moby front/back sides** (R5): ~40 lines; Deadlocked's rule is one query. (Since done.)
 5. **Yaw-jump adoption** with `kStuckLength` (R7).
 6. **Pitch top derived as 4/3 of yaw** (`kStickPitchToYaw`): Deadlocked keeps pitch at 120 deg/s while yaw
-   doubled; use two constants.
+   doubled; use two constants. (Since done: the tilt is Vertical Sensitivity's share of the turn.)
 7. Keep (needed for rac2, not over-complicated): the writes that quiet the game's camera (shortfall, timer,
    st+0x23E, tilt override), `camera_overridden`, `hold_direction` off outside `mod_camera_here`.
 
@@ -360,10 +369,10 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 - Not found in Deadlocked: any widening, aim assist or camera turn toward the node; any pre-press turning of
   the hero (not traced, L). Ground versus air: the finder itself does not check it.
 
-### Why ours feels like it needs precise aim (M)
-- rac2's finder switches to **5 deg from the camera** in hero states 1 and 29 (29 = our `kAimState`, the aim
-  state; `L00_002AE388-range.c:31-37`). If the press happens while Ratchet is in the aim state (Aim held, or the
-  strafe/aim the mod drives), the cone is 5 deg: "look right at the node".
+### Why ours felt like it needed precise aim (before 0.1.0; M)
+- rac2's finder switches to **5 deg from the camera** in hero states 1 and 29 (29 = our `kAimState`, the aim state;
+  `L00_002AE388-range.c:31-37`). If the press happens while Ratchet is in the aim state (Aim held with Aim Movement:
+  Off, or the strafe/aim the mod drives), the cone is 5 deg: "look right at the node".
 - Otherwise the cone is 30 deg off his **facing** (+0x98), which follows the camera only when lock-strafe has
   turned him (with a weapon, `rac2-auto-gadgets.md`:201). Standing after running another way, the camera can
   point at a node he does not face.
@@ -388,9 +397,11 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
 
 ## 5. Open questions
 1. Which field rac2's build_view aims at (st+0xA0, or P + U x st+0x110), whether it is rewritten inside the tick,
-   and whether block+0x158 (the yaw movement reads) is built from it. Decides R1's option 1 vs 2.
+   and whether block+0x158 (the yaw movement reads) is built from it. Decides R1's option 1 vs 2. (Settled in part:
+   build_view looks toward the look point st+0xA0 across, turned by an extra yaw st+0x48 and a look angle st+0x34;
+   Dead Aim's view along the boom works from that, src/parts/camera.ipp.)
 2. The horizontal gains of rac2's pivot springs (st+0x13C/+0x140) and the real lag of A at a run (R2): log
-   |A - P| while running.
+   |A - P| while running. (Moot since R2: the eye hangs from Ratchet himself.)
 3. Deadlocked's func_00444C98 collision set (.bss 0x222BE4): camera-only geometry or water? Only matters if rac2
    has camera-only faces we should also test.
 4. Deadlocked's jump-hold release rule (the velocity comparison at 0x68E084-0x68E0D0) in detail.
@@ -399,5 +410,5 @@ position +0x19A0, boom length +0x1A94), hero_camera_mode +0x1AE0, eye height +0x
    or firing? (Affects how literally "facing = camera" holds for the swingshot cone.)
 7. What moby byte +0x31 is (the swingshot score's +10).
 8. rac2's camera rotation option values (g_hero_linked_object_values, `L00_00426340-g8.c:111-115`), to map the
-   default option to Deadlocked's 0.05236 in R3.
+   default option to Deadlocked's 0.05236 in R3. (Moot: Dead Aim's Turn Speed scales Deadlocked's speeds itself.)
 9. Nothing here was run in the game.

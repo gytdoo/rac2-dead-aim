@@ -6,11 +6,12 @@ How Going Commando's camera, aiming, reticles, collision and hero states work, a
 [Deadlocked](https://github.com/OpenRAC/rac4-decomp) ones), written while the mod was made.
 The source's comments point at them.
 
-- Addresses are given for the USA v1.01 and v2.00 discs (v1 / v2); PAL's are in the source only
-  (`src/parts/game.ipp`). Confidence is marked H (read in the C and checked in the disassembly), M
-  (read or inferred from the C) or L (a guess).
+- Addresses are given for the USA v1.01 and v2.00 discs (v1 / v2); PAL's are in the source, beside the USA
+  ones in each `ByDisc` and `PerLevel` of `src/parts/`, and a few notes give some. Confidence is marked H
+  (read in the C and checked in the disassembly), M (read or inferred from the C) or L (a guess).
 - Where a note ends with fixes or plans for the mod, they describe the code as it was when the note
-  was written. The source is the authority on what the mod does now.
+  was written (a note that is history throughout says so under its title). The source is the authority
+  on what the mod does now.
 
 | Note | About |
 |---|---|
@@ -22,12 +23,12 @@ The source's comments point at them.
 | [rac2-aim-movement.md](rac2-aim-movement.md) | first person and aiming on the move |
 | [rac2-weapon-aim.md](rac2-weapon-aim.md) | how weapons read the hero's aim |
 | [rac2-aim-pitch-limits.md](rac2-aim-pitch-limits.md) | aim pitch limits and the weapon basis |
-| [rac2-lobbed-aim-reticle.md](rac2-lobbed-aim-reticle.md) | thrown and lobbed weapons |
+| [rac2-lobbed-aim-reticle.md](rac2-lobbed-aim-reticle.md) | thrown and lobbed weapons, and the game's own aim reticle |
 | [rac2-weapon-reticles.md](rac2-weapon-reticles.md) | every HUD reticle and its gate |
 | [rac2-special-situations.md](rac2-special-situations.md) | hero state groups, cameras and buttons per situation |
 | [rac2-planetoids.md](rac2-planetoids.md) | the planetoids: their gravity, the game's first person and shots there |
 | [rac2-menu-ui.md](rac2-menu-ui.md) | a mod's menu page: the game's glyphs, the renderer and its limits |
-| [rac2-camera-situations-2.md](rac2-camera-situations-2.md) | camera hand-offs, override cameras and the stuck-camera rescue |
+| [rac2-camera-situations-2.md](rac2-camera-situations-2.md) | the override cameras (Grelbin's leviathan, Joba's arena and its rounded wall), tight spaces, Clank and the Glider |
 | [rac2-robot-and-turret-controls.md](rac2-robot-and-turret-controls.md) | the Hypnomatic's robots, turrets and remote-controlled gadgets |
 | [rac2-auto-gadgets.md](rac2-auto-gadgets.md) | Auto Gadgets: each gadget's targeting, equip and restore |
 | [rac3-camera-review.md](rac3-camera-review.md) | the Modern camera against Up Your Arsenal's, with recommendations |

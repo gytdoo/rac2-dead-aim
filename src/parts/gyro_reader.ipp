@@ -15,8 +15,6 @@
 gyro::SdlReader g_gyro;
 #endif
 
-// The turn since the last tick (yaw > 0 left, pitch > 0 up, radians, the sensitivity in it); false
-// while no controller sends motion, or none is wanted.
 // The right stick of the controller the reader has open (in use; one with a gyro), -1..1 (x right,
 // y down), as the thumb holds it, whatever is on the report: false with none.
 bool reader_right_stick(float& x, float& y) {
@@ -28,6 +26,8 @@ bool reader_right_stick(float& x, float& y) {
 #endif
 }
 
+// The turn since the last tick (yaw > 0 left, pitch > 0 up, radians, the sensitivity in it); false
+// while no controller sends motion, or none is wanted.
 bool gyro_poll(const openrac::Mod& mod, const gyro::GyroOptions& options, float& yaw, float& pitch) {
     yaw = pitch = 0.0f;
 #if DEAD_AIM_GYRO_READER && !defined(DEAD_AIM_TEST_NO_READER)

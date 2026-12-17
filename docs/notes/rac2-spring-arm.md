@@ -58,9 +58,9 @@ g_camera_up_vector, the same axis). Hero record 0x189E20 on both USA discs, hero
   LOS from st+0xB0 to st+0xB0+st+0x160; 30 blocked ticks in a row -> cam_reset_default snap).
   Probe/constrain/sweep do NOT use CollLine: they use coll_find_nearby_shape_points and
   coll_test_point (sphere tests, exe func_00277258, v2 L00 copy 0x2DF8D8).
-- SDK alternative (api >= 1.17): openrac_api.collision_line(from, to, OPENRAC_LINE_LEVEL|MOBYS,
-  hero_slot, &hit): point + normal, no stack/relocation. Its mask is the shots' (unknown), so it
-  may stop on faces the camera ignores (0x80, ground material). Use as a fallback.
+- The SDK's collision_line (api >= 1.17; openrac_api.collision_line(from, to, OPENRAC_LINE_LEVEL|MOBYS,
+  hero_slot, &hit)) answers nothing on Going Commando (src/parts/game_calls.ipp), so the level's own
+  CollLine is the way.
 
 ## 2. What the tick does to the orbit (and what fights a mod)
 

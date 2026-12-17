@@ -1,12 +1,20 @@
 # rac2 special situations: where Dead Aim must stand aside
 
+**Status at 0.4.2.** Written on 2026-11-25, before Dead Aim's first release, against its source then (one file,
+`src/mod.cpp`; `src/parts/` now). What it says of the game stands. The mod bugs it found (sections 0, 2 and 3) have
+since been fixed: the boom and the stick go by the camera live now (`follow_live`, src/parts/camera.ipp), only the
+move groups are Busy and every other group Off (`gate_now`, src/parts/game_calls.ipp), and forms are read from the
+form byte (`kHeroForm`). The source is the authority on what the mod does now.
+
 Sources:
-- rac2-decomp at `dev/reference/rac2-decomp`. Paths below are relative to its `src/` unless they start with `config/`.
+- [rac2-decomp](https://github.com/OpenRAC/rac2-decomp). Paths below are relative to its `src/` unless they start
+  with `config/` or `docs/`.
   `dec` is `levels/shared/L00_002CB3A8-decider.c` (hero_l00_decide_state). `entry` is
   `levels/00_aranos_tutorial/L00_002C42E0-state-g8.c` (hero_l00_set_action, the state entry that writes the
   group). `sm` is `levels/shared/L00_002BA7D8.c` (the state machine). `item` is `levels/shared/L00_002C9448-g8.c`.
-- The mod, `src/mod.cpp`. Line numbers are from the copy saved 2026-11-25 20:53. The file was being
-  edited while I read it, so search by function name.
+- The mod's source as it stood on 2026-11-25 20:53, one file then, `src/mod.cpp` (`src/mod.cpp` and
+  `src/parts/*.ipp` now). Its line numbers, and some names below (`turn_xy`, `aim_camera_tick`, `hold_direction`,
+  `opening_menu`, `kHeroBusy`, `kFollowCameraV200`), are that copy's only.
 - Notes `rac2-aim-movement.md`, `rac2-spring-arm.md` and `rac2-follow-camera-tilt.md`.
 - Nothing was run in game.
 
@@ -20,9 +28,10 @@ Addresses:
 ---
 
 ## 0. The three findings that matter most
+(As the mod stood on 2026-11-25; all three fixed since: see the status at the top.)
 
-1. **The mod's "follow camera" pointer is a cached snapshot of the active camera** (H). It is the main camera bug.
-   - block+0x190 (v2 0x1B8D90, the mod's kFollowCameraV200 slot) is the camera manager's **current** camera.
+1. **The mod's "follow camera" pointer is a cached snapshot of the active camera** (H). It was the main camera bug.
+   - block+0x190 (v2 0x1B8D90, the mod's `kFollowCamera` slot) is the camera manager's **current** camera.
      block+0x194 is the **previous** one. Evidence:
      - cam_switch_active writes `previous = prev; current = next` (`game/00270598.c:119,122`).
      - cam_update_state copies the view from `*(cam+0x190)` (`us2/game/00272378-qcopy.c:34-46`).
@@ -43,10 +52,10 @@ Addresses:
    - Fix: "follow camera live" = `*(slot) == s.camera && *(s16*)(s.camera+0x86) == 0`. Also cache only a record
      whose class is 0, because the current `camera_shaped` would accept a scripted record at load.
 2. **Busy still remaps the shoulders** (H, `controls.hpp` rewrite: only `Gate::Off` returns early). Every
-   non-foot group goes to Busy (`gate_now`, mod.cpp:326-344). So swimming, turrets, cranks, vendor/scripted holds,
-   the respawn freeze and so on all get the remapped shoulders. Section 2 gives the groups that must be Off.
+   non-foot group went to Busy (`gate_now`, mod.cpp:326-344). So swimming, turrets, cranks, vendor/scripted holds,
+   the respawn freeze and so on all got the remapped shoulders. Section 2 gives the groups that must be Off.
 3. **The non-Ratchet forms are only partly excluded** (H).
-   - The hero form byte +0x22B4 (`kHeroBusy`) is:
+   - The hero form byte +0x22B4 (`kHeroForm`) is:
      - 0: Ratchet
      - 1: Clank (`SetHeroMode(1, 0x3F, ...)`, `levels/03_endako/L03_003D2018.c:34`,
        `levels/14_aranos_prison/L14_003F4F98.c:588`)
@@ -56,8 +65,8 @@ Addresses:
      - 3: unknown
    - All forms reuse groups 0, 1, 2 and 4: Clank 0x3F, 0x40, 0x41, 0x45; Giant Clank 0x56, 0x57, 0x58; robot 0x8D,
      0x8E, 0x8F (section 2 table).
-   - The mod catches Clank only by moby class 87 and Giant Clank only by level 22/23. **The Hypnomatic robot on
-     Damosel, Grelbin and Yeedil (18/19/20) gates Active today.**
+   - The mod then caught Clank only by moby class 87 and Giant Clank only by level 22/23, and **the Hypnomatic
+     robot on Damosel, Grelbin and Yeedil (18/19/20) gated Active** with Ratchet's buttons.
    - Fix: `+0x22B4 != 0` means Off.
 
 ---
@@ -160,8 +169,8 @@ The meanings below correct `rac2-aim-movement.md`: group 0x14 is **death**, not 
 How to detect the rest (H unless marked):
 - **Form**: +0x22B4. 1 Clank, 2 Giant Clank, 4 Hypnomatic robot, 3 unknown; non-zero means not Ratchet.
   `hero_is_action_allowed` also requires 0 (`levels/shared/L00_002D3798.c:852`).
-- **Vehicle**: +0x1830 != 0 (hoverbike 0x85/0x86 read it, `entry`:324-333). Turrets: state 0x31. Whether +0x1830
-  is set in a turret is not known.
+- **Vehicle**: +0x1830 != 0 (hoverbike 0x85/0x86 read it, `entry`:324-333). Turrets: state 0x31; Snivelak's sets
+  +0x1830 to the turret, Joba's does not (rac2-robot-and-turret-controls.md 2a, 2b).
 - **Ship levels**: 5, 10, 15, 25. Giant Clank: 22, 23 and form 2.
 - **Cutscene**: game mode word 0x1A8F00 (v2 per rac2-aim-movement.md 2b, M) equal to 2 or 6. set_action refuses
   changes there (`entry`:172).
@@ -169,13 +178,14 @@ How to detect the rest (H unless marked):
   (`game/002B7E28-pad.c:30`). The quick-select menu sets 2.
 - **Gravity walking**: no group of its own. The hero walks in groups 0/1/2/4 with hero+0x2C0 != (0, 0, -1).
 - **Not determined**:
-  - the states for magneboot walls, the glider, Infiltrator and Electrolyzer puzzles, and the Snivelak turret.
+  - the states for magneboot walls, the glider, Infiltrator and Electrolyzer puzzles. (The Snivelak turret's is
+    0x31: rac2-robot-and-turret-controls.md 2b.)
   - The Electrolyzer handler is a free-fly camera, L3 exits (`levels/shared/L00_003B58B8-g8.c:42-51`, L).
   - Logging `gate_now`'s group and state changes in play is the way to find them.
 
-### What the mod gets wrong today (gate_now / foot_group, mod.cpp:90, 326)
+### What the mod got wrong on 2026-11-25 (gate_now / foot_group, mod.cpp:90, 326; all five fixed since)
 1. **Form 4 (Hypnomatic robot, L18/19/20)**: 0x8D/0x8E/0x8F/0x94 are in groups 0/1/2 and gate **Active**. The
-   remap and lock-strafe apply, and Aim: Move can start. H
+   remap and lock-strafe apply, and Aim Movement can start. H
 2. **Forms 1/2** are only caught by class 87 and the level number. Use the form byte. H
 3. **Busy remaps** in the groups that must be Off:
    - 9: turret, crank, remote, vendor/scripted hold. A vendor is a 0x6F hold; if play_status still says PLAYING
@@ -188,7 +198,7 @@ How to detect the rest (H unless marked):
    them Busy, so lock-strafe drops for the length of a double jump. Those are on-foot jumps. Do not use +0x22B7 as a
    foot test; it is also set in hover, swim, grind-path and other states. M on whether the strafe drop is visible.
 5. States 0x62/0x63/0x64 (scripted walk-to-point / wait, groups 1/1/0) gate Active. They are harmless, since the
-   decider ignores input there (dec:938-962), but Aim: Move could switch first person on during a scripted walk. M
+   decider ignores input there (dec:938-962), but Aim Movement could switch first person on during a scripted walk. M
 
 ---
 
@@ -204,23 +214,25 @@ How to detect the rest (H unless marked):
   Exception: the pivot z is smoothed along world z (`00271B90.c:52`).
 - Detection: `U.z < 0.999`. Also useful: hero+0x2C0 != (0, 0, -1), or 0x1A8FF0 != 0 as a level-wide hint (M that it
   is the same address on v1 and v2).
-- The mod assumes +Z in several places:
+- The mod of 2026-11-25 assumed +Z in several places (it works about U now: `camera_up` reads U and
+  `turn_camera` turns about it, src/parts/camera.ipp; first person pitches about `first_person_up`,
+  src/parts/aim.ipp):
   - boom_tick (`s.boom_lift = atan2(orbit.z, ground)`, mod.cpp:1239; the down line `p.z - 10`)
   - `turn_xy` (yaw about Z)
   - `first_person_tick` (mod.cpp:1577-1586: pitch from +0x14E0.z)
   - `aim_camera_tick` (pitch from rec.z)
   - aim_move_tick's entry (clamps f.z)
-- Under a tilted U, the boom fights the game's orbit (it rotates about the wrong axis, and its "level" is not the
-  ground), and first person's pitch limit is wrong. OpenRAC's built-in mouse turns st+0x160/+0x170 about the axis
-  from `openrac_rac2_follow_axis(up)` (`reference/openrac-kbm/keyboard_mouse.cpp:603-617`). That function's body is
-  not in the reference. It almost certainly returns U.
+- Under a tilted U, the boom fought the game's orbit (it rotated about the wrong axis, and its "level" was not the
+  ground), and first person's pitch limit was wrong. OpenRAC's built-in mouse turns st+0x160/+0x170 about the axis
+  from `openrac_rac2_follow_axis(up)` (OpenRAC's built-in keyboard-mouse mod, `keyboard_mouse.cpp:603-617`). That
+  function's body is not in the reference. It almost certainly returns U.
 
 ### 3b. Camera classes (rec+0x86 of the live record *(block+0x190))
 Record table: 48 records at block+0x550 (`levels/shared/L00_002D7940-setup-g8.c:109-129`). The hero asks for a
 class through hero+0x24A0. When no record of that class exists, the follow camera (0) stays live with other
 presets (`game/00270838-g8.c:50-63`). All entries below are H except where marked.
 
-| situation | live camera | mod's boom today (cached record) | must stand aside? |
+| situation | live camera | the mod's boom on 2026-11-25 (cached record) | must stand aside? |
 |---|---|---|---|
 | on foot | 0 follow | owns | no |
 | L1 look / aim | 4 | `aiming_now` reads fresh → stands aside | yes (already) |
@@ -235,7 +247,7 @@ presets (`game/00270838-g8.c:50-63`). All entries below are H except where marke
 | swimming 17/18 | 0 follow, distance 0.25, height 0.5 (`us2/levels/shared/L00_004239D0-main-g8.c:178`), water collision mask (`game/00271FD8-g8.c:28`) M | owns | **yes**: the game's swim camera follows the 3-D swim, and the boom's Z-up pitch fights it. M |
 | ledges 3 | 0 follow, steered behind the hero (`main-g8.c:170-176`) L | owns | optional |
 | heli hover 5 / Levitator 30 / path 16 | 0 with height/distance presets (`main-g8.c:162, 182, 192`) | owns | no. Keep reading st+0x18C/+0x190 so the presets apply |
-| turret 0x31 (Joba, Snivelak) | Snivelak has `cam_update_turret_follow`; the class was not determined | owns if class 0 | **yes** (group 9) |
+| turret 0x31 (Joba, Snivelak) | **5** (rac2-robot-and-turret-controls.md 2a, 2b) | owns if class 0 | **yes** (group 9) |
 | Clank (form 1) | 0 follow, distance 3, height 1 (`main-g8.c:193-200`) M | owns | yes, to match the pad going Off |
 | Giant Clank (form 2) | 0 follow, orbit rewritten and snapped every tick (`main-g8.c:201-249`) M | `busy == 2` → stands aside | yes (already) |
 | death 20 / respawn 24 | 0 follow; game death camera behavior not traced | owns | yes |
@@ -243,9 +255,13 @@ presets (`game/00270838-g8.c:50-63`). All entries below are H except where marke
 | first person on | block overwritten from hero+0x14D0/+0x14E0 | handled | (already) |
 | cutscene | game mode 2/6; scripted class | play_status | yes (already, plus class != 0 once fixed) |
 
-The mod reads the blend phase as **s32** at slot+0x100 (`kPhaseAboveSlot`, mod.cpp:1538, used in
-aim_camera_tick). The field is an s16 at block+0x290 (`*(unsigned short*)(cam+0x290)`, `00272378-qcopy.c:37`).
-Read it as an s16. M that +0x292 is ever non-zero.
+Since then the boom stands aside wherever `mod_camera_here` (src/parts/camera.ipp) says so: another camera live or
+blending in (`follow_live`), a form other than Ratchet's or the robot's, a vehicle, a group outside the on-foot and
+move groups, grinding (15, 16), a scripted walk, or an override that frames the shot.
+
+The mod of 2026-11-25 read the blend phase as an **s32** at slot+0x100 (`kPhaseAboveSlot`, mod.cpp:1538, used in
+aim_camera_tick). The field is an s16 at block+0x290 (`*(unsigned short*)(cam+0x290)`, `00272378-qcopy.c:37`), as
+the mod reads it now. M that +0x292 is ever non-zero.
 
 ---
 
@@ -297,7 +313,10 @@ Sources:
 - Giant Clank: `L22_002D0C98-decider.c:2416-2640`
 - robot: `levels/20_yeedil/L20_002DEBE0-decider.c:2398-2560`
 
-Triangle is in the mod's `opening_menu`, so it is always raw. That already keeps turret exit and dismount working.
+The mod leaves Triangle as pressed (and presses it for its own Quick Select) everywhere but where a Spiderbot or
+Tankbot is steered: there Triangle blows the bot up, as the game shipped (`strafe::remote_bot`, src/controls.hpp).
+A vehicle is Gate::Off, and a turret gets only the mod's Fire (`strafe::fire_only`), which keeps the turret exit
+and the dismount working.
 
 ---
 
@@ -313,7 +332,7 @@ Triangle is in the mod's `opening_menu`, so it is always raw. That already keeps
    - In `find_camera`, cache only a record whose +0x86 == 0. If the slot holds another class, return the cache
      when one exists, or 0.
 2. **Form byte +0x22B4 != 0 → Off** in `gate_now`'s `hard_off` (H; §0.3). It replaces the class-87 test and
-   catches the Hypnomatic robot (form 4) on 18/19/20. Add the same test to `game_has_it` (today only `== 2`),
+   catches the Hypnomatic robot (form 4) on 18/19/20. Add the same test to `game_has_it` (then only `== 2`),
    `aim_follow_now` and `aim_move_tick`'s `want`. `first_person_on` already requires 0.
 3. **Make Busy a whitelist; everything else Off** (H for the groups, M for the Busy/Off policy). In `gate_now`:
    - Active: group in {0, 1, 2, 4, 12}, form 0, state not in {0x62, 0x63, 0x64}.
@@ -344,7 +363,7 @@ Triangle is in the mod's `opening_menu`, so it is always raw. That already keeps
      +0x730 basis rows need a real up).
 6. **`aim_follow_now`** (M): besides fix 1, require form 0, a foot or Busy-whitelist group except 13/14/33
    (swingshot), and not 15 (grind). The game's lock-on/aim there is its own. Also require U.z >= 0.999 unless the
-   basis follows U. Today it checks only class (cached), aim/first person, moby, vehicle, health and weapon.
+   basis follows U. Then it checked only class (cached), aim/first person, moby, vehicle, health and weapon.
 7. **`aim_move_tick`** (M):
    - `want` already requires `gate == Active` (via fp_want).
    - With fix 2/3 it no longer fires for the robot or for scripted walks.
@@ -360,12 +379,12 @@ Triangle is in the mod's `opening_menu`, so it is always raw. That already keeps
 
 ## 6. Could not determine
 - The states for magneboot/gravity-boot walls, the glider, Infiltrator and Electrolyzer puzzles, the Snivelak
-  turret (probably 0x31), and states 0x1E, 0x26, 0x75 and 0x6D.
+  turret (0x31: rac2-robot-and-turret-controls.md 2b), and states 0x1E, 0x26, 0x75 and 0x6D.
 - Which levels carry a sphere entry (0x1A8FF0), and which arena is "the planetoid with switches". The Maktar
   (z > 420) and Joba (z > 480) arena gravity zones are proven in code.
-- Whether +0x1830 is set in turrets, the glider, the Mining Vehicle and the museum vehicle.
+- Whether +0x1830 is set in the glider, the Mining Vehicle and the museum vehicle.
 - Whether play_status leaves PLAYING in vendor menus. Fix 3 makes it irrelevant.
-- The camera class used by turrets and by death.
+- The camera class used by death (turrets': 5, rac2-robot-and-turret-controls.md 2a, 2b).
 - Form 3.
 - The body of `openrac_rac2_follow_axis`.
 - The v1 address of the game-mode word, and whether 0x1A8FF0 relocates.

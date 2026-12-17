@@ -1,5 +1,9 @@
 # rac2 (Going Commando, ntsc2 v2.00) mod menu UI: glyphs, renderer, limits
 
+**Status at 0.4.2.** Written against OpenRAC 1.1.0 and SDK 1.36 (November 2026). Dead Aim now needs OpenRAC 1.2.0
+(interface 1.42) and draws its menu with the game's own font through interface 1.41's overlay pictures
+(src/parts/game_art.ipp); the 1.1.0 sections below are history.
+
 Sources: disc ELF `SCUS_972.68` (VER 2.00, read from the USA disc), the port binary
 `bin/openrac-rac2-ntsc2` (OpenRAC 1.1.0, not stripped; disassembled, not run),
 rac2-decomp `src/game/0027F128-font-g8.c` (text_draw_line), `symbol_addrs/usa-v2`,
@@ -92,7 +96,7 @@ Normal" is about 199 px. Keep a row under about 24 characters to stay in the pan
 - Writing guest memory (as xbox-icons does) can repaint font cells and glyph metrics, but that
   changes the game's text everywhere and conflicts with xbox-icons.
 
-## What newer interfaces add (SDK 1.36 in hand; 1.37..1.39 not available locally)
+## What newer interfaces add (as of SDK 1.36)
 
 - 1.31: OPENRAC_UI_L1..RIGHT_STICK macros; button tokens in overlay text and HUD text drawn
   per device (icon / pad letter / bound key); button_label() gives the label as text;
@@ -103,4 +107,4 @@ Normal" is about 199 px. Keep a row under about 24 characters to stay in the pan
 - 1.36: sharp_cells: hi-res pictures for cells a mod paints into the game's font texture (crisp
   custom glyphs, for example a D-pad or Start icon painted into a free cell).
 - The ui_page / ui_set / ui_pause_item API and limits (16 pages, 12 items, 3 footer lines, 47 bytes,
-  2 pause items) are unchanged through 1.36.
+  2 pause items) are unchanged through 1.42.3.

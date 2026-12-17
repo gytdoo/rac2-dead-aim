@@ -1,5 +1,84 @@
 # Changelog
 
+## 0.4.2
+
+A round of fixes and polish: every move, camera and aim setting gone through against the game as it
+shipped, on all three discs.
+
+Thanks to chalk3422 and prototype6006-hash for finding and reporting issues.
+
+- **Moves**: with Crouch held on the run (Wrench/Crouch on Deadlocked), every jump is a long jump
+  however Jump is mashed, and only a double tap of Crouch starts the Charge Boots (its second tap as
+  Ratchet lands on a slope too, where it stopped him in a crouch). Strafing jumps (Strafe Jump on
+  Deadlocked) no longer flip by mistake, lose speed landing backward or refuse the double jump with
+  Fire held, and a stop while strafing no longer hops Ratchet forward.
+- **Wrench Throw**: a press a moment early waits for its turn, where it was lost or only crouched
+  Ratchet, and once asked for, a throw always comes, unless the Wrench button is pressed after it, or
+  he jumps first on a Gravity Boots surface. Ratchet is no longer left holding the wrench instead of
+  his weapon after a weapon is picked during a throw, a swing at the catch, a fall, a throw on a
+  Gravity Boots surface, or a hit or a dash with the Wrench button held since the throw. Jump
+  pressed around a throw no longer makes a flip or a high jump, and a throw cut short no longer
+  crouches Ratchet again.
+- **Buttons held** through a menu, a scene, a turret or a bot no longer count as pressed again when
+  play goes on, nor does an action's second button pressed while its first is held (with Crouch,
+  after a swim, that could start the Charge Boots).
+- **Camera**: it no longer shakes coming in at a wall (by up to 10 degrees in Boldan's streets), goes
+  in and out under a stair or a low overhang, is pulled all the way in by something reaching over
+  Ratchet, or dives into his head under his ship. The eye follows slams, glides and ledges without a
+  bounce, the Swingshot's camera no longer sticks behind a pillar or cuts back on landing, and close
+  in, everything Ratchet wears or holds fades with him. With the camera in close, a fall into water no
+  longer flashes the view another way for a moment: the camera eases out, Ratchet faded as it goes
+  (Notak).
+- **Group fights**: where the game pulls its camera back for a group fight (Barlow's at the end of its
+  first path, one of Snivelak's), Dead Aim's camera and aim stay on, as in the arenas, where they
+  stepped aside until the last enemy fell.
+- **Checkpoints, falls and scenes**: after a death, a fall out of a level or a level's own scene, the
+  camera goes on from the level's own camera or the scene's last view, where it could show the old
+  place, start in Ratchet's head, or cut, turn or flash a moment later (Dobbo, Endako, Notak, Oozla).
+- **Taking the view** from the game's camera (Hybrid's switch, or back from a camera of the game's
+  own): the picture goes on as it was, where it could turn by up to 40 degrees (looking down out of a
+  slam too), flip, jump, drop under a ledge or tilt by up to 60 degrees at once. Back from a level's
+  own camera, a tilt it left up to 10 degrees off the player's eases back, where it stayed off
+  (Aranos).
+- **Hybrid**: turning the game's camera by a wall no longer shakes or jumps the view, a jump back
+  toward the camera no longer swings it around, and after Aim, in a fast slam, or on the move looking
+  steeply down, the game's camera takes the view back only once it has settled, where it whipped
+  around or jumped.
+- **Aim**: in Hybrid, Aim glides in from the game's camera, and let go, the view keeps its tilt.
+  The stand-still aim (Aim Movement Off) comes back smoothly, with no flash on a tap and no tip up
+  at the sky with Ratchet's back to a wall. With Modern and Hybrid, the game's First Person Mode
+  turns by Turn Speed and Invert Settings, with the mouse and gyro too; with Standard, up looks up
+  there where Invert Settings has it so. On Oozla's Gravity Boots walkway, first person no longer
+  shakes in a jump between its surfaces, and letting go of Aim there keeps the view's tilt.
+- **Mouse, keyboard and gyro**: the gyro no longer shows each third-person turn twice (as 0.4.1 fixed
+  for the mouse) or loses its up and down in a stutter. OpenRAC's Aim sensitivity and Reset camera
+  key work with Dead Aim on, and the gyro's "Only while aiming" goes by Dead Aim's Aim and Strafe.
+- **Aim Assist**: the view follows a moving enemy near the crosshair, where it turned the other way,
+  and in third person looking down too. A movement stick resting just off center no longer counts as
+  pushed, and a mouse or gyro player is left alone. Set to Off with Modern or Hybrid, it also turns
+  off the game's own pull in first person.
+- **Weapons**: the Pulse Rifle and Vaporizer fire as soon as Aim's view is in, and their scope zooms
+  in with d-pad Up and out with Down, the look slowing as it zooms in. The Minirocket Tube,
+  Megarocket and Plasma Coil have their crosshair in first person. Shots fired running at the camera
+  go where Ratchet faces, and after a strafe in first person his body and dashes follow the view.
+- **Weapon wheel and pause menu**: opening either, or swapping with Triangle, no longer drops Aim
+  (Toggle Aim stays on too) or slips the camera, and a menu that pauses the game (the wheel does
+  unless Quick Select Pause is off) no longer cancels a throw or an Auto Gadget.
+- **Bots, Visibomb and turrets**: the view keeps the player's look as a bot is thrown or done and as a
+  missile ends, a bot thrown in a jump with the wrench in hand has its own view and buttons, a button
+  pressed as one blows up no longer acts on Ratchet, and the left stick no longer turns a turret the
+  right stick aims.
+- **Auto Gadgets**: Fire during a throw or just after the catch no longer brings out a gadget and
+  leaves Ratchet holding the wrench. With the wrench in hand, the Dynamo works at two sockets side by
+  side and the Thermanator freezes a pool, where they came out and went away with nothing done.
+- **Solid air**: the game's invisible object at its camera no longer blocks or launches Ratchet once
+  the Modern camera is close behind him.
+- **Invert Settings**: a loaded save keeps its own, where each load set them back.
+- **A crash of the original game** no longer happens with Dead Aim on: after a shot fired in a jump
+  at a wall, a weapon change just as Ratchet stopped running could end the game.
+- **Menu previews** show the crosshair play shows, Toggle Aim as two presses, Strafe Jump with
+  Strafe held where Lock Strafe is off, and the mouse moving the way the view turns.
+
 ## 0.4.1
 
 A small fix for the camera snapping back when the mouse stops suddenly.

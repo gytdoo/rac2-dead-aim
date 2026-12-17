@@ -21,6 +21,7 @@ constexpr int kWrenchItem = 10;
 constexpr std::int16_t kWrenchClass = 71;  // the wrench's moby in his hand
 constexpr BootData kHeroHandButton = kHero + 0x1230;      // u32: the button the item in hand answers (0x20 Circle)
 constexpr BootData kHeroMelee = kHero + 0x1239;           // u8: a melee swing; +1 the wrench thrown
+constexpr BootData kHeroHandBusy = kHero + 0x123C;        // u8: 2 with the wrench away and the tick it is caught (an item asked for is dropped)
 constexpr BootData kHeroHandMode = kHero + 0x1244;        // s32: 2 the item in hand live, 3 being put away
 constexpr BootData kHeroTractorLatch = kHero + 0x5C0;     // u32: what the Tractor Beam holds
 constexpr BootData kHeroGravityMode = kHero + 0x22C3;     // u8: his gravity: 0 down, 1 a strip's axis, 2 a center (a planetoid)
@@ -34,6 +35,7 @@ constexpr BootData kHeroChosen = kHero + 0x22E4;          // s32: the item chose
 constexpr BootData kMenuChoice{0x001A7398};
 constexpr ByDisc kOwned{0x001A7AF8, 0x001A7B00, 0x001A7B80};       // u8 an item: owned
 constexpr int kAutoTimeout = 100;  // ticks for the game to answer an equip (Joe's and glawks')
+constexpr int kThermanatorUp = 15;  // ticks in hand by which the Thermanator, ready, has its target if there is one
 constexpr int kSwingRest = 15;     // ticks on foot with Fire up before the Swingshot goes away (glawks')
 constexpr int kMeterTicks = 180;   // the Thermanator stays out after a freeze, its meter read (Joe's 3 s)
 constexpr int kCaptureTicks = 300; // the Hypnomatic's capture: the robot's control expected within
@@ -558,7 +560,7 @@ bool can_equip(const openrac::Mod& mod, const openrac::Memory& memory) {
         && memory.read<std::int32_t>(kPadMode) == 0 && memory.read<std::uint8_t>(kHeroNoUpdate) == 0
         && memory.read<std::uint8_t>(kHeroWrenchForced) == 0 && memory.read<std::uint8_t>(kHeroBlocked) == 0
         && memory.read<std::uint8_t>(kHeroTucked) == 0 && memory.read<std::uint8_t>(kHeroMelee) == 0
-        && memory.read<std::uint8_t>(kHeroMelee + 1) == 0
+        && memory.read<std::uint8_t>(kHeroMelee + 1) == 0 && memory.read<std::uint8_t>(kHeroHandBusy) != 2
         && (foot_group(memory.read<std::int32_t>(kHeroGroup)) || memory.read<std::int32_t>(kHeroGroup) == kHoverGroup);
 }
 
@@ -693,12 +695,14 @@ bool auto_begin(const openrac::Mod& mod, const openrac::Memory& memory, bool jum
 
 // The pad's part (after the player's buttons are mapped: Fire is the game's Circle by then, Jump its
 // Cross, Wrench its Square).
-void auto_pad(std::uint8_t* report, int size, strafe::Gate gate) {
+// `carried`: Fire down again after a menu, a scene or a body not his, held all along: no press.
+void auto_pad(std::uint8_t* report, int size, strafe::Gate gate, bool carried) {
     Auto& a = g_auto;
     const openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
+    if (mod.play_status().phase == OPENRAC_PLAY_MENU) return;  // (its use goes on after it, and the Fire it took)
     const bool fire = size >= 2 && strafe::held(report[strafe::kButtonsHigh], strafe::kCircle);
-    const bool fresh = fire && !a.fire_was;
+    const bool fresh = fire && !a.fire_was && !carried;
     a.fire_was = fire;
     if (!fire) a.swallow = false;
     if (!a.others_checked && others().known) {
@@ -737,9 +741,17 @@ void auto_pad(std::uint8_t* report, int size, strafe::Gate gate) {
                 auto_cancel(memory, "let go before it was ready");
                 break;
             }
-            if (g == Gadget::Dynamo && dynamo_target(mod, memory) != a.target) {
-                auto_cancel(memory, "its target gone");
-                break;
+            if (g == Gadget::Dynamo) {
+                // The game's search again: another socket now is the one the press will switch on, as with the Dynamo
+                // in hand already (as the Swingshot's node is taken again). Taken for a target gone, the wrench at
+                // Joba's two sockets side by side came back with nothing done: the game's camera, still easing its
+                // tilt there, brought the nearer one into the search's view as the wrench was put away.
+                const gaddr now = dynamo_target(mod, memory);
+                if (now == 0) {
+                    auto_cancel(memory, "its target gone");
+                    break;
+                }
+                a.target = now;
             }
             if (g == Gadget::Tractor) {
                 const TractorPick pick = tractor_target(mod, memory);
@@ -751,8 +763,18 @@ void auto_pad(std::uint8_t* report, int size, strafe::Gate gate) {
             }
             const bool in_hand = gadget_in_hand(memory, g);
             if (g == Gadget::Thermanator) {
+                // Its arc from his hand: until the Thermanator is in it, from whatever the hand holds or held (the
+                // wrench's lands elsewhere), and in its first ticks there from a muzzle not yet raised. So followed, the
+                // game's own target once it has one (as the Dynamo's socket is), and given up only where the gadget, up
+                // a quarter second, has none. (Taken for a target gone, the wrench at Notak's pools came back six ticks
+                // on with nothing done.)
                 bool f = false;
-                if (thermanator_target(mod, memory, in_hand, &f) != a.target || f != a.frozen) {
+                const gaddr game = in_hand ? hand_target(memory, g, &f) : 0;
+                const gaddr now = game != 0 ? game : in_hand ? 0 : thermanator_target(mod, memory, false, &f);
+                if (now != 0) {
+                    a.target = now;
+                    a.frozen = f;
+                } else if (in_hand && hand_state(memory) == 2 && memory.read<std::int32_t>(kHeroHandAge) >= ticks_for(kThermanatorUp)) {
                     auto_cancel(memory, "its target gone");
                     break;
                 }
@@ -854,11 +876,11 @@ void auto_pad(std::uint8_t* report, int size, strafe::Gate gate) {
 // choices kept.
 void auto_frame() {
     Auto& a = g_auto;
-    if (a.phase == AutoPhase::Idle) return;
+    if (a.phase == AutoPhase::Idle || s.stopped) return;  // (paused, its waits wait too)
     const openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
     const auto status = mod.play_status();
-    if (status.phase == OPENRAC_PLAY_PLAYING) ++a.ticks;  // (paused, its waits wait too)
+    if (status.phase == OPENRAC_PLAY_PLAYING) ++a.ticks;
     const std::int32_t state = memory.read<std::int32_t>(kHeroState);
     const Gadget g = a.gadget;
     const std::uint8_t form = memory.read<std::uint8_t>(kHeroForm);
@@ -878,6 +900,8 @@ void auto_frame() {
             auto_log("Hypnomatic: the robot taken");
         }
         a.saw_robot = a.saw_robot || form == kRobotForm;
+        // (A weapon the player asks for meanwhile is the one given back after.)
+        if (const std::int32_t asked = memory.read<std::int32_t>(kHeroRequest); is_weapon(asked) && !used_as_chosen(asked)) a.previous = asked;
         if (!a.saw_robot && a.ticks > kCaptureTicks) {
             auto_log("Hypnomatic: no robot came");
             auto_idle();
@@ -903,7 +927,7 @@ void auto_frame() {
     // jump or a ledge, +0x22B7; it puts the gadget back after).
     const bool game_wrench = (item == kWrenchItem || request == kWrenchItem)
         && (a.saw_robot || memory.read<std::uint8_t>(kHeroWrenchForced) != 0);
-    if (!game_wrench && ((item != 0 && item != gitem && item != a.previous) || (request != 0 && request != gitem && request != a.previous))) {
+    if (!game_wrench && ((item != 0 && item != gitem && item != a.previous) || (request != 0 && !used_as_chosen(request) && request != gitem && request != a.previous))) {
         auto_hand_over(memory, "the player's own choice");
         return;
     }
@@ -955,7 +979,10 @@ void auto_frame() {
             break;
         case AutoPhase::Canceling: {
             if (item == a.previous && request == 0) {
-                auto_idle();  // never in hand: nothing to give back
+                // The item before in hand already: the gadget never in his, or taken back by the game itself (in the
+                // water it hands him the wrench, the ice thawed under him). Circle from the wrench draws what it did
+                // before, not the gadget, which the game made its choice as it came out.
+                auto_hand_over(memory, "the item before back");
                 break;
             }
             if (!can_equip(mod, memory)) break;
@@ -1022,8 +1049,8 @@ DpadGadgets g_dpad;
 bool dpad_on() { return g_auto.tier == AutoTier::DPad && !g_auto.deferred && !others().auto_gadgets; }
 
 // A report on its way to the game (the player's buttons mapped). `on_foot`: Ratchet in play on foot,
-// the pad his (the d-pad then the gadgets').
-void dpad_pad(std::uint8_t* report, int size, bool on_foot) {
+// the pad his (the d-pad then the gadgets'); `taken` the ways that are not (the scope's: pad.ipp).
+void dpad_pad(std::uint8_t* report, int size, bool on_foot, std::uint8_t taken) {
     DpadGadgets& d = g_dpad;
     if (!dpad_on()) {
         d.presses.hold_all(report, size);
@@ -1054,7 +1081,7 @@ void dpad_pad(std::uint8_t* report, int size, bool on_foot) {
         d.presses.hold_all(report, size);
         return;
     }
-    const int way = d.presses.step(report, size);
+    const int way = d.presses.step(report, size, taken);
     strafe::hide_dpad(report, size);
     if (way < 0) return;
     const GadgetInfo& info = gadget_info(kDpadGadgets[way]);

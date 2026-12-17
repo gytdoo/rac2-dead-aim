@@ -166,7 +166,7 @@ enum class Gate {
     // Not the hero's to play (menus, scenes, vehicles, the ship, Clank): the pad goes raw.
     Off,
     // The hero in play in a state off foot (the Swingshot's swing, ...): the shoulders do what
-    // they are set to, but nothing strafes for them.
+    // they are set to, but nothing strafes for him (a Strafe button held with no lock on is still held).
     Busy,
     // On foot: the shoulders do what they are set to, and the strafe is the mod's.
     Active,
@@ -178,12 +178,13 @@ struct Latches {
     static constexpr std::uint32_t kAllHeld = 0xFFFFFFFFu;
     bool strafe = false;
     bool aim = false;
-    // The inputs (bits: the shoulders, L3) held last report. After a report that
-    // was not the hero's (Gate::Off) all count as held: one held through a menu, or pressed in it and
-    // still down when play is back, is no new press.
+    // The inputs (bits: the shoulders, L3) held last report, one that was not the hero's (Gate::Off) too: one
+    // held through a menu, or pressed in it and still down when play is back, is no new press.
     std::uint32_t held = 0;
-    // Let go of the aim (a menu, a scene, the ship): it is not held across them.
-    void release_aim() { aim = false; }
+    // Let go of the aim (a scene, the ship): it is not held across them, but for a menu over play and the
+    // weapon wheel (`keeps_aim`, the caller's: the reports they have), where an aim held down goes on as well.
+    bool keeps_aim = false;
+    void release_aim() { aim = aim && keeps_aim; }
 };
 
 // What the mod made of one report: the strafe and the aim for the caller, all of it for the tests.
@@ -196,9 +197,20 @@ struct Outcome {
     bool wrench = false;
     bool throw_wrench = false;  // a Throw input held (crouch.ipp throws on its press)
     bool quick_select = false;  // a Quick select input held (the game's Triangle)
+    bool strafe_asked = false;  // a Strafe input of the player's own held, or Toggle strafe switched on
 };
 
 inline bool held(std::uint8_t byte, std::uint8_t bit) { return (byte & bit) == 0; }
+
+// The inputs of a report that are down (Latches::held).
+inline std::uint32_t inputs_held(const std::uint8_t* report, int size) {
+    if (report == nullptr || size < 2) return Latches::kAllHeld;  // (no telling: none is a press)
+    std::uint32_t down = held(report[kButtonsLow], kL3) ? 1u << kShoulderCount : 0u;
+    for (int i = 0; i < kShoulderCount; ++i) {
+        if (held(report[kButtonsHigh], kShoulderInfo[i].bit)) down |= 1u << i;
+    }
+    return down;
+}
 
 // Rewrites the shoulders of one report for `gate` (OpenRAC's keyboard and mouse bind their keys and
 // buttons to the pad's buttons, so they come in the report).
@@ -207,7 +219,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
     if (report == nullptr || size < 2 || gate == Gate::Off) {
         if (latches != nullptr) {
             latches->release_aim();
-            latches->held = Latches::kAllHeld;
+            latches->held = inputs_held(report, size);
         }
         return out;
     }
@@ -261,7 +273,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
         }
     }
     if (config.l3 != Action::None && held(report[kButtonsLow], kL3)) {
-        take(config.l3, 0xFF, 1u << 4);
+        take(config.l3, 0xFF, 1u << kShoulderCount);
         report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kL3);  // the mod's: the game sees it up
     }
     if (latches != nullptr) {
@@ -276,7 +288,11 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
             aim = 0xFF;
         }
     }
+    out.strafe_asked = toggle;
     out.strafe = gate == Gate::Active && config.lock_strafe != toggle;
+    // Off foot nothing strafes for him; but with no lock on, a Strafe button the player holds is the
+    // game's own, which a swing, a glide or the boots' dash has as well (the camera follows him by it).
+    const bool own_strafe = gate == Gate::Busy && !config.lock_strafe && toggle;
 
     // The shoulders are the mod's now (but those another mod takes, left as they are): all up, then
     // the ones its actions press.
@@ -297,7 +313,7 @@ inline Outcome rewrite(std::uint8_t* report, int size, const Config& config, Gat
             report[pressure_at] = std::max(report[pressure_at], pressure);
         }
     };
-    press(out.strafe, kL2, kL2Pressure, 0xFF);
+    press(out.strafe || own_strafe, kL2, kL2Pressure, 0xFF);
     press(out.jump, kCross, kCrossPressure, jump);
     press(out.fire, config.fire_button, pressure_of(config.fire_button), fire);
     press(out.crouch, kR1, kR1Pressure, crouch);
@@ -331,26 +347,36 @@ inline bool quick_select_only(std::uint8_t* report, int size, const Config& conf
     return true;
 }
 
-// Only the Fire action, on Circle, the rest of the report left as it is (a turret).
-inline void fire_only(std::uint8_t* report, int size, const Config& config) {
+// A turret's buttons, or the Visibomb Gun's missile's (`missile`): the Fire action on Circle (its trigger; sets the
+// missile off), and Jump on Cross, which speeds the missile up. The mod's other inputs are up for the game, which
+// reads none of them there: left down, one was the game's own in the tick he had his own body back (Fire on R1: he
+// crouched as his missile went off; Jump on L1: its aim). The rest of the report as it is.
+inline void fire_only(std::uint8_t* report, int size, const Config& config, bool missile = false) {
     if (report == nullptr || size < 2) return;
     const bool full = size >= kFullReport;
-    std::uint8_t pressure = 0;
-    bool fire = false;
+    std::uint8_t fire = 0, jump = 0;  // how far down
+    const auto take = [&](Action action, std::uint8_t pressure) {
+        if (action == Action::Fire) fire = std::max(fire, pressure);
+        else if (action == Action::Jump && missile) jump = std::max(jump, pressure);
+    };
     for (int i = 0; i < kShoulderCount; ++i) {
         const ShoulderInfo& s = kShoulderInfo[i];
-        if ((config.passed & (1u << i)) == 0 && config.actions[i] == Action::Fire && held(report[kButtonsHigh], s.bit)) {
-            fire = true;
-            pressure = std::max<std::uint8_t>(pressure, full ? std::max<std::uint8_t>(report[s.pressure], 1) : 0xFF);
-        }
+        if ((config.passed & (1u << i)) != 0) continue;
+        if (held(report[kButtonsHigh], s.bit)) take(config.actions[i], full ? std::max<std::uint8_t>(report[s.pressure], 1) : 0xFF);
+        report[kButtonsHigh] = static_cast<std::uint8_t>(report[kButtonsHigh] | s.bit);
+        if (full) report[s.pressure] = 0;
     }
-    if (config.l3 == Action::Fire && held(report[kButtonsLow], kL3)) {
-        fire = true;
-        pressure = 0xFF;
+    if (config.l3 != Action::None && held(report[kButtonsLow], kL3)) {
+        take(config.l3, 0xFF);
+        report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kL3);
     }
-    if (!fire) return;
-    report[kButtonsHigh] = static_cast<std::uint8_t>(report[kButtonsHigh] & ~kCircle);
-    if (full) report[kCirclePressure] = std::max(report[kCirclePressure], pressure);
+    const auto press = [&](std::uint8_t bit, std::uint8_t pressure) {
+        if (pressure == 0) return;
+        report[kButtonsHigh] = static_cast<std::uint8_t>(report[kButtonsHigh] & ~bit);
+        if (full) report[pressure_of(bit)] = std::max(report[pressure_of(bit)], pressure);
+    };
+    press(kCircle, fire);
+    press(kCross, jump);
 }
 
 // Steering a thrown Spiderbot or Tankbot (docs/notes/rac2-robot-and-turret-controls.md): the game's
@@ -361,7 +387,9 @@ inline void fire_only(std::uint8_t* report, int size, const Config& config) {
 // Triangle (the weapon swap) blow it up. The Spiderbot has nothing else: Fire, Crouch, Wrench and
 // those blow it up. Aim presses nothing (it is the mod camera's zoom), nor do the strafe buttons
 // (the mod turns the bot itself): returned, held or not.
-// Shoulders another mod takes are left alone; the rest of the report as it is. `stale`: the buttons held
+// Shoulders another mod takes are left alone; the player's own are up for the game, which reads none of
+// them for a bot: one held on as the bot blew up was the game's own for a tick (Jump on L1: its aim, the
+// camera swung round behind him). The rest of the report as it is. `stale`: the buttons held
 // since before the steering began (a jump-throw's Jump), their bits set in the report's two bytes
 // (kButtonsHigh, kButtonsLow): they neither shoot nor blow the bot up until pressed again.
 struct RemoteHeld {
@@ -410,6 +438,11 @@ inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& confi
     // Circle, Square, Cross and Triangle are the mod's now: up (Triangle's weapon wheel shut), then
     // pressed as asked.
     high = static_cast<std::uint8_t>(high | kCircle | kSquare | kCross | kTriangle);
+    for (int i = 0; i < kShoulderCount; ++i) {
+        if ((config.passed & (1u << i)) != 0) continue;
+        high = static_cast<std::uint8_t>(high | kShoulderInfo[i].bit);
+        if (full) report[kShoulderInfo[i].pressure] = 0;
+    }
     if (shoot) high = static_cast<std::uint8_t>(high & ~kSquare);
     if (charge) high = static_cast<std::uint8_t>(high & ~kCross);
     if (boom) high = static_cast<std::uint8_t>(high & ~kCircle);
@@ -421,12 +454,6 @@ inline RemoteHeld remote_bot(std::uint8_t* report, int size, const Config& confi
     }
     out.aim = aim;
     return out;
-}
-
-// About to open a menu: Start (pause) or Triangle (the Quick Select). Such a report is left raw.
-inline bool opening_menu(const std::uint8_t* report, int size) {
-    return report != nullptr && size >= 2
-        && (held(report[kButtonsLow], kStart) || held(report[kButtonsHigh], kTriangle));
 }
 
 // What the player means on a row of the mod's menu page. The port steps a choice on Cross, Left
@@ -498,53 +525,162 @@ inline std::optional<int> step_choice(Intent intent, int current, int count, int
     }
 }
 
-// Wrench/Crouch: Deadlocked. Going Commando crouches a running hero the
-// moment R1 comes, and the run is lost; Deadlocked never crouches him on the run, so Crouch held on
-// the run is a modifier: with Jump it long jumps from the run, with Square it throws the wrench
-// (here the mod's toss: wrench_toss.hpp), and nothing stops him. So while he moves (or is in the
-// air), the game's R1 (Crouch) is held back for as long as Crouch is held:
-// - Cross: R1 goes to the game with it, on the same tick (the long jump reads R1 held on the X tick).
-// - Stopped: R1 goes to the game from then on (a crouch, the high jump, the game's throw).
-// - A tap the game never saw is given after its release, for two reports, so a double tap still
-//   starts the Charge Boots (their 30-tick window: rac2-decomp L00_002C9448-g8.c).
-class RunCrouch {
+// One press of a button, one thing done for it. Pressed while he is busy it waits for him a moment: kWait
+// reports (a third of a second) held, kTap let go, as the game keeps its own buttons' presses (Square 15
+// polls for its throw). Held on after, it is no new press (a Wrench Throw button held threw again and
+// again), nor is one held through a scene.
+class OnePress {
 public:
-    static constexpr int kTap = 10;        // ticks held back that still make a tap
-    static constexpr int kTapReports = 2;  // reports a held-back tap is given afterward
+    static constexpr int kWait = 20, kTap = 12;
 
-    enum class R1 { Pass, Hide, Press };  // the game's R1 this tick: as it is, held back, or pressed
-
-    // One tick: `moving` he moves on foot or is in the air (the setting on), `crouch` the game's R1
-    // as the player's buttons make it, `cross` the game's Cross, `used` Crouch spent this
-    // tick on the mod's toss.
-    R1 step(bool moving, bool crouch, bool cross, bool used) {
-        if (!crouch) {
-            if (held_ > 0 && held_ <= kTap && !seen_ && !spent_) owed_ = kTapReports;
-            held_ = 0;
-            seen_ = spent_ = false;
-            if (owed_ > 0) {
-                --owed_;
-                return R1::Press;
-            }
-            return R1::Pass;
+    // `down` the button this report; `seen` false where the report is not his (a scene, a vehicle). True while
+    // a press waits to be taken.
+    bool step(bool down, bool seen) {
+        if (!seen) {
+            taken_ = was_ = true;
+            return false;
         }
-        owed_ = 0;
-        if (used) spent_ = true;
-        if (!moving || cross) {
-            seen_ = true;
-            if (cross) spent_ = true;
-            return R1::Pass;
+        if (down && !was_) {
+            taken_ = false;
+            for_ = 0;
+        } else if (for_ < kWait) {
+            ++for_;
         }
-        ++held_;
-        return R1::Hide;
+        was_ = down;
+        return !taken_ && for_ < (down ? kWait : kTap);
     }
-
-    void reset() { *this = RunCrouch{}; }
+    void take() { taken_ = true; }
+    // Another button's press that asks the same: it waits as a tap does.
+    void ask() {
+        taken_ = false;
+        for_ = 0;
+    }
+    // A report of a menu over play, the game stopped: a press waiting waits on, none of its time gone, and
+    // one made there is none.
+    void wait(bool down) { was_ = down; }
 
 private:
-    int held_ = 0;
-    int owed_ = 0;
-    bool seen_ = false, spent_ = false;
+    bool taken_ = true, was_ = true;
+    int for_ = 0;  // reports since it came down
+};
+
+// Wrench/Crouch: Deadlocked. Going Commando crouches a running hero the moment R1 comes, and the run
+// is lost; Deadlocked never crouches him on the run, so Crouch held there is a modifier: with Jump it
+// long jumps from the run, with Square it throws the wrench (here the mod's toss: wrench_toss.hpp), and
+// nothing stops him. So while he runs the game's R1 (Crouch) is held back, tapped or held, but for two
+// things of the game's that take a press of it:
+// - The long jump, which it makes of a running jump when R1 comes down in the jump's first ticks
+//   (`leap`). With Crouch held, or tapped a moment before, R1 is pressed for it there, every other
+//   report until the jump is a long one or the ticks are past: so every jump off the run is, however
+//   Jump is timed (held, mashed, pressed ahead of the landing).
+// - The Charge Boots, which start on a second tap (`boots`: the first is counted, BootsTap): that press
+//   goes to the game as it is, so they start on the run as they do standing. But for the tick he lands
+//   out of a jump (`landing`): there the game takes R1 for the boots only while he stays on the ground
+//   that tick, and for the landing's crouch where the ground falls away under him (its item code asks it
+//   of the jumps, its decider not: rac2-decomp L00_002C9448-g8.c:372-375, L00_002CB3A8-decider.c), and
+//   the run was lost, cls-3835 17/3 on Maktar. That press is held back and given the next report, as a
+//   press of its own while Crouch is still down: the boots a tick later, on foot.
+// Stopped, R1 is his from then on (a crouch, the high jump, the game's throw).
+class RunCrouch {
+public:
+    static constexpr int kWith = 15;  // reports after Crouch comes down that a jump is still with it
+
+    enum class R1 { Pass, Hide, Press };  // the game's R1 this report: as it is, held back, or pressed
+
+    struct Now {
+        bool moving = false;   // running on foot, or in the air with the stick pushed
+        bool crouch = false;   // the game's R1 as the player's buttons make it
+        bool cross = false;    // the game's Cross
+        bool leap = false;     // a jump's first ticks, where a press of R1 makes it the long jump
+        bool rising = false;   // a jump still on the ground, whichever it is: Crouch then is the jump's
+        bool boots = false;    // a tap of Crouch is counted: another starts the Charge Boots
+        bool landing = false;  // ... and he lands out of a jump this tick: another waits a report for them
+        bool used = false;     // a throw took Crouch, this report
+    };
+
+    R1 step(const Now& n) {
+        const bool jump = n.cross && !cross_was_;
+        press(n.crouch, n.cross);
+        if (later_ && n.crouch) fresh_ = true;  // (the tap held back as he landed, a press now)
+        later_ = false;
+        if (fresh_) since_ = 0;
+        else if (since_ < kWith) ++since_;
+        const bool with = n.crouch || since_ < kWith;
+        spent_ = (with && (n.used || jump)) || (fresh_ && (n.leap || n.rising));
+        if (n.used) since_ = kWith;
+        R1 r1 = R1::Pass;
+        if (n.leap && with) r1 = shown_ ? R1::Hide : R1::Press;
+        else if (n.moving && n.crouch && !(fresh_ && n.boots && !spent_ && !n.cross)) r1 = R1::Hide;
+        later_ = r1 == R1::Hide && fresh_ && n.landing && !spent_ && !n.cross;
+        shown_ = r1 == R1::Press || (r1 == R1::Pass && n.crouch);
+        return r1;
+    }
+
+    // A report where R1 is the game's as it is (a scene, a move of its own, the setting off). `his`: the buttons
+    // are Ratchet's (a swing, a bump into a wall, the boots): a Crouch that comes down in it is with a Jump just
+    // after it as ever. `waits`: a Jump in it is for when it ends, and takes the press there and then.
+    void pass(bool crouch, bool cross, bool his = false, bool waits = false) {
+        const bool jump = cross && !cross_was_;
+        press(crouch, cross);
+        later_ = false;
+        if (!his) since_ = kWith;
+        else if (fresh_) since_ = 0;
+        else if (since_ < kWith) ++since_;
+        spent_ = waits && jump && (crouch || since_ < kWith);
+        shown_ = crouch;
+    }
+
+    // A report of a menu over play, the game stopped: a Crouch that came down a moment before it is as fresh
+    // after it. `crouch` and `cross` his buttons, `shown` the R1 the menu has.
+    void wait(bool crouch, bool cross, bool shown) {
+        press(crouch, cross);
+        fresh_ = spent_ = false;
+        shown_ = shown;
+    }
+
+    // Before a step: Crouch or Jump down again after a menu, or a body not his, held all along: no press.
+    void held_on(bool crouch, bool cross) {
+        if (crouch) {
+            if (!crouch_was_) since_ = kWith;
+            crouch_was_ = shown_ = true;
+        }
+        if (cross) cross_was_ = true;
+    }
+
+    bool fresh() const { return fresh_; }  // the player's Crouch came down this report
+    bool spent() const { return spent_; }  // a throw or a jump took its press: no tap for the boots
+    bool later() const { return later_; }  // ... and is held back for the next: no tap counted now
+
+private:
+    void press(bool crouch, bool cross) {
+        fresh_ = crouch && !crouch_was_;
+        crouch_was_ = crouch;
+        cross_was_ = cross;
+    }
+    bool crouch_was_ = false, cross_was_ = false, fresh_ = false, spent_ = false;
+    bool later_ = false;  // a second tap held back as he landed, for the next report
+    bool shown_ = false;  // R1 down in the last report, as the game saw it
+    int since_ = kWith;   // reports since Crouch came down
+};
+
+// The game's count of the ticks left for a second tap of Crouch, which starts the Charge Boots: any
+// press of R1 it sees sets it, so it is put right about the update that reads it wherever R1 is not the
+// player's own Crouch. Only his presses are taps: one the mod makes finds no count and leaves it as it
+// was, one held back on the run is counted all the same, one a throw or a jump took is none.
+struct BootsTap {
+    bool shown = false;   // R1 came down for the game this tick
+    bool fresh = false;   // the player's Crouch did
+    bool hidden = false;  // ... and was held back
+    bool spent = false;   // a throw or a jump took it
+    bool leap = false;    // R1 was pressed for the long jump
+
+    // The count as the update is to find it (`left` what it is), and to leave it (`now` what it left).
+    int before(int left) const { return shown && (!fresh || spent) ? 0 : left; }
+    int after(int left, int now, int window) const {
+        if (spent) return 0;
+        if (shown && !fresh) return std::max(left - 1, 0);
+        return hidden ? window : now;
+    }
 };
 
 // A stick byte as the game reads it (rac2-decomp game/002B7E28-pad.c:63-79): nothing within 0x30 of
@@ -566,6 +702,14 @@ inline float game_stick_push(float x, float y) {
     return std::min(1.0f, (std::max(std::fabs(x), std::fabs(y)) + std::hypot(x, y)) / 2.0f);
 }
 
+// And the left stick's push of a report, the d-pad's with it at rest (a full one: it moves him too).
+inline float left_push(const std::uint8_t* report, int size) {
+    if (report == nullptr || size <= kLeftStickY) return 0.0f;
+    const float push = game_stick_push(game_stick(report[kLeftStickX]), game_stick(report[kLeftStickY]));
+    const std::uint8_t pad = kUp | kDown | kLeft | kRight;
+    return push == 0.0f && (report[kButtonsLow] & pad) != pad ? 1.0f : push;
+}
+
 // Strafe Jump: Deadlocked. Going Commando's jump while strafing, with the stick pushed past 0.9
 // sideways or back, is a side flip or back flip (state 0xB: no double jump, no Heli-Pack; rac2-decomp
 // L00_002C2DE8.c:290-318, hero_try_start_move_from_buffer); Deadlocked's is always the jump (state 7)
@@ -580,15 +724,29 @@ public:
     static constexpr float kMost = 0.85f;  // under the game's 0.9 (its running jump's 0.85 is not strafing's)
 
     // One report, as it goes to the game (`armed`: the setting on, he strafes, in a state a jump starts
-    // from). True if the stick was kept under.
-    bool step(std::uint8_t* report, int size, bool armed) {
+    // from; `carried`: a Jump down again after a menu is one held on, no press). True if the stick was
+    // kept under.
+    bool step(std::uint8_t* report, int size, bool armed, bool carried = false) {
         const bool cross = size > kButtonsHigh && held(report[kButtonsHigh], kCross);
-        if (cross && !cross_was_) since_ = 0;
+        if (cross && !cross_was_ && !carried) since_ = 0;
         else if (since_ < kWindow) ++since_;
         cross_was_ = cross;
         if (!armed || since_ >= kWindow || size <= kLeftStickY) return false;
-        const float x = game_stick(report[kLeftStickX]), y = game_stick(report[kLeftStickY]);
+        float x = game_stick(report[kLeftStickX]), y = game_stick(report[kLeftStickY]);
+        // The d-pad moves him too, as a full push (the game's direction buttons; it flipped whatever
+        // the setting said: reported on 0.4). With the stick at rest, for these reports it is made
+        // the stick's push the same way, its buttons let go, and kept under like any other.
+        const std::uint8_t pad = kUp | kDown | kLeft | kRight;
+        const bool dpad = x == 0.0f && y == 0.0f && (report[kButtonsLow] & pad) != pad;
+        if (dpad) {
+            x = (held(report[kButtonsLow], kRight) ? 1.0f : 0.0f) - (held(report[kButtonsLow], kLeft) ? 1.0f : 0.0f);
+            y = (held(report[kButtonsLow], kDown) ? 1.0f : 0.0f) - (held(report[kButtonsLow], kUp) ? 1.0f : 0.0f);
+        }
         if (game_stick_push(x, y) <= kMost) return false;
+        if (dpad) {
+            report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | pad);
+            if (size >= kFullReport) report[kUpPressure] = report[kDownPressure] = report[kLeftPressure] = report[kRightPressure] = 0;
+        }
         // (By its length before the game's cap at 1: a diagonal's is past it.)
         const float k = kMost / ((std::max(std::fabs(x), std::fabs(y)) + std::hypot(x, y)) / 2.0f);
         if (x != 0.0f) report[kLeftStickX] = game_stick_byte(x * k);
@@ -626,11 +784,12 @@ inline void hide_dpad(std::uint8_t* report, int size) {
 // kDpadWays, the others kept for the reports after while still held).
 class DpadPresses {
 public:
-    // The index into kDpadWays of a fresh press, or -1.
-    int step(const std::uint8_t* report, int size) {
+    // The index into kDpadWays of a fresh press, or -1. `taken`: the ways something else uses (scope_zoom):
+    // no press of theirs, nor later while still held.
+    int step(const std::uint8_t* report, int size, std::uint8_t taken = 0) {
         const std::uint8_t down = report != nullptr && size > kButtonsLow ? static_cast<std::uint8_t>(~report[kButtonsLow] & kDpadAll) : 0;
-        const std::uint8_t fresh = static_cast<std::uint8_t>(down & ~seen_);
-        seen_ = static_cast<std::uint8_t>(seen_ & down);  // (let go: free to press again)
+        const std::uint8_t fresh = static_cast<std::uint8_t>(down & ~seen_ & ~taken);
+        seen_ = static_cast<std::uint8_t>(down & (seen_ | taken));  // (let go: free to press again)
         for (int i = 0; i < 4; ++i) {
             if (fresh & kDpadWays[i]) {
                 seen_ = static_cast<std::uint8_t>(seen_ | kDpadWays[i]);
@@ -647,5 +806,22 @@ public:
 private:
     std::uint8_t seen_ = kDpadAll;  // (held at load is no press)
 };
+
+// The rifles' scope, which the game zooms in on R1 and out on R2. Here R2 is no button of the game's (it fires,
+// or strafes, as L2), and what had zoomed in stayed in. The d-pad zooms it: Up in, Down out, kept from his walk
+// (`dpad`: the two are the scope's); so does R2 where it strafes (`r2_out`), as the game shipped. With R1 down
+// (Crouch) the game zooms in itself. `low` the report's first byte as the pad gave it. -1 in, 1 out, 0 neither.
+constexpr std::uint8_t kScopeWays = kUp | kDown;
+inline int scope_zoom(std::uint8_t* report, int size, std::uint8_t low, bool dpad, bool r2_out) {
+    if (report == nullptr || size < 2) return 0;
+    const bool up = dpad && held(low, kUp), down = dpad && held(low, kDown);
+    if (dpad) {
+        report[kButtonsLow] = static_cast<std::uint8_t>(report[kButtonsLow] | kScopeWays);
+        if (size >= kFullReport) report[kUpPressure] = report[kDownPressure] = 0;
+    }
+    if (held(report[kButtonsHigh], kR1)) return 0;
+    if (up != down) return up ? -1 : 1;
+    return r2_out ? 1 : 0;
+}
 
 }  // namespace strafe

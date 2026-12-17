@@ -48,20 +48,6 @@ int part_named(const padmesh::Mesh& mesh, const std::string& name) {
     return -1;
 }
 
-std::vector<std::string> bind_names(const std::string& binds) {
-    std::vector<std::string> out;
-    std::string name;
-    for (const char c : binds + ",") {
-        if (c == ',' || c == ' ') {
-            if (!name.empty()) out.push_back(name);
-            name.clear();
-        } else {
-            name += c;
-        }
-    }
-    return out;
-}
-
 const KeysRig& keys_rig() {
     static KeysRig rig;
     bool same = rig.made;
@@ -304,7 +290,7 @@ void visual_keys(const Pen& p, float x, float y, float w, float h, const std::ve
     if (now.row != cursor || now.value != value) now.row = cursor, now.value = value, now.act_at = clock;
     Pen dry = p;
     dry.dry = true;
-    const float act_t = static_cast<float>(clock - now.act_at);
+    const double act_t = clock - now.act_at;
     const ActNow doing = act_scene(dry, 0, 0, 1, 1, act, act_t);
     const float passed = static_cast<float>(std::clamp(clock - now.last, 0.0, 0.1));
     now.last = clock;
@@ -460,10 +446,10 @@ void mini_keys(const Pen& p, float x, float y, float w, float h, const PadInput&
         m.buttons.press[i] += (button_down[i] - m.buttons.press[i]) * snap;
     }
     // The mouse slides as the camera is turned (its whole self lit while it does).
-    const bool looking = std::hypot(in.right_x, in.right_y) > 0.15f;
+    const bool looking = std::hypot(in.mouse_x, in.mouse_y) > 0.15f;
     m.buttons.lit[padmesh::kBody] += ((looking ? 1.0f : 0.0f) - m.buttons.lit[padmesh::kBody]) * quick;
-    m.mouse_x += (in.right_x * 9.0f - m.mouse_x) * snap;
-    m.mouse_y += (in.right_y * 9.0f - m.mouse_y) * snap;
+    m.mouse_x += (in.mouse_x * 9.0f - m.mouse_x) * snap;
+    m.mouse_y += (in.mouse_y * 9.0f - m.mouse_y) * snap;
     // As wide as near half the box takes (true units), its shade under it.
     const float reach = rig.x1 - rig.x0;
     // (The rig's near end, the mouse, looms larger than its reach says: a tenth more room.)

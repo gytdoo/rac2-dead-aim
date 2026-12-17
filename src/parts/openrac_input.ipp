@@ -143,6 +143,8 @@ void kbm_refresh(const openrac::Mod& mod) {
     };
     k.sens_x = num("mouse_sensitivity", 1.0f);
     k.sens_y = num("mouse_sensitivity_y", 1.0f);
+    k.aim_sens = num("aim_sensitivity", 1.0f);
+    if (!(k.aim_sens > 0.0f)) k.aim_sens = 1.0f;
     k.invert_y = yes("invert_y", false);
     k.capture = yes("capture_cursor", true);
     k.gyro = get("gyro").empty() ? "off" : get("gyro");
@@ -162,5 +164,23 @@ void kbm_refresh(const openrac::Mod& mod) {
         const std::string live = it != file.end() ? it->second : kbm_live(mod, kKbmKeys[i]);
         if (it != file.end() || !live.empty()) k.binds[i] = live;
     }
+    {
+        const auto it = file.find("camera_reset");
+        const std::string live = it != file.end() ? it->second : kbm_live(mod, "camera_reset");
+        const std::vector<std::string> names = bind_names(it != file.end() || !live.empty() ? live : "KeyQ");
+        for (std::size_t i = 0; i < 2 && i < names.size(); ++i) k.camera_reset[i] = openrac_bind_from_name(names[i].c_str());
+    }
     g_kbm = k;
+}
+
+// OpenRAC's Reset camera key gone down this tick, as OpenRAC takes it: not with its own menu up, and a button
+// of the mouse only while that is play's.
+bool camera_reset_pressed(const openrac::Mod& mod) {
+    if (!openrac_input()) return false;
+    const auto input = mod.input();
+    if (input.raw().overlay) return false;
+    for (const int bind : g_kbm.camera_reset) {
+        if (bind != OPENRAC_BIND_NONE && (bind < OPENRAC_BIND_MOUSE_LEFT || input.raw().captured) && input.pressed(bind)) return true;
+    }
+    return false;
 }

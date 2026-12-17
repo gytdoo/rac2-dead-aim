@@ -8,10 +8,11 @@ Builds on rac2-weapon-aim.md, rac2-weapon-reticles.md and rac2-lobbed-aim-reticl
 rac2-weapon-aim.md: the Blitz does **not** fire along +0x760 (see 1).
 
 ## 0. Short answer
-- A weapon in third person takes its direction from one of three places. The mod writes only the first one:
+- A weapon in third person takes its direction from one of three places. The mod writes the first, and the second
+  for the weapons that read it (all three rows for fix A's, row 0 for the lobbed ones):
   1. **+0x760, aim forward.** This covers the straight shots: Lancer, Heavy Lancer, Pulse Rifle, Vaporizer, Seeker, HK-22,
      Plasma Coil, Plasma Storm, Minirocket, Megarocket, RYNO II, Hoverbomb and Tetrabomb. In third person the game has no
-     vertical limit on these. The only limit is the mod's own `kAimPitchLimit` (70 deg).
+     vertical limit on these. The only limit is the mod's own `kAimPitchLimit` (85 deg).
   2. **+0x730..+0x75F, the "weapon basis"** (rows: forward, left, up). In third person,
      update_hero_held_items_and_orientation copies the hero body's own matrix into these rows every tick, so they are
      **flat**: they turn with his yaw only. This group is the **Blitz Gun, Blitz Cannon, Tesla Claw, Sheepinator, Black
@@ -83,8 +84,8 @@ rac2-weapon-aim.md: the Blitz does **not** fire along +0x760 (see 1).
 | random cone 18.75 / 30 deg around it | blitz :259, cannon :330 | C literal | no (code) |
 | ray length 32 / 38 u | blitz :267, cannon :337 | C literal | no |
 | wall case: gun's own rows | blitz :236, cannon :310 | +0x24EC, set in-tick at L00_002A6420.c:542 | no (it is recomputed each tick before the weapon runs) |
-| lock: straight at the target | blitz :189-192 | +0x1450 -> +0xBF8 | (vanilla behavior) |
-| mod's kAimPitchLimit 70 deg | mod.cpp aim_frame | applies to +0x760, which the Blitz rays ignore | mod constant |
+| lock: straight at the target | blitz :189-192 | +0x1450 -> +0xBF8 | (as the game shipped) |
+| mod's kAimPitchLimit 85 deg | src/parts/aim.ipp aim_frame | applies to +0x760, and to the basis rows the mod writes (fix A) | mod constant |
 
 The Blitz does **not** read the camera, +0x774/+0x778, the torso/arm manipulator angles, or any +0x14xx field, in
 third person. The torso pose moves only the rays' origin (gun joint 0) and, in the wall case, the gun rows. H.
@@ -138,8 +139,8 @@ update function, then its gun class, then where it aims from (source, file:line)
 
 **Straight shots that read +0x760.** None of them is limited by the game in 3P.
 - **Lancer**: lancer_update v1 0x3A6C30 / v2 0x3A8060 -> CreateTargetedMovingEffect, class 1490. Aims along +0x760
-  (L00_003E2180-g8.c:51-66, v2 ref 0x3E3790). Shot moby 3070 (0xBFE), velocity at vars+0x20. Limit: only the mod's 70
-  deg. Fix: nothing (widen kAimPitchLimit if wanted). H.
+  (L00_003E2180-g8.c:51-66, v2 ref 0x3E3790). Shot moby 3070 (0xBFE), velocity at vars+0x20. Limit: only the mod's
+  kAimPitchLimit, 85 deg. Fix: nothing. H.
 - **Heavy Lancer**: same update (via a wrapper) -> SpawnAimedShot, class 3077. Aims along +0x760
   (L00_0041ABB8-shot-g8.c:74-93, v2 0x4201BC). Shot 3209 (0xC89), velocity at vars+0x20. Same limit and fix. H.
 - **Pulse Rifle** (UpdateScopedWeapon -> beam_fire_with_muzzle_flash, class 1483) and **Vaporizer** (vaporizer_update
@@ -199,7 +200,7 @@ update function, then its gun class, then where it aims from (source, file:line)
   it uses the camera euler; otherwise it uses cam_offset_point_by_side_direction and the hero moby rows, plus a -25 deg
   curve. Blade class 2170, velocity at vars+0x00. The mod already rewrites it (aim_blades).
 - **Wall case, all weapons**: while +0x24EC == 1 most weapons fire along -gun+0xD0 (the raised gun). It is recomputed in
-  the tick, so the mod cannot override it (vanilla behavior).
+  the tick, so the mod cannot override it (as the game shipped).
 - Not aimed: Visibomb (camera-guided), Synthenoids, Zodiac, Shield Charger, Walloper (melee) and Clank Zapper (mounted
   on Clank). Not studied further.
 
@@ -209,6 +210,7 @@ that is, in first person. In third person the straight shots take +0x760 as it i
 ## 4. Fixes, ranked
 
 ### A. Basis rows after the tick (Blitz Gun, Blitz Cannon, Tesla Claw, Sheepinator, Black Sheepinator). Best. H mechanism, M side effects
+(Done: `kBasisGuns` in src/parts/aim.ipp; the source names +0x730 `kHeroLookRow`, src/parts/game.ipp.)
 In aim_frame, after D (the clamped unit aim direction, the one already written to +0x760) is known, and only while
 the held gun's class is 0x5D1, 0xAF1, 0x0B1, 0xA5D or 0xEAD:
 ```cpp
@@ -221,10 +223,11 @@ write_v3(memory, kHeroWeaponBasis, f);        memory.write<float>(kHeroWeaponBas
 write_v3(memory, kHeroWeaponBasis + 0x10, left); memory.write<float>(kHeroWeaponBasis + 0x1C, 0.0f);
 write_v3(memory, kHeroWeaponBasis + 0x20, up);   memory.write<float>(kHeroWeaponBasis + 0x2C, 0.0f);
 ```
-- Write all three rows. The Blitz turns its rays about +0x740, so a left row that is not perpendicular to f (the
-  mod's 80 deg yaw bend) narrows and skews the cone. It also offsets the rays by +0x750.
-- Result: the rays and the visuals both center on the crosshair, with vanilla first-person spread. A lock (+0x1450)
-  still wins, as in vanilla.
+- Write all three rows. The Blitz turns its rays about +0x740, so a left row that is not perpendicular to f (the mod
+  turns the aim up to kAimBend, 100 deg, off his facing) narrows and skews the cone. It also offsets the rays by
+  +0x750.
+- Result: the rays and the visuals both center on the crosshair, with the game's own first-person spread. A lock
+  (+0x1450) still wins, as the game shipped.
 - The same write window as the mod's lob row: after on_frame, read by the next tick's weapon update, replaced by
   hero_update_items_frame afterward.
 - Side effects:
@@ -251,12 +254,12 @@ write_v3(memory, kHeroWeaponBasis + 0x20, up);   memory.write<float>(kHeroWeapon
 - The older blobs keep their paths, so the stream bends over a few ticks. Untested.
 
 ### C. Meteor Gun (class 0xC59)
-- **C1.** Add it to kLobs: {0x0C59, 0.25, 0.0030556, 1.5, reach 11.75}. The real reach is random, between 8 and 15.5 u
-  per shot, so this is approximate. The 8 u / 22.5 deg auto-target and the +-11.25 deg scatter stay. M.
+- **C1.** (Done.) Add it to kLobs: {0x0C59, 0.25, 0.0030556, 1.5, reach 11.75}. The real reach is random, between 8
+  and 15.5 u per shot, so this is approximate. The 8 u / 22.5 deg auto-target and the +-11.25 deg scatter stay. M.
 - **C2.** On first sight of each new class 2862 moby, rewrite vars+0x00 (its launch velocity, the output of
-  CalculateAimedLaunchVelocity) so its arc passes through P. Keep the horizontal speed at 0.25 and solve vz with
-  g = 0.0030556, as aim_blades does for the Chopper. M on vars+0x00 being the live velocity (the meteor's own update was
-  not read).
+  CalculateAimedLaunchVelocity) so its arc passes through P. Keep the horizontal speed at 0.25 and solve vz with g =
+  0.0030556, as lob_row does for the lobbed weapons. M on vars+0x00 being the live velocity (the meteor's own update
+  was not read).
 
 ### D. Upper-body pitch (cosmetic; might help the Lava Gun). L
 - Each on_frame, write torso pitch: rec 1 target, block+0x114 (v2 0x25BEA4 / v1 0x25BF24, + = down), for example
@@ -268,9 +271,10 @@ write_v3(memory, kHeroWeaponBasis + 0x20, up);   memory.write<float>(kHeroWeapon
   (else one tick of lag), and how far one spine joint can bend before it looks wrong.
 
 ### E. Widen the mod's own clamp (straight shots)
-kAimPitchLimit = 70 deg is the only vertical limit for the +0x760 weapons. It also matters close up: a point near his
+kAimPitchLimit was 70 deg, the only vertical limit for the +0x760 weapons. It also matters close up: a point near his
 feet needs more than 70 deg from the muzzle, so the shot passes above the crosshair. 85 deg is safe for +0x760 and for
-fix A (cos 85 = 0.087 still normalizes). Keep about 70 for lob_row, which divides by the horizontal distance.
+fix A (cos 85 = 0.087 still normalizes). Keep about 70 for lob_row, which divides by the horizontal distance. (Done:
+85 deg, src/parts/aim.ipp; lob_row solves from points and does not use it.)
 
 ### Not possible / not useful
 - Data patching: there is no vertical-limit data on these paths (see 2).

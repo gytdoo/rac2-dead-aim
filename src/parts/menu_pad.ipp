@@ -592,7 +592,7 @@ struct ActNow {
 // The action played from `t` seconds on, round and round, in the box (drawn unless `p` is dry): he
 // does it as the button goes down. `whole`: the box a tab's whole picture, not a corner, the camera
 // back about as far as the other previews'.
-ActNow act_scene(const Pen& p, float x, float y, float w, float h, Act act, float t, bool whole = false) {
+ActNow act_scene(const Pen& p, float x, float y, float w, float h, Act act, double t, bool whole = false) {
     ActNow now;
     const auto smooth = [](float u) { u = std::clamp(u, 0.0f, 1.0f); return u * u * (3 - 2 * u); };
     const auto within = [](float u, float a, float b) { return u >= a && u < b; };
@@ -635,28 +635,28 @@ ActNow act_scene(const Pen& p, float x, float y, float w, float h, Act act, floa
     if (own_throw) at = vec::mul(fw, 0.45f);
     switch (act) {
     case Act::Jump: {
-        const float u = std::fmod(t, 2.0f), v = (u - 0.36f) / 0.75f;
+        const float u = static_cast<float>(std::fmod(t, 2.0f)), v = (u - 0.36f) / 0.75f;
         now.held = within(u, 0.3f, 0.3f + kTap);
         if (v > 0 && v < 1) mv.rise = 1.25f * 4 * v * (1 - v), mv.tuck = std::sin(kPi * v) * 0.8f, mv.air = v;
         if (model) focus.z = 0.55f * mv.rise;  // (his arms go up as he jumps: the camera up with him, to keep them in)
         break;
     }
     case Act::Fire: {
-        const float u = std::fmod(t, 2.4f);
+        const float u = static_cast<float>(std::fmod(t, 2.4f));
         now.held = within(u, 0.3f, 1.5f);
         aiming = trooper = true;
         if (now.held) flash = 1.0f - std::fmod(u - 0.3f, 0.2f) / 0.09f, hit = flash > 0;
         break;
     }
     case Act::Crouch: {
-        const float u = std::fmod(t, 2.6f);
+        const float u = static_cast<float>(std::fmod(t, 2.6f));
         now.held = within(u, 0.3f, 1.7f);
         mv.crouch = smooth((u - 0.3f) / 0.2f) - smooth((u - 1.7f) / 0.2f);
         break;
     }
     case Act::Aim:
     case Act::ToggleAim: {
-        const float u = std::fmod(t, 3.2f);
+        const float u = static_cast<float>(std::fmod(t, 3.2f));
         now.held = act == Act::Aim ? within(u, 0.4f, 2.0f) : within(u, 0.4f, 0.4f + kTap) || within(u, 2.0f, 2.0f + kTap);
         const bool in = within(u, 0.4f, 2.0f);
         const float k = in ? std::clamp((u - 0.4f) * 60.0f / kAimEaseTicks, 0.0f, 1.0f) : u >= 2.0f ? 1.0f - std::clamp((u - 2.0f) / kAimOut, 0.0f, 1.0f) : 0.0f;
@@ -670,7 +670,7 @@ ActNow act_scene(const Pen& p, float x, float y, float w, float h, Act act, floa
     case Act::ToggleStrafe:
     case Act::LockStrafe: {
         // Side to side: strafing, he faces ahead and sidesteps, his weapon up; else he turns into his run.
-        const float u = std::fmod(t, 3.0f), swing = 2 * kPi * u / 1.5f;
+        const float u = static_cast<float>(std::fmod(t, 3.0f)), swing = 2 * kPi * u / 1.5f;
         const bool swapped = act != Act::LockStrafe && within(u, 0.75f, 2.25f);
         if (act == Act::HoldStrafe) now.held = swapped;
         if (act == Act::ToggleStrafe) now.held = within(u, 0.75f, 0.75f + kTap) || within(u, 2.25f, 2.25f + kTap);
@@ -694,20 +694,20 @@ ActNow act_scene(const Pen& p, float x, float y, float w, float h, Act act, floa
         break;
     }
     case Act::Wrench: {
-        const float u = std::fmod(t, 1.8f), v = (u - 0.34f) / 0.667f;  // the game's own swing: 40 ticks
+        const float u = static_cast<float>(std::fmod(t, 1.8f)), v = (u - 0.34f) / 0.667f;  // the game's own swing: 40 ticks
         now.held = within(u, 0.3f, 0.3f + kTap);
         if (v > 0 && v < 1) mv.swing = v;
         break;
     }
     case Act::Throw: {
-        const float u = std::fmod(t, 2.2f);
+        const float u = static_cast<float>(std::fmod(t, 2.2f));
         now.held = within(u, 0.3f, 0.3f + kTap);
         throw_wrench(u, 0.36f);
         trooper = true, hit = wrench && within(u, 0.36f + 0.45f, 0.36f + 0.65f);
         break;
     }
     case Act::QuickSelect: {
-        const float u = std::fmod(t, 2.6f);
+        const float u = static_cast<float>(std::fmod(t, 2.6f));
         now.held = within(u, 0.4f, 1.9f);
         if (now.held) wheel = static_cast<int>((u - 0.4f) / 0.36f) % 8;
         break;
@@ -715,7 +715,7 @@ ActNow act_scene(const Pen& p, float x, float y, float w, float h, Act act, floa
     case Act::CrouchRow: {
         // He runs on, crouches and throws his wrench: Going Commando's own stops him for it; Deadlocked's
         // does not; Joe Wrench's throws in the air too.
-        const float u = std::fmod(t, 3.0f);
+        const float u = static_cast<float>(std::fmod(t, 3.0f));
         const bool stops = s.crouch == CrouchMode::Standard, air = s.crouch == CrouchMode::JoeWrench;
         now.held = within(u, 1.0f, 1.0f + kTap * 1.6f);
         const float stopped = stops ? smooth((u - 0.85f) / 0.15f) - smooth((u - 2.1f) / 0.2f) : 0.0f;
@@ -746,7 +746,7 @@ ActNow act_scene(const Pen& p, float x, float y, float w, float h, Act act, floa
         // flip 2.74 up at 31 ticks, down at 57; the jump 0.95 up by the second press at 16, the double
         // jump 2.50 up at 36.5, down at 62.5; strafing 5.1 a second, in the air as on the floor.)
         constexpr float kHalf = 2.0f, kEase = 0.2f, kSpeed = 5.1f, kPress = 0.5f, kAgain = 16 / 60.0f;
-        const float u = std::fmod(t, 2 * kHalf), v = std::fmod(u, kHalf);
+        const float u = static_cast<float>(std::fmod(t, 2 * kHalf)), v = std::fmod(u, kHalf);
         const bool back = u >= kHalf;  // (to his left)
         // How far he has gone this way: up to speed, on at it, slowed to go back.
         const auto gone = [&](float q) {
@@ -787,7 +787,7 @@ ActNow act_scene(const Pen& p, float x, float y, float w, float h, Act act, floa
         const bool swings = dpad || (auto_takes(g_auto.tier, Gadget::Swingshot) && !others().auto_gadgets);
         const float kFire = dpad ? 0.95f : 0.5f;
         constexpr float kDown = 0.35f, kDownAgain = 3.0f;  // D-Pad: Down, and Down again
-        const float u = std::fmod(t, dpad ? 3.8f : 3.0f), v = (u - kFire - 0.1f) / 1.5f;
+        const float u = static_cast<float>(std::fmod(t, dpad ? 3.8f : 3.0f)), v = (u - kFire - 0.1f) / 1.5f;
         if (dpad) {  // (Down on the d-pad; Fire the game's own, Circle)
             const bool down = within(u, kDown, kDown + kTap) || within(u, kDownAgain, kDownAgain + kTap);
             now.held = down || within(u, kFire, kFire + kTap);
@@ -874,7 +874,7 @@ ActNow act_scene(const Pen& p, float x, float y, float w, float h, Act act, floa
         sc.line(muzzle, vec::add(muzzle, vec::mul(fw, 6.4f)), 0.9f, PadDraw::rgba(0xFFE0A0, 0.6f * flash));
     }
     const float cx = x + w / 2, cy = y + h / 2;
-    if (crosshair) reticle_preview(p, cx, cy, 0.7f);
+    if (crosshair) reticle_preview(p, cx, cy, 0.7f, !him);
     if (wheel >= 0) {  // Quick Select: its ring of eight, one chosen
         const float r = h * 0.3f;
         for (int i = 0; i < 8; ++i) {
@@ -977,7 +977,7 @@ void visual_buttons(const Pen& p, float x, float y, float w, float h, const std:
     if (now.row != cursor || now.value != value) now.row = cursor, now.value = value, now.act_at = clock;
     Pen dry = p;
     dry.dry = true;
-    const float act_t = static_cast<float>(clock - now.act_at);
+    const double act_t = clock - now.act_at;
     const ActNow doing = act_scene(dry, 0, 0, 1, 1, act, act_t);
     // Eased on by the time since it was last drawn (none of a long gap).
     const float passed = static_cast<float>(std::clamp(clock - now.last, 0.0, 0.1));
@@ -1180,6 +1180,8 @@ PadInput scene_strafe_jump(const Pen& p, float x, float y, float w, float h) {
     PadInput in;
     in.left_x = now.stick_x;
     in.hold(control_for(strafe::Action::Jump, padmesh::kCross), now.jump);
+    // (He strafes throughout: with Lock Strafe off, by his strafe held.)
+    if (s.lock == Lock::Off) in.hold(control_for(strafe::Action::HoldStrafe), true);
     return in;
 }
 
@@ -1237,10 +1239,12 @@ void visual_preview(const Pen& p, float x, float y, float w, float h, const std:
     for (int i = 0; i < steps; ++i) {
         const float step = passed / steps;
         g_play.t += step / 60;
+        const bool aimed = g_play.aiming;
         // The camera goes over to a new Position or Style in about half a second.
         g_play.closer += (closer - g_play.closer) * (1 - std::exp(-step / 8));
         g_play.standard += std::clamp(standard - g_play.standard, -step / 30, step / 30);
         preview->play(step);
+        g_play.aim_since = g_play.aiming != aimed ? 0.0f : g_play.aim_since + step / 60;
     }
     // The scene fills the panel, inside its frame's inner lines (the frame drawn again over its edge).
     const float bx = x + 4 * p.ax, by = y + 9, bw = w - 8 * p.ax, bh = h - 18;

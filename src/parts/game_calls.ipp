@@ -158,14 +158,6 @@ bool game_line(const openrac::Mod& mod, const openrac::Memory& memory, const flo
 // The camera in use: g_follow_camera_object's slot in level 0's program (see kFollowCamera).
 gaddr camera_slot(const openrac::Mod& mod) { return level0_global(mod, kFollowCamera); }
 
-// The glove in his hand, if it is the Spiderbot's or the Tankbot's (its class; else 0): steering in
-// state 0x1C, which the Visibomb's is too, it is a bot's.
-std::int16_t bot_glove(const openrac::Memory& memory) {
-    const gaddr glove = memory.read<gaddr>(kHeroHand);
-    const std::int16_t c = in_ram(glove) ? memory.read<std::int16_t>(glove + kMobyClass) : 0;
-    return c == kSpiderbotGloveClass || c == kTankbotGloveClass ? c : 0;
-}
-
 // The steered Spiderbot or Tankbot: the one followed, while it is still there, else the first in the
 // level's list.
 gaddr bot_now(const openrac::Mod& mod, const openrac::Memory& memory) {
@@ -179,6 +171,51 @@ gaddr bot_now(const openrac::Mod& mod, const openrac::Memory& memory) {
         if (is_bot(m)) return m;
     }
     return 0;
+}
+
+// In state 0x1C, the glove the steered bot came from (its class; 0: it is the Visibomb's missile). The game
+// goes to a bot the moment it lands, whatever he holds by then: thrown in a jump, with the wrench out before
+// it was down, it was taken for a missile (the game's own camera, the missile's buttons). So the glove in his
+// hand, or, with neither glove nor the Visibomb Gun there, the live bot's own.
+std::int16_t bot_glove(const openrac::Mod& mod, const openrac::Memory& memory) {
+    const gaddr in_hand = memory.read<gaddr>(kHeroHand);
+    const std::int16_t c = in_ram(in_hand) ? memory.read<std::int16_t>(in_hand + kMobyClass) : 0;
+    if (c == kSpiderbotGloveClass || c == kTankbotGloveClass) return c;
+    const gaddr bot = c == kVisibombGunClass ? 0 : bot_now(mod, memory);
+    if (bot == 0) return 0;
+    return memory.read<std::int16_t>(bot + kMobyClass) == kSpiderBotClass ? kSpiderbotGloveClass : kTankbotGloveClass;
+}
+
+// The presses made for a bot, out of the game's list of the last 30 polls' (rac2-decomp game/002B7E28-pad.c), which
+// his update takes a jump, a swing of the wrench and a throw from: the Tankbot's charge is the game's Cross and its
+// shot Square, and one pressed as the bot ended was a jump or the wrench once he had the pad again. Hidden about his
+// update (hero_update_hook; the bot, whose own update ends it, reads the pad before that), shown again where he
+// steers on; for good in the report after it.
+constexpr BootData kPadPresses = BootData{0x00138180} + 0x1E0;  // u32s, the buttons each poll saw come down
+constexpr std::uint32_t kBotPresses = strafe::kCross | strafe::kSquare | strafe::kCircle;
+struct PressesHidden {
+    bool any = false;
+    std::array<std::uint32_t, 30> polls{};
+    std::uint32_t now = 0;
+};
+PressesHidden hide_presses(const openrac::Memory& memory) {
+    PressesHidden h;
+    h.any = true;
+    for (std::size_t i = 0; i < h.polls.size(); ++i) {
+        const gaddr at = kPadPresses + 4 * static_cast<gaddr>(i);
+        h.polls[i] = memory.read<std::uint32_t>(at);
+        if ((h.polls[i] & kBotPresses) != 0) memory.write<std::uint32_t>(at, h.polls[i] & ~kBotPresses);
+    }
+    h.now = memory.read<std::uint32_t>(kPadPressed);
+    if ((h.now & kBotPresses) != 0) memory.write<std::uint32_t>(kPadPressed, h.now & ~kBotPresses);
+    return h;
+}
+void show_presses(const openrac::Memory& memory, const PressesHidden& h) {
+    if (!h.any) return;
+    for (std::size_t i = 0; i < h.polls.size(); ++i) {
+        if ((h.polls[i] & kBotPresses) != 0) memory.write<std::uint32_t>(kPadPresses + 4 * static_cast<gaddr>(i), h.polls[i]);
+    }
+    if ((h.now & kBotPresses) != 0) memory.write<std::uint32_t>(kPadPressed, h.now);
 }
 
 // A bot turned to face along the world direction (fx, fy), about its own up (its rows: +0xC0 forward,

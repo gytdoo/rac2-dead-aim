@@ -2,8 +2,8 @@
 
 How Going Commando handles its sphere worlds (the Jamming Array's planetoids), and what Dead Aim
 changes there. Offsets are from the hero block at 0x189E20 (the mod's `kHero`). Paths are in the
-[rac2 decompilation](https://github.com/OpenRAC/rac2-decomp), under `src/` unless they start with
-`game/`. Confidence: H read in the code, M inferred, L a guess.
+[rac2 decompilation](https://github.com/OpenRAC/rac2-decomp), under `src/` (a bare file name under
+`src/levels/shared/`). Confidence: H read in the code, M inferred, L a guess.
 
 ## 1. The gravity
 
@@ -52,12 +52,16 @@ changes there. Offsets are from the hero block at 0x189E20 (the mod's `kHero`). 
 ## 4. What Dead Aim does
 
 - **First person is the game's own, kept level:** each tick `first_person_carry` turns +0x14E0 by
-  the turn his up made since the last tick (the same turn the game gives its shots). It uses
-  hero+0x20 under any custom gravity, so crossing the game's 8-degree switch near the top does not
-  jolt it. It runs with the Modern camera while the first-person option is on (or he aims), and a
-  turn of more than 10 degrees in a tick (a respawn, a level, his gravity switched) is taken as it
-  is; walking round a planetoid turns his up about half a degree a tick. The mod's own first-person turning (stick, mouse, gyro) and its hand-off into first
-  person (`view_from_camera`) work about the same up the game uses.
+  the turn the follow camera's up made since the last tick. That up follows his hero+0x20
+  smoothly, so over a walk round it is the turn the game gives its shots. It is used under any
+  custom gravity, so crossing the game's 8-degree switch near the top does not jolt the look, and
+  neither does a Gravity Boots jump on Oozla's walkway, where his own up flips 5 degrees each tick
+  (until 0.4.2 the carry used his up, and the look shook there). It runs with the Modern camera
+  while the first-person option is on (or he aims), and with Hybrid while he aims. A turn of more
+  than 10 degrees in a tick (a respawn, a level, his gravity switched) is taken as it is; walking
+  round a planetoid turns his up about half a degree a tick. The mod's own first-person turning
+  (stick, mouse, gyro) and its hand-off into first person (`view_from_camera`) work about the same
+  up the game uses.
 - **Shots go at the crosshair's point** in third person too, pitch included, as the game's first
   person aims them. In flight the game's steering keeps them at that angle to the surface.
 - **Lock-strafe in first person:** the game's L1 and L2 fire there, so in play the mod never holds

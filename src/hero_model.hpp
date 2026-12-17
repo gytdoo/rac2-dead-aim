@@ -94,7 +94,8 @@ struct Json {
         return i < items.size() ? items[i] : none;
     }
     bool has(const char* key) const { return get(key).kind != Null; }
-    long whole(long fallback = -1) const { return kind == Num ? static_cast<long>(num) : fallback; }
+    // (A number past any place in a file: the fallback.)
+    long whole(long fallback = -1) const { return kind == Num && num > -2.0e9 && num < 2.0e9 ? static_cast<long>(num) : fallback; }
 };
 
 struct JsonReader {
@@ -216,9 +217,9 @@ inline bool glb_numbers(const Json& doc, const unsigned char* bin, std::size_t b
     const long kind = acc.get("componentType").whole(), count = acc.get("count").whole(0);
     const int wide = kind == 5126 || kind == 5125 ? 4 : kind == 5123 || kind == 5122 ? 2 : kind == 5121 || kind == 5120 ? 1 : 0;
     if (comps == 0 || wide == 0 || count <= 0 || count > 4000000) return false;
-    const long piece = comps * wide, stride = view.get("byteStride").whole(piece);
-    const long start = view.get("byteOffset").whole(0) + acc.get("byteOffset").whole(0);
-    if (stride < piece || start < 0 || static_cast<std::size_t>(start) + static_cast<std::size_t>(stride) * (count - 1) + piece > bin_size) return false;
+    const std::int64_t piece = comps * wide, stride = view.get("byteStride").whole(comps * wide);
+    const std::int64_t start = std::int64_t{view.get("byteOffset").whole(0)} + acc.get("byteOffset").whole(0);
+    if (stride < piece || start < 0 || start + stride * (count - 1) + piece > static_cast<std::int64_t>(bin_size)) return false;
     const bool normalized = acc.get("normalized").kind == Json::Bool && acc.get("normalized").num != 0;
     out.resize(static_cast<std::size_t>(count) * comps);
     for (long i = 0; i < count; ++i) {
@@ -226,7 +227,10 @@ inline bool glb_numbers(const Json& doc, const unsigned char* bin, std::size_t b
         for (int c = 0; c < comps; ++c, b += wide) {
             float v = 0;
             switch (kind) {
-            case 5126: std::memcpy(&v, b, 4); break;
+            case 5126:
+                std::memcpy(&v, b, 4);
+                if (!std::isfinite(v)) return false;
+                break;
             case 5125: v = static_cast<float>(le32(b)); break;
             case 5123: v = static_cast<float>(b[0] | b[1] << 8) / (normalized ? 65535.0f : 1.0f); break;
             case 5122: v = static_cast<float>(static_cast<std::int16_t>(b[0] | b[1] << 8)) / (normalized ? 32767.0f : 1.0f); break;
@@ -281,6 +285,7 @@ inline bool read_glb(const std::vector<unsigned char>& file, RawModel& out) {
             if (prim.has("indices")) {
                 if (!glb_numbers(doc, bin, bin_size, prim.get("indices").whole(), v, comps) || comps != 1) return false;
                 for (std::size_t i = 0; i + 2 < v.size(); i += 3) {
+                    if (v[i] < 0 || v[i + 1] < 0 || v[i + 2] < 0) return false;
                     const std::uint32_t t[3] = {static_cast<std::uint32_t>(v[i]), static_cast<std::uint32_t>(v[i + 1]), static_cast<std::uint32_t>(v[i + 2])};
                     if (t[0] >= count || t[1] >= count || t[2] >= count) return false;
                     for (const std::uint32_t k : t) out.tris.push_back(static_cast<std::uint32_t>(base) + k);

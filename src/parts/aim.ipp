@@ -24,6 +24,12 @@ bool aiming_now(const openrac::Mod& mod, const openrac::Memory& memory) {
     return in_ram(rec) && memory.read<std::int16_t>(rec + kCamType) == kAimCameraType;
 }
 
+// The mod's aim: Modern's; and in Hybrid the game's own aim too (Aim Control on Standard), its camera
+// the game's: its crosshair, its target and its look on a planetoid are as set all the same.
+bool modern_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
+    return s.modern || (s.style == Style::Hybrid && (s.aim_input || aiming_now(mod, memory)));
+}
+
 bool first_person_on(const openrac::Mod& mod, const openrac::Memory& memory) {
     if (memory.read<std::int32_t>(boot_global(mod, kFirstPersonToggle)) == 0) return false;
     if (memory.read<std::uint8_t>(kHeroForm) != 0) return false;
@@ -63,18 +69,23 @@ void first_person_tick(const openrac::Memory& memory, float yaw, float pitch) {
 // as he walks round a planetoid: off the top its view tips toward the ground, then into space. So
 // each tick the look is turned as his up turned, as the game turns its shots in flight
 // (part_steer_effect_direction): a level look stays level.
-// His own up under any custom gravity: the game's switch to it (within 8 degrees of straight up it
-// takes straight up) would turn the look by those degrees at once. Carried while the first-person
-// option is on (through a vendor or a lift too), the Modern camera only (Standard leaves the game's
-// views as they are). A turn of his up of more than kCarryMost in a tick (a respawn, a new level,
-// his gravity switched) is taken as it is, not as his walking round.
+// Under any custom gravity, not by the game's switch to straight up within 8 degrees of it (that
+// would turn the look by those degrees at once). Carried while the first-person option is on
+// (through a vendor or a lift too), first person shows or he aims, where the aim is the mod's
+// (modern_aim: Modern, and Hybrid while aiming; Standard leaves the game's views as they are). A
+// turn of more than kCarryMost in a tick (a respawn, a new level, his gravity switched) is taken as
+// it is, not as his walking round.
+// Turned as the camera's up turns, which follows his (camera_up): the up the boom keeps its tilt by, so
+// the look Aim lets go of is the boom's tilt still. Not his own: in a Gravity Boots jump between the
+// surfaces of Oozla's walkway it flips between two ways each tick, 5 degrees apart (the camera's eases
+// on smoothly), and the first person view, turned with it, shook by as much each tick.
 constexpr float kCarryMost = 0.985f;  // the cosine of 10 degrees; walking a planetoid turns it ~0.5 a tick
 void first_person_carry(const openrac::Mod& mod, const openrac::Memory& memory) {
-    const V3 up = memory.read<std::uint8_t>(kHeroGravityMode) != 0 ? hero_up(memory) : V3{0, 0, 1};
+    const V3 up = memory.read<std::uint8_t>(kHeroGravityMode) != 0 ? camera_up(mod, memory) : V3{0, 0, 1};
     const V3 was = s.fp_up;
     s.fp_up = up;
     const bool option = memory.read<std::int32_t>(boot_global(mod, kFirstPersonToggle)) != 0;
-    if (!s.modern || !(option || first_person_on(mod, memory) || aiming_now(mod, memory))) return;
+    if (!modern_aim(mod, memory) || !(option || first_person_on(mod, memory) || aiming_now(mod, memory))) return;
     const V3 axis = vec::cross(was, up);
     const float sn = length(axis), c = vec::dot(was, up);
     if (sn < 1e-6f || c < kCarryMost) return;
@@ -82,6 +93,34 @@ void first_person_carry(const openrac::Mod& mod, const openrac::Memory& memory) 
     const V3 v = read_v3(memory, kHeroFirstPersonAim);
     write_v3(memory, kHeroFirstPersonAim,
              vec::add(vec::add(vec::mul(v, c), vec::mul(vec::cross(k, v), sn)), vec::mul(k, vec::dot(k, v) * (1.0f - c))));
+}
+
+// The game's own first person pulls the view toward an enemy along it, whatever is in his hand (within 30
+// units; rac2-decomp L00_002D3798-aim-g8.c:104-129, UpdateHeroAimAndTransitions, g_aim_correction_scale, its
+// only reader). Aim Assist on Off, the view follows no enemy by itself: that pull is off too (in Aim
+// Movement's first person it tipped the view 2 degrees down, the wrench in hand, nk-1959/0/14), and as the
+// game has it again once the setting is not Off, or with the Standard camera style (the game's own camera and
+// aim, where the menu dims Aim Assist: an Off set under Modern took the pull from it too, until 0.4.2's
+// review). Only in play, and only where the game's own value is: the game never writes it, so once its value
+// has been seen there a 0 is the mod's, also one a save state brought back from a moment the setting was Off
+// (a practice mod's snapshot has the level program's memory in it).
+constexpr ByDisc kAimPull{0x001A7FB4, 0x001A7FB4, 0x001A8034};  // f32 of level 0's program: 0.75
+void aim_pull(const openrac::Mod& mod, const openrac::Memory& memory) {
+    const auto status = mod.play_status();
+    if (status.phase != OPENRAC_PLAY_PLAYING || raw_level(status.level)) return;
+    const gaddr at = level0_global(mod, kAimPull);
+    if (!in_ram(at)) return;
+    const float now = memory.read<float>(at);
+    if (now > 0.5f && now < 1.0f) {
+        s.pull_kept = now, s.pull_seen = true;
+    } else if (now != 0.0f || !s.pull_seen) {
+        return;  // (not the game's word there: left alone)
+    }
+    if (s.assist_style == 0 && modern_style()) {
+        if (now != 0.0f) memory.write<float>(at, 0.0f);
+    } else if (now == 0.0f) {
+        memory.write<float>(at, s.pull_kept);
+    }
 }
 
 // A turn the player gave the boom (the stick's, the mouse's, the gyro's): the follow camera turned
@@ -99,11 +138,12 @@ void apply_yaw(const openrac::Memory& memory, gaddr camera, float yaw) {
 // the shot from the muzzle to its hit); Up Your Arsenal's lock-strafe does too. So each tick a ray
 // goes out from the camera through the middle of the picture, from as far out as the hero (what
 // is between the camera and him does not count) on for kAimReach; the gun aims from its muzzle at
-// what it meets (the level or a moby), or at its end, bent at most kAimBend off his facing. The aid
+// what it meets (the level or a moby), or at its end; with it past kAimBend off his facing and he not
+// strafing (running toward the camera), as the game has it, the way he faces. The aid
 // then looks round the crosshair too. Lobbed weapons keep their throw (theirs is the flat forward).
 constexpr BootData kHeroAimForward = kHero + 0x760;
 constexpr float kAimReach = 30.0f;  // Up Your Arsenal's crosshair ray (fps_aim_pos)
-constexpr float kAimBend = 80.0f * kDeg;
+constexpr float kAimBend = 100.0f * kDeg;  // (Up Your Arsenal bends its shots 80: running straight across the view is in here too)
 constexpr float kAimPitchLimit = 85.0f * kDeg;  // the lobbed ones solve from points, not from this
 
 // Thrown and lobbed weapons (docs/notes/rac2-lobbed-aim-reticle.md): each throws by
@@ -135,7 +175,6 @@ constexpr Lob kLobs[] = {
 // whole basis is turned to the aim (the Blitz turns its rays about the left row), read by the next
 // tick's weapon update before the game rewrites it (docs/notes/rac2-aim-pitch-limits.md).
 constexpr std::int16_t kBasisGuns[] = {0x05D1, 0x0AF1, 0x00B1, 0x0A5D, 0x0EAD};
-constexpr BootData kHeroLookRow = kHero + 0x730;
 constexpr std::int16_t kMultiStarClass = 0x0AF6, kChopperClass = 0x0879;
 
 const Lob* lob_of(std::int16_t gun_class) {
@@ -199,13 +238,13 @@ bool view_of(const openrac::Memory& memory, gaddr camera, V3& f) {
     return true;
 }
 
-// What the middle of the picture looks along: the eye, and the view's rows (forward, across, up).
+// What the middle of the picture looks along: the eye, and the view's rows (forward, left, up).
 // In third person the follow camera's own record, as the boom wrote it this tick. In first person
 // and through the game's aim camera the picture's instead (kDrawnEye, kDrawnForward): the follow
 // camera stays behind him there and does not turn with the view (measured in Aim Movement's first
 // person: 100 degrees off it after a quarter turn, its eye 7 u from his).
 struct Gaze {
-    V3 eye, forward, across, up;
+    V3 eye, forward, left, up;
 };
 Gaze gaze_of(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera) {
     const bool picture = first_person_on(mod, memory) || aiming_now(mod, memory);
@@ -241,8 +280,9 @@ bool crosshair_point(const openrac::Mod& mod, const openrac::Memory& memory, gad
 // fields the game reads (its cooldowns are kept in third person too). The Pulse Rifle and Vaporizer
 // also blink a red overlay while the crosshair rests on a target: that test runs only in the game's
 // aim mode, so the mod runs it along its own crosshair line. Weapons whose markers spawn on targets
-// (Chopper / Multi-Star, Minirocket / Megarocket, RYNO II) are the game's: their lock markers show in
-// third person already. Weapons with no reticle in first person get none.
+// (Chopper / Multi-Star, Minirocket / Megarocket) have the center reticle until they lock one, then
+// the game's lock marker; the RYNO II's markers are the game's alone. Weapons with no reticle in
+// first person get none.
 enum class RedWhen { Cooldown, AmmoOut, BombOut };
 struct ReticleRule {
     std::int16_t gun_class;
@@ -253,28 +293,28 @@ struct ReticleRule {
     bool ready_state_only;   // drawn only in gun state 1 (the Plasma Coil and Storm)
     bool blink;              // the Pulse Rifle / Vaporizer target overlay
     std::int32_t lock_at;    // its lock's target in its vars (its own marker shows on it): -1 none
-    bool third = true;       // ported to third person (else first person's size only)
-    bool first = true;       // sized in first person (else the game's own there)
+    bool sized = true;       // sized in the game's own aim (else, with markers on targets there, the game's own)
+    bool walking = false;    // the game draws it in first person walking too (else in its own aim only)
 };
 constexpr ReticleRule kReticles[] = {
-    {1490, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x00},   // Lancer
-    {3077, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x00},   // Heavy Lancer
+    {1490, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x00, true, true},   // Lancer
+    {3077, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x00, true, true},   // Heavy Lancer
     {1489, 33, 1.3f, 0x00, RedWhen::Cooldown, false, false, -1},  // Blitz Gun
     {2801, 33, 1.3f, 0x00, RedWhen::Cooldown, false, false, -1},  // Blitz Cannon
-    {3146, 38, 1.0f, 0x00, RedWhen::Cooldown, true, false, -1, true, false},  // Plasma Coil (targets in first person)
+    {3146, 38, 1.0f, 0x00, RedWhen::Cooldown, true, false, -1, false},  // Plasma Coil (targets in first person)
     {1482, 38, 1.0f, 0x00, RedWhen::Cooldown, true, false, -1},   // Plasma Storm
     {1486, 39, 2.0f, 0x00, RedWhen::Cooldown, false, false, -1},  // Seeker Gun
     {3310, 39, 2.0f, 0x00, RedWhen::Cooldown, false, false, -1},  // HK-22
-    {1483, 39, 2.0f, 0x04, RedWhen::Cooldown, false, true, -1},   // Pulse Rifle
-    {3076, 39, 2.0f, 0x04, RedWhen::Cooldown, false, true, -1},   // Vaporizer
+    {1483, 39, 2.0f, 0x04, RedWhen::Cooldown, false, true, -1, true, true},   // Pulse Rifle
+    {3076, 39, 2.0f, 0x04, RedWhen::Cooldown, false, true, -1, true, true},   // Vaporizer
     {2651, 31, 1.0f, 0x08, RedWhen::BombOut, false, false, -1},   // Hoverbomb Gun
     {3631, 31, 1.0f, 0x00, RedWhen::BombOut, false, false, -1},   // Tetrabomb Gun
     {177, 31, 1.0f, 0x00, RedWhen::AmmoOut, false, false, -1},    // Tesla Claw
     // Locking weapons: the center reticle until they lock a target (their lock marker shows then).
-    {2169, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x14},   // Chopper
-    {2806, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x14},   // Multi-Star
-    {1487, 39, 1.25f, 0x00, RedWhen::Cooldown, false, false, 0x10, true, false},  // Minirocket (targets in first person)
-    {4100, 39, 1.25f, 0x1C, RedWhen::Cooldown, false, false, 0x00, true, false},  // Megarocket (the same)
+    {2169, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x14, true, true},   // Chopper
+    {2806, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x14, true, true},   // Multi-Star
+    {1487, 39, 1.25f, 0x00, RedWhen::Cooldown, false, false, 0x10, false},  // Minirocket (targets in first person)
+    {4100, 39, 1.25f, 0x1C, RedWhen::Cooldown, false, false, 0x00, false},  // Megarocket (the same)
 };
 // The game's colors (0xAABBGGRR), at the alpha it caps every marker to (g_moby_marker_max_alpha).
 constexpr std::uint32_t kReticleGreen = 0x400FFF0Fu, kReticleRed = 0x400000FFu;
@@ -308,7 +348,7 @@ bool crosshair_on_target(const openrac::Mod& mod, const openrac::Memory& memory,
         if (!game_line(mod, memory, from, to, hit, 0x10) || !hit.hit || !in_ram(hit.moby)) return false;
         const V3 at = read_v3(memory, hit.moby + 0x10);
         const float dx = at.x - hero.x, dy = at.y - hero.y, dz = at.z - hero.z;
-        if (dx * dx + dy * dy + dz * dz > kNearMoby * kNearMoby && memory.read<std::int16_t>(hit.moby + kMobyClass) != kClankOnBack) {
+        if (dx * dx + dy * dy + dz * dz > kNearMoby * kNearMoby && memory.read<std::int16_t>(hit.moby + kMobyClass) != kCameraObject) {
             m = hit.moby;
             break;
         }
@@ -327,11 +367,11 @@ bool crosshair_on_target(const openrac::Mod& mod, const openrac::Memory& memory,
 }
 
 // The center reticles' size (Crosshair Size). The game queues and draws its own first-person
-// reticle inside its frame, out of every hook's reach, so in first person the mod queues the
+// reticle inside its frame, out of every hook's reach, so where it does the mod queues the
 // weapon's reticle itself, at the size, and fills the list's other slots with empty entries (no
 // moby: never drawn): hud_add_moby_marker refuses a seventh, so the weapon's own full-size one is
-// not added. Not for weapons that also put markers on targets in first person (the Plasma Coil,
-// the Minirocket / Megarocket): those keep the game's own, full size.
+// not added. Not in the game's own aim for weapons that also put markers on targets there (the
+// Plasma Coil, the Minirocket / Megarocket): those keep the game's own, full size.
 //
 // The reticles' textures fill their 64 texels differently: the ring (38) small, the scope (39)
 // large. Each texture gets the base that makes them look alike, the player's size on top of it
@@ -350,7 +390,8 @@ float reticle_base(std::int32_t type, float game_scale) {
 
 void queue_marker(const openrac::Memory& memory, gaddr list, gaddr gun, std::int32_t type, float scale, std::uint32_t color,
                   const V3* at = nullptr) {
-    if (at == nullptr) scale = reticle_base(type, scale) * s.crosshair_size;  // a target's marker keeps its own size
+    // (A target's marker keeps its own size; Off in Third Person, first person's is the game's.)
+    if (at == nullptr && crosshair_shown()) scale = reticle_base(type, scale) * s.crosshair_size;
     const std::int32_t count = memory.read<std::int32_t>(list + kMarkerCount);
     if (count < 0 || count >= kMarkersMax) return;
     const gaddr e = list + static_cast<gaddr>(count) * kMarkerSize;
@@ -368,17 +409,46 @@ void queue_marker(const openrac::Memory& memory, gaddr list, gaddr gun, std::int
     memory.write<std::int32_t>(list + kMarkerCount, count + 1);
 }
 
+// Whether the gun in his hand put a marker on a target in the tick just run: the Plasma Coil keeps the target
+// its shot will go to nowhere else. (The game empties the list as it draws it and leaves the entries as they
+// were, so each is made nobody's once it is read.)
+constexpr std::int16_t kPlasmaCoilClass = 3146;
+bool target_marked_now(const openrac::Mod& mod, const openrac::Memory& memory) {
+    const gaddr list = marker_list(mod, memory), gun = memory.read<gaddr>(kHeroHand);
+    if (list == 0) return false;
+    const bool drawn = memory.read<std::int32_t>(list + kMarkerCount) == 0;
+    bool marked = false;
+    for (gaddr e = list; e != list + kMarkersMax * kMarkerSize; e += kMarkerSize) {
+        marked = marked || (in_ram(gun) && memory.read<gaddr>(e + 0x20) == gun && memory.read<std::int16_t>(e + 0x24) != 0);
+        if (drawn) memory.write<gaddr>(e + 0x20, 0);
+    }
+    return marked;
+}
+
+// A rocket tube's target is marked in this tick only if its search found it in the last one (the timer after it
+// still full) and it has health to lose: the search gives the tubes crates too, which they take every sixth tick
+// and let go the tick after, over and over (until 0.4.2 the crosshair blinked with it, a crate ahead).
+bool tube_marks(const openrac::Memory& memory, gaddr target, std::int32_t timer) {
+    if (timer < (g_pal ? 4 : 5)) return false;
+    if ((memory.read<std::uint16_t>(target + 0x34) & 0x20) == 0) return true;  // (no health of its own: kept)
+    const gaddr vars = memory.read<gaddr>(target + kMobyVars), info = in_ram(vars) ? memory.read<gaddr>(vars) : 0;
+    return !in_ram(info) || memory.read<float>(info) > 0.0f;
+}
 
 // Whether the held gun has a reticle to port and nothing of the game's own says where the shot goes
 // instead (the L2+R2 lock, the Lancer's lock, the Plasma Coil's target).
 const ReticleRule* reticle_now(const openrac::Memory& memory, gaddr gun) {
     if (!in_ram(gun)) return nullptr;
     const ReticleRule* rule = reticle_rule(memory.read<std::int16_t>(gun + kMobyClass));
-    if (rule == nullptr || !rule->third) return nullptr;
+    if (rule == nullptr) return nullptr;
     if (memory.read<gaddr>(kHeroLockTarget) != 0) return nullptr;
     const gaddr vars = memory.read<gaddr>(gun + kMobyVars);
-    if (rule->lock_at >= 0 && in_ram(vars) && memory.read<gaddr>(vars + static_cast<gaddr>(rule->lock_at)) != 0) return nullptr;
-    if (rule->gun_class == 3146 && memory.read<gaddr>(kHero + 0xBF8) != 0) return nullptr;
+    if (rule->lock_at >= 0 && in_ram(vars)) {
+        const gaddr at = vars + static_cast<gaddr>(rule->lock_at), target = memory.read<gaddr>(at);
+        const bool tube = rule->gun_class == 1487 || rule->gun_class == 4100;
+        if (target != 0 && (!tube || tube_marks(memory, target, memory.read<std::int32_t>(at + 4)))) return nullptr;
+    }
+    if (rule->gun_class == kPlasmaCoilClass && s.target_marked) return nullptr;
     return rule;
 }
 
@@ -452,10 +522,17 @@ void gadget_crosshair(const openrac::Mod& mod, const openrac::Memory& memory, ga
     }
 }
 
-// First person (aiming, or the first-person mode), Crosshair not 100 percent: the weapon's reticle
-// queued at the size and the list filled so the game's own full-size one is refused.
+// First person (aiming, or the first-person mode). Where the game draws the weapon's reticle itself (its
+// own aim; a few weapons in any first person): the mod's queued at the size and the list filled, so that
+// the game's full-size one is refused. Where it draws none (the other weapons in Aim Movement's first
+// person, which is never its aim; until 0.4.2 the Minirocket Tube, the Megarocket and the Plasma Coil had
+// no crosshair at all there): the mod's alone, gone while the weapon has a target, whose marker shows
+// then. Off in Third Person: as the game has them, at its own size.
 void first_person_crosshair(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera) {
-    if (!(aiming_now(mod, memory) || first_person_on(mod, memory) || (s.aim_input && is_weapon(memory.read<std::int32_t>(kHeroItem))))) return;
+    // (As Aim is pressed too, the look a tick behind its button; but a first-person player's Aim is third
+    // person, the crosshair there aim_frame's and a lock's marker the game's.)
+    if (!(aiming_now(mod, memory) || first_person_on(mod, memory) ||
+          (crosshair_shown() && s.aim_input && !s.tp_active && is_weapon(memory.read<std::int32_t>(kHeroItem))))) return;
     const gaddr gun = memory.read<gaddr>(kHeroHand);
     if (!in_ram(gun)) return;
     const ReticleRule* rule = reticle_rule(memory.read<std::int16_t>(gun + kMobyClass));
@@ -463,7 +540,14 @@ void first_person_crosshair(const openrac::Mod& mod, const openrac::Memory& memo
         gadget_crosshair(mod, memory, gun);
         return;
     }
-    if (std::fabs(s.crosshair_size - 1.0f) < 1e-3f || !rule->first) return;
+    const std::int32_t state = memory.read<std::int32_t>(kHeroState);
+    // (Its own aim: from the report its button is down in, the state a tick behind.)
+    const bool games_aim = state == 1 || state == kAimState || (s.aim_input && !(s.fp_want && !s.fp_refused));
+    if (!games_aim && !rule->walking) {
+        if (reticle_now(memory, gun) != nullptr) game_crosshair(mod, memory, gun, memory.read<std::int32_t>(kHeroItem), camera, *rule);
+        return;
+    }
+    if (!crosshair_shown() || (games_aim && !rule->sized)) return;
     const gaddr list = marker_list(mod, memory);
     if (list == 0 || memory.read<std::int32_t>(list + kMarkerCount) != 0) return;
     game_crosshair(mod, memory, gun, memory.read<std::int32_t>(kHeroItem), camera, *rule);
@@ -491,17 +575,17 @@ void no_first_person_crosshair(const openrac::Mod& mod, const openrac::Memory& m
 // moves by its velocity (vars +0x00) each tick, no gravity. Thrown in third person it starts flat
 // along his body, steering toward an aim point (vars +0x40, his facing * 64) only when not strafing
 // (+0x36); strafing it goes straight. A target (+0x14) it homes on. A new blade with no target is
-// turned at the crosshair's point, its speed kept, and its aim point put there.
+// turned at the crosshair's point, its speed kept, and its aim point put there (`turn`; else left as thrown).
 constexpr std::int16_t kBladeClass = 2170;
 
-void aim_blades(const openrac::Mod& mod, const openrac::Memory& memory, V3 point) {
+void aim_blades(const openrac::Mod& mod, const openrac::Memory& memory, V3 point, bool turn) {
     static std::vector<gaddr> now;  // (kept, so its room is: no allocation a tick)
     now.clear();
     for (const gaddr m : moby_table(mod, memory)) {
         if (memory.read<std::uint8_t>(m + 0x20) >= 0x80) continue;
         if (memory.read<std::int16_t>(m + kMobyClass) != kBladeClass) continue;
         now.push_back(m);
-        if (std::find(s.blades.begin(), s.blades.end(), m) != s.blades.end()) continue;
+        if (!turn || std::find(s.blades.begin(), s.blades.end(), m) != s.blades.end()) continue;
         const gaddr vars = memory.read<gaddr>(m + kMobyVars);
         if (!in_ram(vars) || memory.read<gaddr>(vars + 0x14) != 0) continue;
         const V3 v = read_v3(memory, vars);
@@ -655,16 +739,18 @@ void aim_frame() {
     const auto memory = mod.memory();
     // Standard: the game's own crosshairs and aim, untouched; and nothing out of play.
     const auto status = mod.play_status();
-    if (!s.modern || status.phase != OPENRAC_PLAY_PLAYING || raw_level(status.level)) {
+    if (s.stopped) return;  // (a menu over it: the lock it has goes on)
+    if (!modern_aim(mod, memory) || status.phase != OPENRAC_PLAY_PLAYING || raw_level(status.level)) {
         forget_lock();
         return;
     }
+    s.target_marked = target_marked_now(mod, memory);
     // Auto Target: On, in first person: its lock's marker in the reticle's place.
     if (first_person_lock(mod, memory, find_camera(mod))) {
-    } else if (crosshair_shown()) {
+    } else if (crosshair_shown() || s.crosshair_first_person) {
         const gaddr cam = find_camera(mod);
         if (cam != 0) first_person_crosshair(mod, memory, cam);
-    } else if (!s.crosshair_first_person) {
+    } else {
         no_first_person_crosshair(mod, memory);
     }
     robot_aim(mod, memory);
@@ -688,16 +774,25 @@ void aim_frame() {
     }
     const float dl = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
     if (dl < 0.5f) return;
-    // Limited in the frame of the camera's up (a planetoid's too): no steeper than kAimPitchLimit, and
-    // no further than kAimBend off his facing (his facing angle on level ground; on a planetoid his
-    // look row, which the game fills with his facing each tick).
+    // In the frame of the camera's up (a planetoid's too): no steeper than kAimPitchLimit.
     const Frame fr = frame_about(camera_up(mod, memory));
     const V3 dl_local = fr.to_local(d);
-    float yaw = std::atan2(dl_local.y, dl_local.x);
+    const float yaw = std::atan2(dl_local.y, dl_local.x);
     const float lift = std::clamp(std::asin(std::clamp(dl_local.z / dl, -1.0f, 1.0f)), -kAimPitchLimit, kAimPitchLimit);
+    const std::int16_t gun_class = in_ram(gun) ? memory.read<std::int16_t>(gun + kMobyClass) : 0;
+    const bool blades = gun_class == kMultiStarClass || gun_class == kChopperClass;
+    const Lob* lob = lob_of(gun_class);
+    // The crosshair behind him (he runs toward the camera, Lock Strafe off or let go): the shot is the
+    // game's own, the way he faces, and no crosshair is drawn, which would not be true. (Bent toward it
+    // as far as went, 80 degrees, the shot flew out to his side, at nothing.) Strafing, he is turning his
+    // back to the camera already; and a throw shows where it lands. (His facing angle on level ground; on
+    // a planetoid his look row, which the game fills with his facing each tick.)
     const V3 look = fr.to_local(read_v3(memory, kHeroLookRow));
     const float facing = level ? memory.read<float>(kHeroFacing) : std::atan2(look.y, look.x);
-    yaw = facing + std::clamp(wrap_pi(yaw - facing), -kAimBend, kAimBend);
+    if (lob == nullptr && memory.read<std::int16_t>(kHeroStrafing) == 0 && std::fabs(wrap_pi(yaw - facing)) > kAimBend) {
+        if (blades) aim_blades(mod, memory, at, false);
+        return;
+    }
     // Written as the game has them: a forward in the world, and its yaw and pitch (< 0 up) as world
     // angles (the aid's axis is spherical(yaw, pitch)).
     const V3 fwd = fr.to_world({std::cos(lift) * std::cos(yaw), std::cos(lift) * std::sin(yaw), std::sin(lift)});
@@ -707,8 +802,7 @@ void aim_frame() {
     // A thrown or lobbed weapon: its throw through the same point.
     bool lobbing = false;
     if (in_ram(gun)) {
-        const std::int16_t gun_class = memory.read<std::int16_t>(gun + kMobyClass);
-        if (gun_class == kMultiStarClass || gun_class == kChopperClass) aim_blades(mod, memory, at);
+        if (blades) aim_blades(mod, memory, at, true);
         if (std::find(std::begin(kBasisGuns), std::end(kBasisGuns), gun_class) != std::end(kBasisGuns)) {
             const V3 left = unit(vec::cross(fr.u, fwd), fr.s);
             const V3 up = vec::cross(fwd, left);
@@ -719,7 +813,7 @@ void aim_frame() {
             write_v3(memory, kHeroLookRow + 0x20, up);
             memory.write<float>(kHeroLookRow + 0x2C, 0.0f);
         }
-        if (const Lob* lob = lob_of(gun_class); lob != nullptr && in_ram(memory.read<gaddr>(kHeroMoby))) {
+        if (lob != nullptr && in_ram(memory.read<gaddr>(kHeroMoby))) {
             const gaddr hero_moby = memory.read<gaddr>(kHeroMoby);
             const V3 from = read_v3(memory, hero_moby + 0x10);
             write_v3(memory, kHeroLookRow, lob_row(*lob, from, muzzle, at));
@@ -806,7 +900,7 @@ void assist_cone(float strength, float& cone_deg, float& reach) {
 AssistTarget assist_target(const openrac::Mod& mod, const openrac::Memory& memory, const Gaze& gaze) {
     float cone_deg = 0, range = 0;
     assist_cone(kAssistSteps[std::clamp(s.assist_style, 0, kAssistSteps_count - 1)].strength, cone_deg, range);
-    const float cone = std::cos(cone_deg * kDeg);
+    const float cone = std::cos(cone_deg * s.zoom * kDeg);  // (narrower in the rifles' scope, as both games have it)
     const V3 eye = gaze.eye, view = unit(gaze.forward, {1, 0, 0});
     const V3 hero = read_v3(memory, kHeroPosition), up = camera_up(mod, memory);
     AssistTarget best[3];
@@ -828,7 +922,9 @@ AssistTarget assist_target(const openrac::Mod& mod, const openrac::Memory& memor
         if (t.moby == 0) break;
         const float from[3] = {eye.x, eye.y, eye.z}, to[3] = {t.at.x, t.at.y, t.at.z};
         LineHit hit;
-        if (!game_line(mod, memory, from, to, hit) || !hit.hit || hit.moby == t.moby) return t;
+        // (Past what is on him, and past the game's camera object: it is at the camera's eye wherever that is 2.5
+        // over him, so from a view down on them every enemy was behind it, and the assist did nothing.)
+        if (!level_line(mod, memory, from, to, hit, true) || !hit.hit || hit.moby == t.moby) return t;
         const float to_hit = std::sqrt((hit.point[0] - eye.x) * (hit.point[0] - eye.x) + (hit.point[1] - eye.y) * (hit.point[1] - eye.y)
                                        + (hit.point[2] - eye.z) * (hit.point[2] - eye.z));
         if (to_hit > t.dist - 0.5f) return t;
@@ -850,12 +946,16 @@ void assist_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr c
     const AssistTarget t = on ? assist_target(mod, memory, gaze) : AssistTarget{};
     s.assist += (t.w - s.assist) * ease_tick(0.3f);
     const V3 rel = t.moby != 0 ? vec::sub(t.at, read_v3(memory, kHeroPosition)) : V3{0, 0, 0};
-    const bool moving = s.left_live || std::fabs(s.stick_x) > 0.15f || std::fabs(s.stick_y) > 0.15f;
+    // (The follow is the stick's: not for a player who looks with the mouse or the gyro, and only walks. The right
+    // stick counts from a touch too light to turn the view, Deadlocked's tracking "while a stick is off center"
+    // (assist.py); the left only once it moves him, past the game's dead zone (pad.ipp, left_live).)
+    const bool by_stick = std::fabs(s.stick_x) > 0.15f || std::fabs(s.stick_y) > 0.15f;
+    if (by_stick) s.looks_by_hand = false;
+    const bool moving = by_stick || (s.left_live && !s.looks_by_hand);
     const V3 delta = vec::sub(rel, s.assist_rel);
     if (t.moby != 0 && t.moby == s.assist_target && moving && vec::dot(delta, delta) < per_tick(kTrackJump) * per_tick(kTrackJump)) {
-        const V3 right = gaze.across, up = gaze.up;
-        yaw = std::clamp(-vec::dot(delta, right) / t.dist * kTrackYaw * t.w, -per_tick(kTrackYawMost), per_tick(kTrackYawMost));
-        pitch = std::clamp(vec::dot(delta, up) / t.dist * kTrackPitch * t.w * std::clamp((t.dist - 4.0f) / 8.0f, 0.0f, 1.0f),
+        yaw = std::clamp(vec::dot(delta, gaze.left) / t.dist * kTrackYaw * t.w, -per_tick(kTrackYawMost), per_tick(kTrackYawMost));
+        pitch = std::clamp(vec::dot(delta, gaze.up) / t.dist * kTrackPitch * t.w * std::clamp((t.dist - 4.0f) / 8.0f, 0.0f, 1.0f),
                            -per_tick(kTrackPitchMost), per_tick(kTrackPitchMost));
     }
     s.assist_target = t.moby;
@@ -864,7 +964,9 @@ void assist_tick(const openrac::Mod& mod, const openrac::Memory& memory, gaddr c
 
 // This tick's turn and tilt from the right stick (radians; turn > 0 left, tilt > 0 up).
 void modern_stick(const openrac::Mod& mod, const openrac::Memory& memory, float& yaw, float& pitch) {
-    const float scale = turn_scale(s.camera_speed);
+    // (Slower in a narrower picture, as Deadlocked and Up Your Arsenal turn theirs, and as the game's own look in
+    // the rifles' scope: at one speed, zoomed all the way in, the least push swept the picture by.)
+    const float scale = turn_scale(s.camera_speed) * s.zoom;
     // The game's Left/Right movement, read as the game's own camera reads it: on Normal (1, as the
     // game comes) the stick left looks right; on Inverted (0) left looks left. So both cameras agree.
     const float lr = memory.read<std::uint8_t>(boot_global(mod, kCameraLeftRight)) == 0 ? 1.0f : -1.0f;

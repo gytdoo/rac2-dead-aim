@@ -92,6 +92,46 @@ void dpad_tests() {
     std::uint8_t digital[2] = {static_cast<std::uint8_t>(~kRight), 0xFF};
     hide_dpad(digital, 2);
     check(digital[kButtonsLow] == 0xFF, "dpad hidden: a digital report");
+
+    // Ways the scope has: no press of theirs, and none when the scope goes with one still held.
+    DpadPresses scoped;
+    r = report();
+    scoped.step(r.data(), kFullReport);
+    r = report(0, kDown);
+    check(scoped.step(r.data(), kFullReport, kScopeWays) == -1, "dpad: Down is the scope's: no press");
+    r = report(0, kDown | kLeft);
+    check(scoped.step(r.data(), kFullReport, kScopeWays) == 3, "dpad: Left in the scope: way 3");
+    check(scoped.step(r.data(), kFullReport) == -1, "dpad: Down held on past the scope: no press");
+    r = report();
+    scoped.step(r.data(), kFullReport);
+    r = report(0, kDown);
+    check(scoped.step(r.data(), kFullReport) == 2, "dpad: Down again after it: way 2");
+}
+
+// The rifles' scope: the d-pad's Up and Down, kept from his walk; R2 where it strafes; the game's own with R1.
+void scope_tests() {
+    const auto low = [](std::uint8_t held) { return static_cast<std::uint8_t>(~held); };
+    Report r = report(0, kUp | kLeft);
+    r[kUpPressure] = 200, r[kLeftPressure] = 90;
+    check(scope_zoom(r.data(), kFullReport, low(kUp | kLeft), true, false) == -1, "scope: Up zooms in");
+    check(!down_low(r, kUp) && r[kUpPressure] == 0 && down_low(r, kLeft) && r[kLeftPressure] == 90, "scope: Up kept from his walk, Left his");
+    r = report(0, kDown);
+    check(scope_zoom(r.data(), kFullReport, low(kDown), true, false) == 1 && !down_low(r, kDown), "scope: Down zooms out");
+    r = report(0, kUp | kDown);
+    check(scope_zoom(r.data(), kFullReport, low(kUp | kDown), true, false) == 0, "scope: both: neither");
+    r = report();
+    check(scope_zoom(r.data(), kFullReport, low(0), true, false) == 0, "scope: none: neither");
+    check(scope_zoom(r.data(), kFullReport, low(0), true, true) == 1, "scope: R2 that strafes zooms out");
+    r = report(0, kUp);
+    check(scope_zoom(r.data(), kFullReport, low(kUp), true, true) == -1, "scope: Up over R2");
+    r = report(kR1, kDown);
+    check(scope_zoom(r.data(), kFullReport, low(kDown), true, true) == 0 && !down_low(r, kDown), "scope: with R1 the game's own zoom");
+    r = report(0, kDown);
+    check(scope_zoom(r.data(), kFullReport, low(kDown), false, false) == 0 && down_low(r, kDown), "scope: none up: the d-pad his");
+    // (A D-Pad gadget setting has taken the d-pad out of the report: the pad's own byte tells.)
+    r = report();
+    check(scope_zoom(r.data(), kFullReport, low(kDown), true, false) == 1, "scope: by the pad's own byte");
+    check(scope_zoom(nullptr, 0, 0xFF, true, true) == 0, "scope: no report");
 }
 
 // Strafe Jump: Deadlocked. For a while after Jump comes down, while armed, the left stick the game
@@ -134,6 +174,13 @@ void strafe_jump_tests() {
         r[kLeftStickX] = 0x00;
         check(j.step(r.data(), kFullReport, true), "strafe jump: a new press: kept again");
     }
+    {   // Down again after a menu, held all along: no press.
+        StrafeJump j;
+        Report r = report(kCross);
+        r[kLeftStickX] = 0x00;
+        check(!j.step(r.data(), kFullReport, true, true) && r[kLeftStickX] == 0x00, "strafe jump: Jump held through a menu: the whole stick");
+        check(!j.step(r.data(), kFullReport, true) && r[kLeftStickX] == 0x00, "strafe jump: ... and held on after it");
+    }
     {   // A push already under it, or a digital report: untouched.
         StrafeJump j;
         Report r = report(kCross);
@@ -142,48 +189,460 @@ void strafe_jump_tests() {
         StrafeJump d;
         std::uint8_t two[2] = {0xFF, static_cast<std::uint8_t>(~kCross)};
         check(!d.step(two, 2, true), "strafe jump: a digital report untouched");
+        // The d-pad, the stick at rest: made the stick's push, kept under, its buttons let go.
+        for (const std::uint8_t way : {kDown, kLeft, static_cast<std::uint8_t>(kDown | kRight)}) {
+            StrafeJump p;
+            Report r = report(kCross);
+            r[kButtonsLow] = static_cast<std::uint8_t>(r[kButtonsLow] & ~way);
+            check(p.step(r.data(), kFullReport, true), "strafe jump: the d-pad's push kept under too");
+            const float x = game_stick(r[kLeftStickX]), y = game_stick(r[kLeftStickY]);
+            check(game_stick_push(x, y) <= StrafeJump::kMost && game_stick_push(x, y) > 0.8f, "strafe jump: the d-pad's push just under the flip's 0.9");
+            check((r[kButtonsLow] & (kUp | kDown | kLeft | kRight)) == (kUp | kDown | kLeft | kRight), "strafe jump: the d-pad's buttons let go for it");
+            check(((way & kDown) != 0) == (y > 0) && ((way & kLeft) != 0) == (x < 0) && ((way & kRight) != 0) == (x > 0), "strafe jump: the d-pad's way kept");
+        }
+        {
+            StrafeJump p;
+            Report r = report(kCross);
+            r[kButtonsLow] = static_cast<std::uint8_t>(r[kButtonsLow] & ~kDown);
+            check(!p.step(r.data(), kFullReport, false) && !held(r[kButtonsLow], kUp) && held(r[kButtonsLow], kDown), "strafe jump: the d-pad untouched when not armed");
+        }
     }
 }
 
-// Crouch: Deadlocked. Held back on the run for as long as it is held; Cross or the game's throw take
-// it; stopping gives it; a tap is given late; the toss spends it.
+// Crouch: Deadlocked. Held back on the run for as long as it is held, tapped or not; pressed for the long
+// jump in a jump's first ticks; given where he stops; a second tap given as it is for the Charge Boots.
+using Now = RunCrouch::Now;
+Now crouching(bool moving, bool crouch, bool cross = false) {
+    Now n;
+    n.moving = moving;
+    n.crouch = crouch;
+    n.cross = cross;
+    return n;
+}
+void one_press_tests() {
+    using strafe::OnePress;
+    {   // One held press is one thing done, however long he is busy with it.
+        OnePress b;
+        check(!b.step(false, true), "press: nothing pressed");
+        check(b.step(true, true), "press: pressed, it waits to be taken");
+        b.take();
+        int more = 0;
+        for (int i = 0; i < 300; ++i) more += b.step(true, true) ? 1 : 0;
+        check(more == 0, "press: taken, held on is no new press");
+        b.step(false, true);
+        check(b.step(true, true), "press: let go and pressed again, it is");
+    }
+    {   // Not taken (he is busy), it waits a third of a second, then is forgotten.
+        OnePress b;
+        b.step(false, true);
+        int waits = 0;
+        for (int i = 0; i < 100; ++i) waits += b.step(true, true) ? 1 : 0;
+        check(waits == OnePress::kWait, "press: waits kWait reports, then no more");
+    }
+    {   // A tap waits too, not as long; taken, it is gone.
+        OnePress b;
+        b.step(false, true);
+        int waits = 0;
+        for (int i = 0; i < 100; ++i) waits += b.step(i < 4, true) ? 1 : 0;
+        check(waits == OnePress::kTap, "press: a tap waits kTap reports, then no more");
+        check(b.step(true, true) && b.step(false, true), "press: tapped, it still waits let go");
+        b.take();
+        check(!b.step(false, true) && !b.step(false, true), "press: taken, it waits no more");
+        check(b.step(true, true), "press: the next tap is one again");
+        check(!b.step(false, false) && !b.step(false, true), "press: a scene forgets it");
+    }
+    {   // Another button's press that asks the same waits as a tap does.
+        OnePress b;
+        b.step(false, true);
+        b.ask();
+        int waits = 0;
+        for (int i = 0; i < 100; ++i) waits += b.step(false, true) ? 1 : 0;
+        check(waits == OnePress::kTap - 1, "press: another button's waits as a tap");
+    }
+    {   // A menu over play, the game stopped: one waiting waits on after it, one made in it is none.
+        OnePress b;
+        b.step(false, true);
+        b.step(true, true);
+        for (int i = 0; i < 100; ++i) b.wait(i < 50);
+        check(b.step(false, true), "press: one waiting waits through a menu");
+        int waits = 0;
+        for (int i = 0; i < 100; ++i) waits += b.step(false, true) ? 1 : 0;
+        check(waits == OnePress::kTap - 2, "press: ... none of its time gone there");
+        b.wait(false);
+        b.wait(true);
+        check(!b.step(true, true), "press: pressed in a menu over play and held out of it is none");
+        b.step(false, true);
+        b.wait(false);
+        check(b.step(true, true), "press: the next one is");
+        b.take();
+        for (int i = 0; i < 20; ++i) b.wait(true);
+        check(!b.step(true, true), "press: one done, held on through a menu, is not done again");
+    }
+    {   // Held through a scene, or from the start: no press.
+        OnePress b;
+        check(!b.step(true, true), "press: down since before the first report is none");
+        b.step(false, true);
+        check(!b.step(true, false) && !b.step(true, true) && !b.step(true, true), "press: pressed in a scene and held out of it is none");
+        b.step(false, true);
+        check(b.step(true, true), "press: the next one is");
+        check(!b.step(false, false) && !b.step(true, true), "press: let go in a scene and down again as it ends is none");
+    }
+}
 void run_crouch_tests() {
     using R = RunCrouch::R1;
     {
         RunCrouch c;
-        for (int i = 0; i < 40; ++i) c.step(true, true, false, false);
-        check(c.step(true, true, false, false) == R::Hide, "crouch: held on the run, never given");
-        check(c.step(false, true, false, false) == R::Pass, "crouch: he stops: given (a crouch)");
-        check(c.step(true, false, false, false) == R::Pass, "crouch: let go after it was seen: nothing owed");
+        for (int i = 0; i < 40; ++i) c.step(crouching(true, true));
+        check(c.step(crouching(true, true)) == R::Hide, "crouch: held on the run, never given");
+        check(c.step(crouching(false, true)) == R::Pass, "crouch: he stops: given (a crouch)");
+        check(c.step(crouching(true, false)) == R::Pass, "crouch: let go: nothing owed");
     }
-    {
+    {   // A tap on the run: the game never sees it (it stopped him), it is counted for the boots.
         RunCrouch c;
-        c.step(true, true, false, false);
-        check(c.step(true, true, true, false) == R::Pass, "crouch: Cross on the run: R1 with it (long jump)");
-        check(c.step(true, true, false, false) == R::Hide, "crouch: after the jump, held back again (a run on landing)");
-        check(c.step(true, false, false, false) == R::Pass, "crouch: let go: nothing owed");
+        check(c.step(crouching(true, true)) == R::Hide && c.fresh() && !c.spent(), "crouch: a tap on the run is held back, fresh, not spent");
+        check(c.step(crouching(true, true)) == R::Hide && !c.fresh(), "crouch: and fresh for one report");
+        for (int i = 0; i < 5; ++i) check(c.step(crouching(true, false)) == R::Pass, "crouch: and nothing after it");
+        Now n = crouching(true, true);
+        n.boots = true;
+        check(c.step(n) == R::Pass, "crouch: the second tap goes to the game as it is (the Charge Boots)");
+        n.boots = true;
+        check(c.step(n) == R::Hide, "crouch: held back again after it, if they did not start");
     }
-    {
+    {   // Jump with Crouch held: not at the press (a flip for a direction just pressed), but in the jump's
+        // first ticks, every other report until the game has taken it.
         RunCrouch c;
-        c.step(true, true, false, false);
-        check(c.step(true, true, false, true) == R::Hide, "crouch: the toss spends it, still held back");
-        check(c.step(true, false, false, false) == R::Pass, "crouch: let go after a toss: nothing owed");
+        c.step(crouching(true, true));
+        check(c.step(crouching(true, true, true)) == R::Hide && c.spent(), "crouch: held back as Jump is pressed, its press spent");
+        Now n = crouching(true, true, true);
+        n.leap = true;
+        check(c.step(n) == R::Press && c.step(n) == R::Hide && c.step(n) == R::Press, "crouch: R1 pressed for the long jump, again and again");
+        check(c.step(crouching(true, true, true)) == R::Hide, "crouch: then held back (he runs on landing)");
     }
-    {   // A double tap on the run (the Charge Boots): each tap reaches the game, a little late.
+    {   // Crouch tapped just before Jump, or pressed just after it: the long jump too.
         RunCrouch c;
-        c.step(true, true, false, false);
-        c.step(true, true, false, false);
-        check(c.step(true, false, false, false) == R::Press, "crouch: a tap is given");
-        check(c.step(true, false, false, false) == R::Press, "crouch: for two reports");
-        check(c.step(true, false, false, false) == R::Pass, "crouch: then let go");
-        check(c.step(true, true, false, false) == R::Hide, "crouch: the second tap waits");
-        check(c.step(true, false, false, false) == R::Press, "crouch: and is given too");
+        c.step(crouching(true, true));
+        for (int i = 0; i < 6; ++i) c.step(crouching(true, false));
+        c.step(crouching(true, false, true));
+        Now n = crouching(true, false, true);
+        n.leap = true;
+        check(c.step(n) == R::Press, "crouch: tapped a moment before Jump: the long jump");
+        RunCrouch d;
+        d.step(crouching(true, false, true));
+        check(d.step(n) == R::Pass, "crouch: a jump without it is the game's");
+        n.crouch = true;
+        check(d.step(n) == R::Press && d.spent(), "crouch: pressed in the jump's first ticks: the long jump, the press spent");
+        RunCrouch e;
+        e.step(crouching(true, true));
+        for (int i = 0; i < RunCrouch::kWith; ++i) e.step(crouching(true, false));
+        n.crouch = false;
+        check(e.step(n) == R::Pass, "crouch: tapped long before: an ordinary jump");
     }
-    {   // A long hold let go on the run gives nothing.
+    {   // A throw takes the press: no long jump once let go, no tap for the boots.
         RunCrouch c;
-        for (int i = 0; i <= RunCrouch::kTap; ++i) c.step(true, true, false, false);
-        check(c.step(true, false, false, false) == R::Pass, "crouch: a long hold let go: nothing");
+        c.step(crouching(true, true));
+        Now n = crouching(true, true);
+        n.used = true;
+        check(c.step(n) == R::Hide && c.spent(), "crouch: the toss spends it, still held back");
+        c.step(crouching(true, false, true));
+        Now j = crouching(true, false, true);
+        j.leap = true;
+        check(c.step(j) == R::Pass, "crouch: let go after a toss: a jump is a jump");
+        RunCrouch d;
+        n.crouch = false;
+        d.step(n);
+        check(!d.spent(), "crouch: a throw without Crouch spends nothing");
     }
+    {   // Through a report that is the game's (a menu, a ledge) Crouch held on is no new press.
+        RunCrouch c;
+        c.step(crouching(true, true));
+        c.pass(true, false);
+        check(c.step(crouching(true, true)) == R::Hide && !c.fresh(), "crouch: held through a move of its own: no new press");
+    }
+    {   // Crouch and Jump down again after a menu they were held through (their own inputs, up for the game in it).
+        RunCrouch c;
+        c.step(crouching(true, true, true));
+        c.pass(false, false);
+        c.held_on(true, true);
+        check(c.step(crouching(true, true, true)) == R::Hide && !c.fresh() && !c.spent(), "crouch: held through a menu with Jump: neither is a press");
+        RunCrouch d;
+        d.step(crouching(true, true, true));
+        d.pass(false, true);  // (Crouch on a shoulder, Jump on its own Cross)
+        d.held_on(true, false);
+        check(d.step(crouching(true, true, true)) == R::Hide && !d.fresh() && !d.spent(), "crouch: nor is a Jump the menu saw held");
+        RunCrouch e;
+        e.pass(false, false);
+        e.held_on(false, false);
+        check(e.step(crouching(true, true)) == R::Hide && e.fresh(), "crouch: pressed as the menu closes: a press");
+    }
+    {   // A menu over play: Crouch tapped a moment before it is as fresh after it, and one held through it no press.
+        for (const int menu : {0, 1, 200}) {
+            RunCrouch c;
+            c.step(crouching(true, true));
+            for (int i = 0; i < 5; ++i) c.step(crouching(true, false));
+            for (int i = 0; i < menu; ++i) c.wait(false, false, false);
+            Now n = crouching(true, false, true);
+            n.leap = true;
+            check(c.step(n) == R::Press && c.spent(), "crouch: tapped, then a menu, then Jump: the long jump");
+        }
+        RunCrouch c;
+        for (int i = 0; i < RunCrouch::kWith; ++i) c.step(crouching(true, false));
+        c.wait(true, false, true);
+        check(c.step(crouching(true, true)) == R::Hide && !c.fresh(), "crouch: held through a menu: no press");
+        c.wait(false, false, false);
+        check(c.step(crouching(true, true)) == R::Hide && c.fresh(), "crouch: let go in one and down again after it: a press");
+        RunCrouch d;  // (Crouch on another shoulder: the menu's R1 is not his Crouch.)
+        d.step(crouching(true, true));
+        for (int i = 0; i < 40; ++i) d.wait(true, false, false);
+        d.held_on(true, false);
+        Now n = crouching(true, false, true);
+        n.leap = true;
+        check(d.step(n) == R::Hide && d.step(n) == R::Press, "crouch: let go as the menu closes, Jump then is still with it");
+    }
+    {   // In a swing R1 is the game's, but a Jump with Crouch takes the press all the same.
+        RunCrouch c;
+        c.pass(true, true, true, true);
+        check(c.fresh() && c.spent(), "crouch: Crouch and Jump together in a swing: no tap for the boots");
+        c.pass(false, false, true, true);
+        c.pass(false, true, true, true);
+        check(!c.fresh() && c.spent(), "crouch: Jump a moment after Crouch in a swing: none either");
+        for (int i = 0; i < RunCrouch::kWith; ++i) c.pass(false, false, true, true);
+        c.pass(false, true, true, true);
+        check(!c.spent(), "crouch: Jump long after it takes nothing");
+        c.pass(true, true);
+        check(!c.spent(), "crouch: nor does one in a scene");
+    }
+    {   // In a move of his that is no jump's to wait out (the boots, a ledge) a Jump takes nothing, but the Crouch is
+        // remembered for one just after it; a scene forgets it.
+        RunCrouch c;
+        c.pass(true, false, true);
+        c.pass(false, true, true);
+        check(!c.spent(), "crouch: a Jump on the boots takes no Crouch");
+        c.pass(false, false, true);
+        c.step(crouching(false, false, true));
+        check(c.spent(), "crouch: one just after them does");
+        RunCrouch d;
+        d.pass(true, false);
+        d.pass(false, false);
+        d.step(crouching(false, false, true));
+        check(!d.spent(), "crouch: not after a scene");
+    }
+    {   // The count of the taps.
+        BootsTap t;
+        t.shown = true;
+        check(t.before(12) == 0 && t.after(12, 30, 30) == 11 && t.after(0, 30, 30) == 0, "boots: a press of the mod's finds no count and leaves it as it was");
+        t.fresh = true;
+        check(t.before(12) == 12 && t.after(12, 30, 30) == 30, "boots: the player's own press is the game's");
+        t.spent = true;
+        check(t.before(12) == 0, "boots: a press a jump took starts no boots");
+        t = {};
+        t.fresh = t.hidden = true;
+        check(t.before(12) == 12 && t.after(12, 11, 25) == 25, "boots: a press held back is counted");
+        t.spent = true;
+        check(t.after(12, 11, 25) == 0, "boots: one a jump or a throw took is not");
+    }
+}
+
+// His moves as the game decides them from R1, Jump and the stick (the parts of rac2-decomp's decider and
+// hero_process_equipped_item_input that read R1), with RunCrouch and BootsTap between the fingers and the
+// game as crouch.ipp has them.
+struct Model {
+    enum State { Stand, Run, Crouch, Jump, Long, High, Boots, Bump };
+    State state = Stand, from = Stand;
+    int ticks = 0, count = 0, r1_ago = 100, x_ago = 100;
+    bool r1_was = false, x_was = false;
+    bool aside = false;  // strafing to a side: no long jump comes of it
+    bool flat = true;    // the ground where he lands holds him that tick: R1 pressed there starts the boots (not: the crouch)
+    RunCrouch run;
+
+    void go(State s) { from = state, state = s, ticks = -1; }
+    // A jump's first ticks, he still on the ground for the game (measured on the bench).
+    bool low() const { return ticks < (state == Jump ? 6 : state == Long ? 9 : state == High ? 10 : 0); }
+    // The tick his update lands him out of it (`ticks` counted on), with R1 down a crouch as he lands (measured).
+    bool lands(int at) const { return at > (state == Jump ? 40 : state == Long || state == High ? 48 : 1000); }
+    void tick(bool crouch, bool cross, bool stick) {
+        // (crouch_pad)
+        const bool own = state != Boots && state != Bump, jumping = state == Jump || state == Long || state == High;
+        Now n = crouching(state == Run || (stick && state != Crouch), crouch, cross);
+        n.rising = low();
+        n.leap = state == Jump && from != Boots && ticks < 6 && (!aside || ticks == 0);
+        n.boots = count > 1 && (!jumping || low());
+        n.landing = count > 1 && jumping && lands(ticks + 1);
+        RunCrouch::R1 r1 = RunCrouch::R1::Pass;
+        if (own) r1 = run.step(n);
+        else run.pass(crouch, cross, true, state == Bump);
+        BootsTap t;
+        t.fresh = run.fresh(), t.spent = run.spent(), t.hidden = t.fresh && r1 == RunCrouch::R1::Hide, t.leap = r1 == RunCrouch::R1::Press;
+        const bool down = r1 == RunCrouch::R1::Press || (r1 == RunCrouch::R1::Pass && crouch);
+        const bool pressed = down && !r1_was, x_pressed = cross && !x_was;
+        t.shown = pressed;
+        r1_was = down, x_was = cross;
+        r1_ago = pressed ? 0 : r1_ago + 1, x_ago = x_pressed ? 0 : x_ago + 1;
+        ++ticks;
+        const bool ground = state == Stand || state == Run || state == Crouch || low() || (flat && lands(ticks));
+        // (his update: the boots, then the decider)
+        const int left = count;
+        count = t.before(count);
+        if (count > 0) --count;
+        if (state != Boots && count > 0 && pressed && ground) go(Boots);
+        else switch (state) {
+            case Stand: case Run:
+                if (x_ago < 9) go(Jump), x_ago = 100;
+                else if (down) go(Crouch);
+                else if (stick != (state == Run)) go(stick ? Run : Stand);
+                break;
+            case Crouch:
+                if (x_ago < 9) go(High), x_ago = 100;
+                else if (ticks >= 12 && !down) go(Stand);
+                break;
+            case Jump:
+                if (ticks < 7 && r1_ago < 2 && stick && !aside) go(Long);
+                else if (lands(ticks)) go(down ? Crouch : stick ? Run : Stand);
+                break;
+            case Long: case High:
+                if (lands(ticks)) go(down ? Crouch : stick ? Run : Stand);
+                break;
+            case Boots:
+                if (x_ago < 9) go(Jump), x_ago = 100;
+                else if (!down && ticks >= 0x3D) go(Stand);
+                break;
+            case Bump:
+                if (ticks > 36) go(Stand);
+                break;
+        }
+        if (pressed) count = 30;
+        count = t.after(left, count, 30);
+        if (ticks < 0) ticks = 0;
+    }
+};
+
+void crouch_model_tests() {
+    // Crouch held and Jump mashed on the run, at every cadence: a long jump every time, never the boots.
+    // (Strafing to a side every jump stays the strafing jump, and it is still never the boots.)
+    for (int way = 0; way < 2; ++way)
+    for (int on = 1; on <= 12; ++on) {
+        for (int off = 1; off <= 40; ++off) {
+            Model m;
+            m.aside = way == 1;
+            for (int i = 0; i < 20; ++i) m.tick(false, false, true);
+            for (int i = 0; i < 8; ++i) m.tick(true, false, true);
+            int jumps = 0, longs = 0;
+            for (int i = 0; i < 400; ++i) {
+                const Model::State was = m.state;
+                m.tick(true, i % (on + off) < on, true);
+                if (m.state == was) continue;
+                jumps += m.state == Model::Jump, longs += m.state == Model::Long;
+                check(m.state != Model::Boots, "crouch held, Jump mashed: never the Charge Boots");
+                check(m.state != Model::Crouch, "crouch held, Jump mashed on the run: never a crouch");
+            }
+            check(jumps > 0 && (way == 1 ? longs == 0 : longs >= jumps - 1), "crouch held, Jump mashed on the run: every jump a long one, a strafing one to a side");
+        }
+    }
+    // Two taps on the run or standing, the second held: the boots at every gap the game takes.
+    for (const bool stick : {false, true}) {
+        for (int first = 1; first <= 10; ++first) {
+            for (int gap = 1; gap <= 40; ++gap) {
+                Model m;
+                for (int i = 0; i < 20; ++i) m.tick(false, false, stick);
+                for (int i = 0; i < first; ++i) m.tick(true, false, stick);
+                check(!stick || m.state == Model::Run, "one tap on the run: he runs on");
+                for (int i = 0; i < gap; ++i) m.tick(false, false, stick);
+                m.tick(true, false, stick);
+                check((m.state == Model::Boots) == (first + gap < 30), "two taps: the Charge Boots within the game's own time, not past it");
+            }
+        }
+    }
+    // Two taps on the run, the first in a jump, the second on any tick about its landing: never crouched with the stick
+    // pushed, where the ground holds him and where it falls away (cls-3835 17/3); the boots for one in the landing's own
+    // tick, a tick later; none for one before it, held back in the air as he lands.
+    for (const bool flat : {true, false}) {
+        for (int first = 6; first <= 20; ++first) {
+            for (int second = -6; second <= 6; ++second) {
+                Model m;
+                m.flat = flat;
+                for (int i = 0; i < 20; ++i) m.tick(false, false, true);
+                m.tick(false, true, true);  // (the jump: it lands 41 ticks on)
+                int at = 1, boots = -1;
+                bool crouched = false;
+                for (; at <= 70; ++at) {
+                    const int t = at - 41;  // (the landing's tick 0)
+                    const bool crouch = (t >= -first && t < -first + 2) || (t >= second && t < second + 3);
+                    const Model::State was = m.state;
+                    m.tick(crouch, false, true);
+                    crouched = crouched || m.state == Model::Crouch;
+                    if (m.state == Model::Boots && was != Model::Boots && boots < 0) boots = t;
+                }
+                check(!crouched, "a tap as he lands, the stick pushed: never a crouch");
+                if (second >= 0 && first + second < 29) check(boots == std::max(second, 1), "a tap as he lands: the boots, a tick later for the landing's own");
+                if (second < 0 && second + 3 <= 0) check(boots < 0, "a tap before he lands, let go: no boots");
+            }
+        }
+    }
+    // Crouch, Jump and Crouch about the end of a bump into a wall: never the boots; without the Jump they start.
+    for (int at = 20; at <= 45; ++at) {
+        for (int held = 1; held <= 8; ++held) {
+            for (int jump = held; jump <= 14; ++jump) {
+                for (int again = 1; again <= 14; ++again) {
+                    for (const bool with : {true, false}) {
+                        Model m;
+                        for (int i = 0; i < 20; ++i) m.tick(false, false, false);
+                        m.go(Model::Bump);
+                        int jumps = 0, boots = 0;
+                        for (int i = 0; i < 90; ++i) {
+                            const Model::State was = m.state;
+                            const int t = i - at;
+                            m.tick((t >= 0 && t < held) || (t >= jump + again && t < jump + again + 3), with && t >= jump && t < jump + 3, false);
+                            if (m.state == was) continue;
+                            jumps += m.state == Model::Jump || m.state == Model::High, boots += m.state == Model::Boots;
+                        }
+                        if (with) check(jumps == 0 || boots == 0, "a bump: Crouch, Jump and Crouch at its end jump, and start no boots");
+                        else if (at + jump + again > 40) check(boots == (jump + again < 30 ? 1 : 0), "a bump: two taps of Crouch past its end start them");
+                    }
+                }
+            }
+        }
+    }
+    // Fingers at random: the boots only ever start of two presses of Crouch within the game's time, the
+    // first with no jump; never a crouch on the run; without Crouch no long jump.
+    std::uint32_t seed = 1;
+    const auto roll = [&](int n) {
+        seed ^= seed << 13, seed ^= seed >> 17, seed ^= seed << 5;
+        return static_cast<int>(seed % static_cast<std::uint32_t>(n));
+    };
+    int boots = 0, longs = 0;
+    for (int run = 0; run < 2000; ++run) {
+        Model m;
+        m.aside = roll(3) == 0;
+        bool crouch = false, cross = false, stick = roll(2) != 0;
+        int crouch_for = roll(40), cross_for = roll(40), stick_for = 30 + roll(200);
+        int press = -100, press_before = -100;
+        bool jumped = false, jumped_before = false;  // a jump came with that press (while held, or a moment after)
+        for (int i = 0; i < 600; ++i) {
+            const bool crouch_was = crouch, cross_was = cross;
+            if (--crouch_for <= 0) crouch = !crouch, crouch_for = 1 + roll(roll(3) == 0 ? 80 : 12);
+            if (--cross_for <= 0) cross = !cross, cross_for = 1 + roll(roll(3) == 0 ? 60 : 12);
+            if (--stick_for <= 0) stick = !stick, stick_for = 10 + roll(200);
+            if (crouch && !crouch_was) press_before = press, jumped_before = jumped, press = i, jumped = false;
+            if (cross && !cross_was && (crouch || i - press < RunCrouch::kWith)) jumped = true;
+            if ((m.state == Model::Boots || m.state == Model::Run) && roll(m.state == Model::Boots ? 25 : 400) == 0) m.go(Model::Bump);
+            const Model::State was = m.state;
+            const bool landing = m.lands(m.ticks + 1);  // (on flat ground the game's boots out of the landing's own tick)
+            m.tick(crouch, cross, stick);
+            if (m.state == was) continue;
+            if (m.state == Model::Boots) {
+                ++boots;
+                check((was != Model::Jump && was != Model::High && was != Model::Long) || landing, "random fingers: Crouch pressed as he jumps is the jump's, never the boots'");
+                check((press == i || (press == i - 1 && crouch)) && i - press_before < 30, "random fingers: the boots start on a second press of Crouch, in time");
+                check(!jumped_before && (!jumped || was != Model::Run), "random fingers: and neither of them with a jump");
+            } else if (m.state == Model::Long) {
+                ++longs;
+                check(crouch || i - press <= RunCrouch::kWith + 1, "random fingers: no long jump without Crouch");
+            } else if (m.state == Model::Crouch) {
+                check(was != Model::Run || !stick, "random fingers: never crouched on the run");
+                check((was != Model::Jump && was != Model::Long && was != Model::High) || !stick, "random fingers: nor as he lands with the stick pushed");
+            }
+        }
+    }
+    check(boots > 100 && longs > 100, "random fingers: both came of it");
 }
 
 // The toss: a press waits for the wrench, the launch comes kRelease ticks into the swing.
@@ -283,6 +742,19 @@ void remote_bot_tests() {
     const std::uint8_t stale2[2] = {kL1, 0};
     remote_bot(h2.data(), kFullReport, c, false, stale2);
     check(down(h2, kCircle), "spiderbot: Crouch pressed afresh beside a held Jump does");
+    // The player's shoulders are up for the game, whatever is held (one held on as the bot blows up is no
+    // aim of the game's); a shoulder another mod takes is left as it is.
+    for (const bool tank : {false, true}) {
+        Report all = report(kL1 | kL2 | kR1 | kR2);
+        remote_bot(all.data(), kFullReport, c, tank);
+        check(!down(all, kL1) && !down(all, kL2) && !down(all, kR1) && !down(all, kR2), "bot: the game sees no shoulder held");
+        check(all[kL1Pressure] == 0 && all[kL2Pressure] == 0 && all[kR1Pressure] == 0 && all[kR2Pressure] == 0, "bot: nor its pressure");
+        Config taken;
+        taken.passed = 1u << kShoulderL1;
+        Report theirs = report(kL1);
+        remote_bot(theirs.data(), kFullReport, taken, tank);
+        check(down(theirs, kL1) && !down(theirs, kCircle), "bot: another mod's shoulder left alone");
+    }
 }
 
 // Quick Select on a button, the wheel up (the buttons the game's): Triangle kept down by it alone.
@@ -414,9 +886,12 @@ int main() {
     quick_select_tests();
     passed_shoulder_tests();
     throw_and_robot_strafe_tests();
+    one_press_tests();
     run_crouch_tests();
+    crouch_model_tests();
     strafe_jump_tests();
     dpad_tests();
+    scope_tests();
     toss_tests();
     const Config stock = stock_config();
     const Config defaults{};
@@ -535,13 +1010,31 @@ int main() {
         c.actions[kShoulderR2] = Action::ToggleAim;
         check(!c.has(Action::ToggleAim), "has: a shoulder another mod takes is not the mod's");
     }
-    {   // A turret: only Fire, on Circle; the rest untouched.
+    {   // A turret: only Fire, on Circle; the mod's shoulders up, the face buttons untouched.
         Report r = report(kR2);
         fire_only(r.data(), kFullReport, defaults);
-        check(down(r, kCircle) && r[kCirclePressure] == 180 && down(r, kR2), "turret: R2 Fire pulls Circle, R2 left");
+        check(down(r, kCircle) && r[kCirclePressure] == 180 && !down(r, kR2) && r[kR2Pressure] == 0, "turret: R2 Fire pulls Circle, R2 up");
+        Report j = report(kL1 | kSquare);
+        fire_only(j.data(), kFullReport, defaults);
+        check(!down(j, kCross) && !down(j, kL1) && down(j, kSquare), "turret: Jump presses nothing, Square is the game's");
         Report q = report();
         fire_only(q.data(), kFullReport, defaults);
         check(!down(q, kCircle), "turret: nothing held, nothing pressed");
+    }
+    {   // The Visibomb Gun's missile: Fire sets it off (Circle), Jump speeds it up (Cross), no shoulder the game's.
+        Config c = defaults;
+        c.actions[kShoulderR1] = Action::Fire;
+        c.actions[kShoulderR2] = Action::Crouch;
+        Report r = report(kR1 | kL1);
+        fire_only(r.data(), kFullReport, c, true);
+        check(down(r, kCircle) && down(r, kCross) && r[kCrossPressure] != 0 && !down(r, kR1) && !down(r, kL1), "missile: Fire on R1 and Jump on L1 are Circle and Cross alone");
+        Report q = report(kR2);
+        fire_only(q.data(), kFullReport, c, true);
+        check(!down(q, kR2) && !down(q, kR1) && !down(q, kCircle) && !down(q, kCross), "missile: Crouch presses nothing");
+        c.passed = 1u << kShoulderR2;
+        Report p = report(kR2);
+        fire_only(p.data(), kFullReport, c, true);
+        check(down(p, kR2), "missile: a shoulder another mod takes is left");
     }
     {   // The Hypnomatic's attack robot: Fire is Square, Wrench and Crouch Circle (its beam),
         // Aim the mod's own (no L1: the game's look would stand it still), strafing on.
@@ -585,6 +1078,21 @@ int main() {
         check(down(r, kCircle) && !down(r, kL2) && !down(r, kR2), "swinging: R2 still holds Circle");
         r = run(kL1, defaults, Gate::Busy);
         check(down(r, kCross) && !down(r, kL1), "swinging: L1 still jumps, does not crouch");
+        // With no lock on, the player's own Strafe button is held there as the game has it.
+        Config c = defaults;
+        c.actions[kShoulderR2] = Action::HoldStrafe;
+        r = run(kR2, c, Gate::Busy);
+        check(!down(r, kL2) && !down(r, kR2), "swinging, lock on: Strafe held (runs free) strafes nothing");
+        c.lock_strafe = false;
+        r = run(kR2, c, Gate::Busy);
+        check(down(r, kL2) && r[kL2Pressure] == 0xFF && !down(r, kR2) && r[kR2Pressure] == 0, "swinging, no lock: Strafe held is the game's");
+        r = run(0, c, Gate::Busy);
+        check(!down(r, kL2), "swinging, no lock: nothing held, nothing strafes");
+        c.actions[kShoulderR2] = Action::ToggleStrafe;
+        Latches latches;
+        Report on = report(kR2), off = report();
+        check(rewrite(on.data(), kFullReport, c, Gate::Active, &latches).strafe, "no lock, Toggle Strafe pressed: on");
+        check(!rewrite(off.data(), kFullReport, c, Gate::Busy, &latches).strafe && down(off, kL2), "... and stays the game's into a swing");
     }
     {   // Outside play: raw.
         Report r = run(kR2 | kL1, defaults, Gate::Off);
@@ -602,11 +1110,51 @@ int main() {
         rewrite(d.data(), 2, defaults, Gate::Active);
         check((d[1] & kCircle) == 0 && (d[1] & kL2) == 0 && (d[1] & kR2) != 0, "digital report rewritten");
     }
-    {   // Menus.
-        Report r = report(0, kStart);
-        check(opening_menu(r.data(), kFullReport), "Start opens a menu");
-        r = report(kTriangle);
-        check(opening_menu(r.data(), kFullReport), "Triangle opens the Quick Select");
+    {   // A menu's own buttons in play: the others go on.
+        Report r = report(kTriangle | kL1 | kL2);
+        const Outcome o = rewrite(r.data(), kFullReport, defaults, Gate::Active);
+        check(down(r, kTriangle) && down(r, kCross) && down(r, kL1) && o.jump && o.aim, "a weapon swap with Jump and Aim held: all three");
+        r = report(kL1 | kR2, kStart);
+        rewrite(r.data(), kFullReport, defaults, Gate::Active);
+        check(down(r, kCross) && down(r, kCircle) && !down(r, kL1) && !down(r, kR2), "Start with Jump and Fire held: both");
+    }
+    {   // Toggle Aim: off across a scene, on across a menu over play.
+        Config c = defaults;
+        c.actions[kShoulderL2] = Action::ToggleAim;
+        for (const bool menu : {false, true}) {
+            Latches latches;
+            const auto step = [&](std::uint8_t high, Gate gate) {
+                Report r = report(high);
+                rewrite(r.data(), kFullReport, c, gate, &latches);
+                return r;
+            };
+            step(0, Gate::Active);
+            step(kL2, Gate::Active);
+            check(down(step(0, Gate::Active), kL1), "Toggle Aim: on");
+            latches.keeps_aim = menu;
+            step(kTriangle, Gate::Off);
+            latches.keeps_aim = false;
+            check(down(step(0, Gate::Active), kL1) == menu, menu ? "Toggle Aim: on past a menu" : "Toggle Aim: off past a scene");
+        }
+        {   // Its button in a menu: held through or pressed in it no press, pressed as play goes on one.
+            Latches latches;
+            const auto step = [&](std::uint8_t high, Gate gate) {
+                Report r = report(high);
+                rewrite(r.data(), kFullReport, c, gate, &latches);
+                return down(r, kL1);
+            };
+            step(0, Gate::Active);
+            step(kL2, Gate::Off);
+            check(!step(kL2, Gate::Active) && !step(kL2, Gate::Active), "Toggle Aim: pressed in a menu and held out of it: no press");
+            step(0, Gate::Active);
+            step(0, Gate::Off);
+            check(step(kL2, Gate::Active), "Toggle Aim: pressed on the first report after a menu: a press");
+            latches.keeps_aim = true;
+            step(kL2, Gate::Off);
+            check(step(kL2, Gate::Active) && step(0, Gate::Active), "Toggle Aim: held on through a menu: the same press");
+            step(0, Gate::Off);
+            check(step(0, Gate::Active) && !step(kL2, Gate::Active), "Toggle Aim: the next one is off");
+        }
     }
     {   // The page's intent.
         Report r = report(kCross);

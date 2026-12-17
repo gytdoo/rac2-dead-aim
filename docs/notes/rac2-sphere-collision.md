@@ -1,9 +1,9 @@
 # rac2 sphere collision: CollSphere, the moby-overlap query, and how to sweep a sphere
 
-Sources: rac2-decomp at 4ea93cea (2026-11-17, the commit OpenRAC 1.1.1-dev's games/rac2/game.json pins),
-paths below relative to dev/reference/rac2-decomp; a rabbitizer disassembly of the v2.00 disc (the ISO in
-~/Games/openRAC/discs) for L00 and the code words of all v2 levels; and an x86-64 disassembly of the dev
-AppImage's port binaries (openrac/port/build/release/openrac-rac2-ntsc2 and -ntsc), which have symbols.
+Sources: [rac2-decomp](https://github.com/OpenRAC/rac2-decomp) at 4ea93cea (2026-11-17, the commit OpenRAC
+1.1.1-dev's games/rac2/game.json pins), paths below relative to its root; a rabbitizer disassembly of the v2.00
+disc for L00 and the code words of all v2 levels; and an x86-64 disassembly of the dev AppImage's port binaries
+(openrac-rac2-ntsc2 and -ntsc), which have symbols.
 "v2" = USA v2.00 (ntsc2), "v1" = USA v1.01 (ntsc). Confidence: H high, M medium, L low.
 Read with rac2-spring-arm.md (CollLine, follow-state fields) and rac3-strafe-camera.md (UYA).
 
@@ -82,7 +82,7 @@ Return value and outputs:
     to the face's front side: without flag 0x10, faces whose front is away from pos are ignored. For a
     primitive: the push vector from its center, in 1024 units. CollideSweptSphere multiplies it by
     1/1024 and normalizes it (src/game/002FC8D0.c:411-412). For the push direction, prefer
-    unit(+0x30 − +0x20). With flag 0x10 (two-sided), the sign of +0x40 does not tell you which side
+    unit(+0x30 − +0x20). With flag 0x10 (two-sided), the sign of +0x40 does not tell which side
     the sphere is on.
   - +0x50/+0x60/+0x70: the triangle's vertices in world units (left stale for a primitive hit).
   - All w words are 0 in the port (VU leftovers on the PS2).
@@ -108,9 +108,10 @@ camera state.
 **Calling it from the mod's on_frame callback after the tick (M-H):** its memory footprint is
 CollLine's (same block, scratchpad and DMA path), and the mod already calls CollLine there without
 trouble. The writes are transient (game code reads the block straight after its own query), and the
-cache only affects performance. Guards before calling: a level is loaded and you are in play,
+cache only affects performance. Guards before calling: a level is loaded and in play,
 `*(u32*)block != 0` (the octree pointer; it is read without a check), `*(s32*)(block+0x10) >= 0`.
-Call only on the game thread (on_frame), not from on_pad. Not verified at runtime.
+Call only on the game thread (on_frame), not from on_pad. Since run: the mod calls it there each tick
+(sphere_sweep and street_push, src/parts/camera.ipp).
 
 ## 2. Where it lives: boot exe plus a copy in every level program (H)
 
@@ -118,7 +119,7 @@ It is a boot function, copied into every level program, like CollLine. Inside a 
 **level copy** through `function_at`, the same way the mod calls CollLine. Derivation: the decomp's
 catalog lists every place of a boot routine per level. config/us2/levels/functions.tsv (v2) and
 config/levels/functions.tsv (v1) have a row for `func_00277258` whose 6th column is `LL:address`. The
-kCollLineV200/V101 tables came from the same files (row `func_002761F8`). In the catalog, **on both
+mod's `kCollLine` (src/parts/game_calls.ipp) came from the same files (row `func_002761F8`). In the catalog, **on both
 discs and every level, CollSphere = CollLine + 0x1060, the moby query (§5) = CollLine + 0x2C38, and
 func_00276158 (the octree cell lookup) = CollLine − 0xA0.** On the v2 disc I checked every level L00-L26:
 the copy starts with the VU word 0x4A2004D8, and its `lui t7 / addiu t7` at **+0x04/+0x08** decode to the
@@ -129,19 +130,19 @@ tables of blocks the mod once carried for a level without them, kCollBlockV200 a
 were never reached and went in 0.3.1.)
 
 ```cpp
-constexpr gaddr kCollSphereV200[31] = {   // = kCollLineV200[i] + 0x1060
+constexpr gaddr kCollSphereV200[31] = {   // = kCollLine.v200[i] + 0x1060
     0x2DF8D8, 0x2D5048, 0x2E2E70, 0x2E0558, 0x3000E0, 0x2F8078, 0x31F0C0, 0x2D57D8, 0x2EB6D0, 0x2DB908,
     0x2FA578, 0x2F16D8, 0x2E2E80, 0x2EA440, 0x2E7258, 0x2F8678, 0x2D8BB0, 0x2E0A10, 0x2FA170, 0x2DD218,
     0x2F38D8, 0, 0x2E5B30, 0x2EA210, 0x2DE8F8, 0x2F29F8, 0x2DFFF8, 0, 0, 0, 0x2E6690};
-constexpr gaddr kCollSphereV101[31] = {   // = kCollLineV101[i] + 0x1060
+constexpr gaddr kCollSphereV101[31] = {   // = kCollLine.v101[i] + 0x1060
     0x2DF510, 0x2D4CE0, 0x2E2A28, 0x2E0098, 0x2FFD70, 0x2F7CB0, 0x31EBF8, 0x2D5570, 0x2EB360, 0x2DB620,
     0x2FA1B0, 0x2F1378, 0x2E2C28, 0x2EA000, 0x2E6E10, 0x2F82B0, 0x2D87F0, 0x2E05D0, 0x2F9DC0, 0x2DCFB8,
     0x2F3518, 0, 0x2E5768, 0x2E9E48, 0x2DE530, 0x2F2630, 0x2DFBB0, 0, 0, 0, 0x2E63C8};
-constexpr gaddr kCollHitV200[31] = {      // = kCollLineV200[i] + 0x2C38  (moby query, §5)
+constexpr gaddr kCollHitV200[31] = {      // = kCollLine.v200[i] + 0x2C38  (moby query, §5)
     0x2E14B0, 0x2D6C20, 0x2E4A48, 0x2E2130, 0x301CB8, 0x2F9C50, 0x320C98, 0x2D73B0, 0x2ED2A8, 0x2DD4E0,
     0x2FC150, 0x2F32B0, 0x2E4A58, 0x2EC018, 0x2E8E30, 0x2FA250, 0x2DA788, 0x2E25E8, 0x2FBD48, 0x2DEDF0,
     0x2F54B0, 0, 0x2E7708, 0x2EBDE8, 0x2E04D0, 0x2F45D0, 0x2E1BD0, 0, 0, 0, 0x2E8268};
-constexpr gaddr kCollHitV101[31] = {      // = kCollLineV101[i] + 0x2C38
+constexpr gaddr kCollHitV101[31] = {      // = kCollLine.v101[i] + 0x2C38
     0x2E10E8, 0x2D68B8, 0x2E4600, 0x2E1C70, 0x301948, 0x2F9888, 0x3207D0, 0x2D7148, 0x2ECF38, 0x2DD1F8,
     0x2FBD88, 0x2F2F50, 0x2E4800, 0x2EBBD8, 0x2E89E8, 0x2F9E88, 0x2DA3C8, 0x2E21A8, 0x2FB998, 0x2DEB90,
     0x2F50F0, 0, 0x2E7340, 0x2EBA20, 0x2E0108, 0x2F4208, 0x2E1788, 0, 0, 0, 0x2E7FA0};
@@ -210,7 +211,7 @@ collide with water, except when swimming (0xB4).
 - **Less invasive trick (M-H, from the code):** the moby loop skips any moby with `moby+0xA0 == stamp`,
   where stamp = block+0x10 + 1 for the next query (func_00277258.c:583; asm `lw v1,0xA0(t8); beq v1,s1`;
   CollLine checks the same at func_002761F8.c:653-657). Write `moby+0xA0 = *(s32*)(block+0x10) + 1` for
-  each moby to leave out, **immediately** before your CollSphere or CollLine call. There is nothing to
+  each moby to leave out, **immediately** before the CollSphere or CollLine call. There is nothing to
   restore: the next query uses a new stamp. Do not do this while the stamp is negative.
 
 ## 4. How the follow camera uses spheres (cost per tick)
@@ -272,23 +273,23 @@ func_003D4D00 (`(pos, flags, skip, event, radius)`, rac3 src/frontbin/3D3CB0.c:1
 - b. `cam_clamp_segment_by_collision` func_L00_0042A908 (L00_0042A908-g8.c:18-52; v2 0x42BDF8). 16
   CollSphere samples along start→end, radius 0.075 → 0.5, mask 0x10. Used by
   moby_update_follow_position, another camera type, not the follow camera.
-- c. **Camera collision volumes**: rac2 does have UYA's camera_collider (rac3-strafe-camera.md §2c says
-  it does not). `FindIntersectingGridPrimitive` func_L00_002DB350 (src/levels/shared/L00_002D7940-grid.c:26-55;
+- c. **Camera collision volumes**: rac2 does have UYA's camera_collider (rac3-strafe-camera.md §2c
+  describes UYA's). `FindIntersectingGridPrimitive` func_L00_002DB350 (src/levels/shared/L00_002D7940-grid.c:26-55;
   v2 L00 0x2DB718) is a 64×64 grid of 16-unit cells of level-authored shapes. `coll_is_point_in_grid`
   func_L00_004204A0 (v2 L00 0x4219A0) tests a point against it. `coll_find_nearby_shape_points`
   func_L00_00420388 (L00_00420388-g8-dbg.c:15-42; v2 L00 0x421888) pushes a point out of a shape: it
   writes block+0x30 (outside) and block+0x20 (on the surface). These are level-shared functions with
   per-level copies (catalog rows as in §2). The probe pushes the camera out of these shapes; the
-  sweep and LOS ignore samples or hits inside them. A mod boom ignores them today (M: minor).
+  sweep and LOS ignore samples or hits inside them. Dead Aim's boom does not test them (M: minor).
 - d. names.tsv:237-240 `coll_sphere` / `coll_capsule` / `coll_sphere_mobys` at func_L00_001F10E0 and
   nearby are not rac2 functions. They are imported names; the catalog has no such rows.
 - e. **SDK `collision_triangles(lo, hi, out, max)`** (since 1.12; mod.hpp has a std::vector wrapper,
-  available in SDK 1.20). The 1.36 docs list it as "no" for rac2. But the 1.1.1-dev ntsc2 binary has
-  `rac2_collision_triangles` (0xEC2 bytes, reads 0x1BAF00 and the moby table) installed in the rac2 play
-  table at the slot api_collision_triangles calls (+0x230). M: **it is probably implemented now; check
-  that it returns triangles in a level.** If it does, it gives level triangles (moby == -1) with their
-  type byte: material = type & 0x1F, bit 0x80 = the 0x80 faces. That is everything §7b needs, with no
-  guest call and exact mask filtering of your own.
+  available in SDK 1.20). The 1.36 docs listed it as "no" for rac2; the 1.42 SDK lists it for Going
+  Commando. The 1.1.1-dev ntsc2 binary has `rac2_collision_triangles` (0xEC2 bytes, reads 0x1BAF00 and the
+  moby table) installed in the rac2 play table at the slot api_collision_triangles calls (+0x230). M: not
+  tried by the mod. Where it answers, it gives level triangles (moby == -1) with their type byte: material =
+  type & 0x1F, bit 0x80 = the 0x80 faces. That is everything §7b needs, with no guest call, and the mask's
+  filtering done exactly in the mod.
 
 ## 7. Call recipes
 
@@ -320,7 +321,7 @@ eye. To leave mobys out, stamp them first (§3d) or skip a moby hit and test aga
 4. For each listed triangle (V0/V1/V2 at block+0x5280+64·i, +0x00/+0x10/+0x20), run the swept-sphere
    test below. Keep the smallest t. The first piece with a hit gives the contact:
    center = a + (b−a)·t, fraction overall = (piece offset + t·|b−a|)/|B−A|.
-5. To apply the mask's face filters yourself (with collision_triangles), skip faces with type & 0x80,
+5. To apply the mask's face filters in the mod (with collision_triangles), skip faces with type & 0x80,
    and faces with material == (mask>>8)&0x1F when mask & 0x20. In list mode the game has already applied
    them.
 
@@ -385,18 +386,23 @@ static bool sweep_triangle(V3 A, V3 d, float r, V3 v0, V3 v1, V3 v2, float& t_be
     return hit;
 }
 ```
-(V3 with +, −, ×scalar, dot and cross, as in mod.cpp.) Cost: 1-2 game calls per piece, plus cheap host
-math over at most 63 triangles.
+(V3 with +, −, ×scalar, dot and cross. The mod's copy, `sweep_triangle` in src/parts/camera.ipp, spells them
+vec::add, vec::sub, vec::mul, vec::dot and vec::cross, and differs on purpose: a face already touched at t = 0
+counts only when the sphere moves into it, and no normal is kept.) Cost: 1-2 game calls per piece, plus cheap
+host math over at most 63 triangles.
 
 ### 7c. Cheap alternative: the game's own way
 Sample CollSphere along the path the way the arm sweep does (§4: 6 spheres growing 0.35 → 0.85). Or use
 it as a distance oracle ("sphere tracing"): at P, `fn(P, mask, skip, r + L)`. With no hit, advance by L;
-otherwise d = |P − closest|, and you have contact when d ≤ r + ε, else advance by d − r. It is safe
+otherwise d = |P − closest|, a contact when d ≤ r + ε, else advance by d − r. It is safe
 (it never overshoots) but slow when grazing parallel to a wall, so cap it at ~8 steps.
 
 ### 7d. For the boom jitter (thin lines on edges, branches and grazing floors)
 1. Replace the 5-ray cast with the 7b sweep. Suggested settings, following UYA: r 0.3-0.4 from the guarded
-   hang point along the boom, line mask (`relocate_level(0, 0x1B17CC/0x1B184C)`), mobys stamped out.
+   hang point along the boom, the point mask (`relocate_level(0, 0x1B17D0/0x1B1850)`, the game's own arm
+   sweep's: the line mask leaves out faces, rac2-camera-situations-2.md §3c), mobys stamped out. (Built so:
+   src/parts/camera.ipp, an arm sphere of 0.35 and UYA's 0.4 hang guard, five lines only where the sphere
+   cannot be asked.)
 2. Set L = t·len. The sphere center at contact is already r clear of the face, so only a small epsilon is
    needed, not the 0.35 line margin. Contact normal = n_out.
 3. Keep the instant-in / eased-out length logic. A sphere does not flicker on edges the way a line does,
@@ -429,14 +435,14 @@ otherwise d = |P − closest|, and you have contact when d ≤ r + ε, else adva
 
 ## 9. Not determined / risks
 
-- Not run in game: everything here comes from code. The CollSphere call path is the same as CollLine's,
-  which works, but CollSphere itself has not been called from the mod yet. Check first: at the Dobbo
-  crate spot, compare CollSphere's +0x20 with a CollLine hit on the same floor.
+- Written from code before any of it was run. Settled since: the mod calls CollSphere each tick, in list
+  mode for its boom's sweep and single-contact for Boldan's eye push, and the moby query with the stamp
+  trick (src/parts/camera.ipp).
 - What the 0x80 faces are, what flag 0x4's moby set is, and what 0x4000 mobys are (§3): read from code
   only. Material 0 = water is inferred from Barlow's ground-type code (M).
 - `*(v2 0x1B8E64)` (the probe's skip moby) is not traced.
-- Whether `mod.function("func_00277268")` equals `function_at(level copy)` at runtime (M), and whether
-  collision_triangles really answers on rac2 (M, §6e).
+- Whether `mod.function("func_00277268")` equals `function_at(level copy)` at runtime (M; the mod calls the
+  level copy), and whether collision_triangles answers on rac2 (the 1.42 SDK lists it; not tried, §6e).
 - L30: the addresses come from the catalog only (CollLine + 0x1060 / + 0x2C38); not checked on the disc.
 - Perf: soft-float cost per call not measured.
 - The functional C is a port rewrite rated "medium" by its authors, though it passed a gate check against

@@ -1,11 +1,17 @@
 # rac2 camera situations 2: Grelbin leviathan, Joba arena wall, tight spaces, Clank and the Glider
 
+**Status at 0.4.2.** Written before Dead Aim's first release (November 2026), about its boom then (all in
+`src/mod.cpp`). What it says of the game stands. The boom has changed since: it hangs from Ratchet himself, sweeps
+with the point mask, keeps Tabora's and Grelbin's leviathan cameras and works under custom gravity. Its fixes below
+are history; the source (`src/parts/camera.ipp`) is the authority on what the mod does now.
+
 Sources:
-- rac2-decomp at `dev/reference/rac2-decomp`. Paths are relative to its `src/`.
+- [rac2-decomp](https://github.com/OpenRAC/rac2-decomp). Paths are relative to its `src/`.
 - A rabbitizer disassembly of the USA v2.00 disc (ntsc2): levels 0, 3, 8, 11, 14 and 19, read with the
   decomp's `tools/levels.py`.
-- The mod, `repos/rac2-dead-aim/src/mod.cpp`: boom_tick, mod_camera_here, follow_live, camera_up,
-  frame_about and find_camera. The file was being edited while I read it, so search by name.
+- The mod's source as it was then, all in `src/mod.cpp`: boom_tick, mod_camera_here, follow_live, camera_up,
+  frame_about and find_camera (now in `src/parts/`: the first four in `camera.ipp`, frame_about in `settings.ipp`,
+  find_camera in `game_calls.ipp`).
 - Notes `rac2-spring-arm.md`, `rac2-special-situations.md` (3a, 3b), `rac2-sphere-collision.md` and
   `rac2-follow-camera-tilt.md`.
 - Nothing was run in game.
@@ -25,9 +31,9 @@ Conventions:
 
 | # | what the game does | detect from memory | what the mod should do |
 |---|---|---|---|
-| 1 Grelbin leviathan | A camera **override slot** (priority 5) while a leviathan attacks: distance 10, height 0.1, tilt input 0. So the stock camera goes far, low and level. Still the follow camera, class 0. | `sel = *(s32*)R(0x1B1804)` >= 0; slot = R(0x1BB970) + sel*0x40. Here slot+0x00 = 10, +0x04 = 0.1, +0x0C = 0. | Stand aside while the selected slot forces a tilt (+0x0C >= 0), sets steer/lock flags, or asks for height < ~1 or distance > 6. Or honor it: take the lift from the game. Do not hang the boom from h = 0.1. |
-| 2 Joba arena (Arachnoid) | The arena's override in states 8/9: distance 8, height 2, look height 2 for the Arachnoid. Steers toward the arena center in the boss-less wave. **Cylindrical gravity** once Ratchet is above z = 480: his up becomes horizontal, toward the arena's vertical axis. | `*(u32*)0x1A8FF0 != 0 && *(u32*)0x1A8FF4 != 0` (same address in every level and both discs). Or U.z < 0.95. Or the override slot as in 1. | Stand the boom aside under custom gravity. If you keep it: sweep with the point mask, not the line mask; add the game's probe-mask clearance; use a larger minimum length. |
-| 3 tight spaces | Goal length is never under **1.5**. The eye follows the goal by springs and gets a 0.25 floor/ceiling push. The hero is never faded by distance. No camera code moves the hero: the stick is camera-relative every tick. Re-aims hit the goal (up to ~0.5 rad/tick in corridors), not the eye. | n/a | kBoomMin 0.3 lets the eye into Ratchet's head and ears. Use ~1.0-1.5, and raise the lift rather than shortening below it. A > 0.5 rad jump of post-tick st+0x170 is always a snap, never a wall re-aim. |
+| 1 Grelbin leviathan | A camera **override slot** (priority 5) while a leviathan attacks: distance 10, height 0.1, tilt input 0. So the game's own camera goes far, low and level. Still the follow camera, class 0. | `sel = *(s32*)R(0x1B1804)` >= 0; slot = R(0x1BB970) + sel*0x40. Here slot+0x00 = 10, +0x04 = 0.1, +0x0C = 0. | Stand aside while the selected slot forces a tilt (+0x0C >= 0), sets steer/lock flags, or asks for height < ~1 or distance > 6. Or honor it: take the lift from the game. Do not hang the boom from h = 0.1. |
+| 2 Joba arena (Arachnoid) | The arena's override in states 8/9: distance 8, height 2, look height 2 for the Arachnoid. Steers toward the arena center in the boss-less wave. **Cylindrical gravity** once Ratchet is above z = 480: his up becomes horizontal, toward the arena's vertical axis. | `*(u32*)0x1A8FF0 != 0 && *(u32*)0x1A8FF4 != 0` (same address in every level and both discs). Or U.z < 0.95. Or the override slot as in 1. | Stand the boom aside under custom gravity. If the boom is kept: sweep with the point mask, not the line mask; add the game's probe-mask clearance; use a larger minimum length. |
+| 3 tight spaces | Goal length is never under **1.5**. The eye follows the goal by springs and gets a 0.25 floor/ceiling push. The hero is never faded by distance. No camera code moves the hero: the stick is camera-relative every tick. Re-aims hit the goal (up to ~0.5 rad/tick in corridors), not the eye. | n/a | kBoomMin 0.3 (0.25 now, with Ratchet faded close in) lets the eye into Ratchet's head and ears. Use ~1.0-1.5, and raise the lift rather than shortening below it. A > 0.5 rad jump of post-tick st+0x170 is always a snap, never a wall re-aim. |
 | 4 Clank / Glider | Clank: follow camera with distance 3, height 1, look height 1 and sweep scale 0.6. Prison zones use overrides of distance 2, height 3; Endako uses class-5 trigger poses. Glider: hero state 0x31 with +0x1830 = glider. Follow camera, with distance 4 (k 1) or 7 (override), stiff pivots and an **auto-steer behind the glider 2 s after the right stick was last moved** (up to 6 deg/tick). | form +0x22B4 == 1; vehicle +0x1830, class 0x905 (Glider); state 0x31. | The mod already stands aside (form/vehicle). Anything that turns the orbit in the glider must reset slot+0x30 = slot+0x32 each tick it turns, or the game steers it back. |
 
 ---
@@ -93,6 +99,7 @@ Users of the slots found in C (all priority 5 unless marked):
 | Grelbin carried marker (`levels/shared/L19_00422A98-g8.c:48-71`) | the same vehicle part |
 | Aranos-prison camera zones (L14 v2 0x428430) | cuboids: distance 2, height 3 |
 | L01/L08/L09 trigger_area_effect_update (`levels/shared/L01_003D4270-unsplit.c:76-110`) | level-authored zones: every field, priority from the level |
+| group fights: class 2329, field_override_update (`levels/shared/L00_003B8420.c`, its fields `L00_003B81D0.c`; each level's program has its copy, Barlow's at 0x3E65B0) | while the hero is in the zone's cuboid (variables +0x00; -1 none, never on) and its enemy group (+0x40) has one alive: the level's values (+0x04.. into slot +0x00..; the shorts +0x1C/+0x1E into +0x18/+0x1A; the flags +0x20.. into +0x1C..; the vector +0x30 into +0x20), +0x28 on, +0x2C the slot. Read in the game (December 2026): Barlow's one live zone (cuboid 26, at the end of its first path) distance 10, height 5, flag24; Snivelak's cuboid 42 distance 7, height 5; its cuboids 41/46 and Aranos prison's 0-2 distance 10-13, the stick masked (+0x1A), steered (+0x1E) to a side view; the Aranos tutorial's eight have no cuboid. Dead Aim keeps the boom for a group fight's slot unless it gives a tilt, flag25, the stick mask or a steer (issue #2) |
 | others | Aranos lift, Oozla, Maktar arena, Endako boss and record, Siberius, Boldan, Smolg lifts, Damosel switch, Snivelak, Yeedil (`grep cam_alloc_override_slot`) |
 
 Detection (M on relocation; it follows the mod's own pattern):
@@ -132,7 +139,7 @@ What the boss code does (H): `levels/19_grelbin/L19_004160A0-g8.c`, `leviathan_u
   - The live record stays class 0.
   - So the mod's `follow_live` is true throughout.
 
-What that does to the stock camera, per tick (H for the writes, M for the picture):
+What that does to the game's own camera, per tick (H for the writes, M for the picture):
 - D eases from 4.64 to 10. The spring has k = 0.001, so it takes a few seconds (weapon_reset_view_state).
 - h eases from 2.0 toward 0.1. The pivot B is then **0.1 above the floor point under Ratchet**:
   `cam_follow_update_collision`, `levels/shared/L00_00421C50.c:146-150`, builds B = floor hit + U·h. Its ceiling
@@ -152,7 +159,7 @@ What the boom does wrong (H for what it reads and writes, M for the symptom):
    - A 10-unit arm from a pivot at ankle height, swept with r 0.35, catches every snow mound and the floor.
    - So the length collapses toward kBoomMin = 0.3 near his feet. The game's build_view still aims at the look point
      above P, so the view tilts up: the reported "pans up".
-   - With a high lift the eye instead goes about 10·sin(lift) up. That is still not the stock framing.
+   - With a high lift the eye instead goes about 10·sin(lift) up. That is still not the game's own framing.
    - Which one the player saw is not determinable from code.
 2. Its tilt override (st+0x1E4) is overwritten at the start of every tick by the slot's +0x0C = 0. The game then
    eases its tilt toward level inside the tick (≤ 0.0305 rad on the goal). That is harmless, because the boom
@@ -229,7 +236,8 @@ cam_set_mode_state(2) (`L11_0043E1A0-main-g64.c:388-429`). `follow_live` already
   - **its eye push**: r 0.25, mask 0x36, contacts along the view's up row. In U's frame the wall under him is
     "floor", so the push applies.
   - The boom zeroes the springs and rewrites the goal and eye after the tick, so neither reaches the eye.
-- **The boom sweeps with the camera line mask** (0x1B17CC: 0xB4 | material<<8). That mask leaves out:
+- **The boom swept with the camera line mask** then (0x1B17CC: 0xB4 | material<<8; it sweeps with the point mask
+  now). That mask leaves out:
   - **faces flagged 0x80**.
   - **faces of the material the hero last stood on**, if that was a special ground: ground types 0/14 water,
     1 (deadly ground), 3 (deadly liquid), 11 (death fall), 13 (sinking). See `game/00271FD8-g8.c:37-61` and
@@ -246,7 +254,7 @@ cam_set_mode_state(2) (`L11_0043E1A0-main-g64.c:388-429`). `follow_live` already
 
 Fix:
 - **Stand aside under custom gravity**: `*(u32*)0x1A8FF0 != 0`, or `camera_up(...).z < 0.95` (the mod's
-  `on_planetoid()`; cylinder mode gives U.z ≈ 0).
+  `on_planetoid()` then; cylinder mode gives U.z ≈ 0). Not taken: since 0.2.0 the boom turns with the gravity there.
 - If the boom is kept:
   - Sweep with the point mask (relocate_level(0, v2 0x1B17D0 / v1 0x1B1850)) instead of the line mask.
   - Add a final clearance step on the eye: CollSphere at the eye with the probe mask
@@ -256,7 +264,7 @@ Fix:
 
 ---
 
-## 4. Tight spaces: what the stock follow camera does (H unless marked)
+## 4. Tight spaces: what the game's own follow camera does (H unless marked)
 
 - **Minimum distance.**
   - FollowCameraHideObstructions (`levels/shared/L00_004243C0-g8-dbg.c:102-111`): if D − deficit < 1.5
@@ -295,7 +303,11 @@ Fix:
     0x189E20..0x18C200 is +0x22B5.
   - Camera collision volumes are used only by camera code (callers of FindIntersectingGridPrimitive /
     coll_is_point_in_grid / coll_find_nearby_shape_points).
-  - The hero's collision never tests the camera.
+  - The hero's collision does meet one camera thing: the camera's own moby (class 1007, `camera_marker_update`,
+    `levels/shared/L00_003825C8.c`), an invisible solid object kept at the camera's eye, and at his height as he
+    runs at the camera, so that he cannot run through it. The game's own camera never comes near enough for it to
+    touch him; a closer one can, and then it throws him (found in 0.4.2: Dead Aim moves it out of the way,
+    `camera_object_away` in src/parts/camera.ipp).
   - The mechanism is **camera-relative input, recomputed every tick**. hero_resolve_stick_direction adds the
     camera's yaw block+0x158 to the stick angle and turns the stick vector by block+0x370
     (`levels/shared/L00_002AFBC0-input.c:62-70`). Airborne steering, the move physics and the decider read
@@ -382,8 +394,9 @@ Fix:
     The stick does the same.
 - Other vehicles in state 0x31 on these levels (the Mining Vehicle and others) get distance 6, look 0, **tilt 0.1**,
   plus the same timed steer.
-- The mod today already returns false from mod_camera_here for the glider (vehicle != 0 and group 9) and zeroes its
-  own mouse and gyro there. Only OpenRAC's built-in mouse would fight the steer.
+- Dead Aim returns false from mod_camera_here for the glider (vehicle != 0) and, since 0.4.0, has no mouse or gyro
+  of its own on the game's cameras: OpenRAC's own mouse and gyro turn it there, and they are what would fight the
+  steer.
 
 ---
 
@@ -406,7 +419,8 @@ Fix:
 4. **Clearance like the game's probe** (M). After choosing L, run CollSphere at the eye with st+0x238 (or 0x36),
    r 0.5-0.95. On a hit, shorten or raise the lift.
 5. **kBoomMin 0.3 → ~1.0-1.5** (M). The game never goes under 1.5. With h lowered under a roof, A is at head height,
-   and 0.3 puts the eye in his head or ears. When there is no room, raise the lift instead.
+   and 0.3 puts the eye in his head or ears. When there is no room, raise the lift instead. (Not taken: the boom comes
+   in to 0.25 and fades him.)
 6. **Yaw adoption** (H). Keep adopting only big jumps of post-tick st+0x170. They are rewrites, not wall re-aims, so
    the threshold could also apply outside the teleport window. Never adopt from st+0x160.
 
@@ -418,5 +432,5 @@ Fix:
 - Whether the snap flag st+0x246 has a reader I missed (for example through a struct copy).
 - In the glider, which of D 4 and D 7 wins (moby and camera update order).
 - What objects class 2456 (the on-foot target tracker's feed: Tabora, Grelbin, Museum) are in play.
-- Whether `relocate_level(0, ·)` maps the slot table and selected index. The per-level deltas match those of the
-  mod's camera slot and masks.
+- Settled: `relocate_level(0, ·)` maps the slot table and selected index (the mod reads both that way in play:
+  `camera_overridden`, src/parts/camera.ipp).

@@ -44,12 +44,12 @@ So no weapon reticle rotates, spins or scales over time. The only "animations" a
 follows the camera distance.
 
 ## 2. Summary
-Item ids and gun classes come from the weapon table (row = g_itemEquippedSlot[item]; +0x14 moby class,
-+0x4A next variant row; read from the v2 boot image at 0x239B20 and the L00 data at 0x2624F0, same values).
-Class 3310 (HK-22) is the **Seeker Gun's upgraded gun** (item 24, row 67). weapon_visuals.h does not list it.
-"State" = the gun moby's vars block, `*(gun + 0x68)`, gun = held weapon moby `*(hero + 0x1220)` (slot 0 moby).
-"red" = 0x600000FF, "green" = 0x600FFF0F (both stored as alpha 0x40). Every timer is float seconds,
--1/60 per tick, clamped at 0 (vec_fast_helper_b, nonmatching/functional/func_002829D8.c).
+Item ids and gun classes come from the weapon table (row = g_itemEquippedSlot[item]; +0x14 moby class, +0x4A next
+variant row; read from the v2 boot image at 0x239B20 and the L00 data at 0x2624F0, same values). Class 3310 (HK-22) is
+the **Seeker Gun's upgraded gun** (item 24, row 67). NG++'s weapon_visuals.h (openrac-mods) does not list it. "State"
+= the gun moby's vars block, `*(gun + 0x68)`, gun = held weapon moby `*(hero + 0x1220)` (slot 0 moby). "red" =
+0x600000FF, "green" = 0x600FFF0F (both stored as alpha 0x40). Every timer is float seconds, -1/60 per tick, clamped at
+0 (vec_fast_helper_b, nonmatching/functional/func_002829D8.c).
 
 | weapon (item: classes) | update fn v1 / v2 L00 | game draws center reticle when | type / scale | color rule (state field) | target markers (already shown in 3rd person?) | verdict |
 |---|---|---|---|---|---|---|
@@ -155,6 +155,8 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
   candidate must persist 5 ticks. Marker at target+0x10 + up*height, type 38, 0xFF0FFF0F, scale
   |0.9 - dist(camera, target pos)*0.006666667*0.65|. **Already in 3rd person.** H.
 - Verdict: **dynamic/auto-aim, leave alone** (as asked). Note that the center reticle itself is static (39/1.25 + cooldown).
+  (Built since: the mod ports that center reticle, shown until a lock, and since 0.4.2 draws it in Aim Movement's
+  first person too: src/parts/aim.ipp.)
 
 ### 3.5 Seeker Gun / HK-22 (item 24; 1486 and its upgrade 3310)
 - seeker_gun_update v1 0x3A3F30 / v2 0x3A5360 (L00_003A3F30-g8.c:31-82); hk22_update v1 0x3F3D70 /
@@ -213,7 +215,8 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
   Search only when +0x1500 == 0 (field `blocked`), gun state 1, not +0x24EC, and the hold-off ended; cleared
   while +0x1500 is set. Axis spherical(+0x778, +0x774), 10 deg (17.5 deg for the Oozla swamp-monster arms),
   30 u. Marker at the target + up*height, type 38, 0xFF0FFF0F, distance scale. **Already in 3rd person.** H.
-- Verdict: **dynamic, leave alone** (as asked).
+- Verdict: **dynamic, leave alone** (as asked). (Built since: the mod ports the center reticle, shown until a lock:
+  src/parts/aim.ipp.)
 
 ### 3.9 RYNO II (item 44; 2663)
 - UpdateLockOnWeapon v1 0x3C8A90 / v2 0x3C9ED8 (L00_003C6298-charge-g8.c:108-). Vars +0x00 f32 cooldown (:128,
@@ -252,7 +255,7 @@ constant 0xFF917267. H.
 2. **The gates** themselves: +0x1500 (Pulse/Vapor), state 29 (most), state 1 (Tesla Claw, Chopper), hero
    hidden (Mini/Megarocket, wrench), +0x2534 == 0 (Pulse, Vapor, Hover, Tetra, Tesla). In 3rd person every
    weapon rewrites +0x2534 = 40 each tick, so the game's own delay never runs out. The mod should skip that
-   delay, or keep its own 40-tick counter after the aim starts if it wants the vanilla fade-in.
+   delay, or keep its own 40-tick counter after the aim starts if it wants the game's own fade-in.
 3. Everything else the reticles read is maintained in 3rd person: the cooldowns (cited above), the
    ammo counts, and the gun state byte +0x20 (Hover/Tetra red while a bomb is out).
 
@@ -264,11 +267,12 @@ constant 0xFF917267. H.
 - Entry: +0x10 scale, +0x14 color, +0x18 type, +0x1C 0.0, +0x20 gun, +0x24 0, +0x26 0, +0x28 pi/2,
   +0x2C 2; count++ (skip when count >= 6, game mode 2, or when the game itself queued an entry for the gun
   this frame (aim mode)). The target markers are queued by the game in 3rd person and share the 6 slots.
-- Vanilla rule for "red": cooldown > 0 **and** ammo (empty = green) for every weapon except
+- The game's own rule for "red": cooldown > 0 **and** ammo (empty = green) for every weapon except
   Hover/Tetra (red when empty or a bomb is out) and Tesla Claw (red only when empty).
 
 ## Not determined
-- What effect textures 31/32/33/37/38/39 look like (the mod has exported them).
+- (Settled: the mod reads effect textures 31 to 39 from the running game for its Crosshair preview,
+  src/parts/game_art.ipp.)
 - Per-level data addresses other than L00 (the camera/collision/frame-counter values are L00 dump
   addresses); the function addresses for other levels are in the tsv tables.
 - Rates quoted (Lancer 7, Heavy 10, Seeker 2, Pulse/Vapor 1, Hover 3, Blitz 2, Cannon 2.6, Mini 1.7,

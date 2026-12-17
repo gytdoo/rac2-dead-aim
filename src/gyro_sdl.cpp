@@ -23,7 +23,9 @@ namespace gyro {
 namespace {
 
 constexpr Uint64 kLeftAlone = 2000;  // ms
-constexpr std::chrono::milliseconds kTickGap{100};
+// No tick for this long: the game held (OpenRAC's menu, a load), not a slow tick. (At 0.1 s a hitch of the game lost the
+// tilt the hand made in it, while the turn, OpenRAC's own, kept it: runs/gyro_hitch.py.)
+constexpr std::chrono::milliseconds kTickGap{500};
 
 SDL_GamepadButton sdl_button(Button b) {
     switch (b) {
@@ -318,8 +320,7 @@ void SdlReader::rest() {
     const std::lock_guard<std::mutex> hold(in_->lock);
     if (!in_->wanted) return;
     in_->wanted = in_->motion = false;
-    float yaw, pitch;
-    in_->aim.take(yaw, pitch);
+    in_->aim.reset();  // (as OpenRAC's begins anew when its gyro is turned on again)
 }
 
 void SdlReader::stop() {

@@ -1,8 +1,8 @@
 # rac2 Hypnomatic robot and manned turrets: what the game reads, and how Dead Aim can drive them
 
 Sources:
-- rac2-decomp at `dev/reference/rac2-decomp`. Paths are relative to its `src/` unless they start with `config/` or
-  `docs/`. v1.01 C unless marked; `src/us2/` is the v2.00 C.
+- [rac2-decomp](https://github.com/OpenRAC/rac2-decomp). Paths are relative to its `src/` unless they start with
+  `config/` or `docs/`. v1.01 C unless marked; `src/us2/` is the v2.00 C.
 - The v2.00 disc (SHA-256 `eda31b45...`, the v2.00 hash in the decomp's `docs/build/versions.md`). I read the level programs straight from `G/LEVELn.WAD` with a scratch
   disassembler, to get the v2 data values and to check that the v2 code matches the v1 C.
 - Read first: `rac2-special-situations.md` (groups, the button table and turrets) and `rac2-aim-camera.md` (euler
@@ -117,19 +117,24 @@ State entry is in `L20_002D7730-state-g8.c` (all robot states request camera +0x
    0x90 can stay mapped. 0x91 (group 20) is Off.
 2. Mapping that matches what the robot reads:
    - Jump → Cross (as now).
-   - Aim → L1 (as now).
-   - **Crouch shoulder → the strafe toggle**. R1 is dead for the robot, so nothing is lost.
+   - Aim → nothing of the game's (since 0.2.1; L1 before): the game's look stands the robot still and takes the
+     camera, so the mod's camera eases in over its shoulder (to 2.5), the robot walking and strafing on.
+   - **Crouch → the beam (Circle)**, as the Wrench action (since 0.3.0; it toggled the strafe before): R1, the
+     game's crouch, is dead for the robot, so nothing is lost. The strafe follows Lock Strafe and the player's own
+     strafe buttons, as Ratchet's.
    - Lock strafe holds **L2**; R2 works the same.
    - **Fire**: the robot's gun is **Square** for every class (the Receiver Bot's too, seen in play); its Circle is
      the Hypnomatic beam. So Fire → Square and the Wrench action → Circle, so the beam stays reachable. (Fire →
-     Circle for the Receiver Bot, from the decompiled check, put the beam on Fire; changed in 0.1.3.)
+     Circle for the Receiver Bot, from the decompiled check, put the beam on Fire; changed in 0.1.3.) The face
+     buttons are swapped too, so Circle shoots and Square beams, as Ratchet's fire and wrench sit.
 3. **Lock strafe blocks the L1 view after the robot has walked** (H).
    - 0x8E returns to idle 0x8D only when the stick is < 0.17 **and +0x1454 == 0** (`decider.c:2566-2568`).
    - Only 0x8D tests L1.
    - So when the Aim shoulder is pressed in robot mode, drop the L2 hold for at least one tick. +0x1454 counts down
-     from 1 to 0 in one tick. The player must also not be pushing the stick.
-4. The robot's follow camera is class 0 with a +Z up axis, so the mod's boom could own it. Whether the robot's camera
-   height suits the boom is not known (L).
+     from 1 to 0 in one tick. The player must also not be pushing the stick. (Not needed since 0.2.1: the mod's Aim
+     presses no L1 for the robot.)
+4. The robot's follow camera is class 0 with a +Z up axis: the mod's boom owns it (`mod_camera_here` lets form 4
+   through, src/parts/camera.ipp), hung as over Ratchet, and Aim eases it in over the robot's shoulder.
 
 ---
 
@@ -251,7 +256,7 @@ Moby +0x20 states: 1 or 4 waiting; **2 intro** (auto-aims at a scripted target);
   - **The clamp runs only when the pitch rate is non-zero.**
 - **Pitch sign**: the camera pitch = moby rot.y - 0.1 + vars+0x90. A positive value **looks down**
   (rac2-aim-camera.md). Target rate = speed × (-stickY). So **stick up looks down**: it is inverted, flight style, by
-  default. H for the arithmetic, M for how it looks on screen; check in game.
+  default. H (seen on a test bench: stick up looks down).
   - So the limits are 30° up and 20° down from the bias. The -0.1 rad bias tilts the camera 5.7° up.
 - **Camera**: **record class 5**. Each tick in states 2/3 `cam_update_turret_follow` does:
   - angles = turret rot (+0xF0); angles.y += -0.1 + vars+0x90
@@ -266,8 +271,9 @@ Moby +0x20 states: 1 or 4 waiting; **2 intro** (auto-aims at a scripted target);
 For both turrets, the game ignores the right stick, and the camera is class 5 posed from the turret's own angles.
 The mod's `follow_live` fix (special-situations §5.1) therefore stands the boom aside automatically. H
 
-- **Fire**: in a turret, map the Fire shoulder (and the mouse Fire) to **Circle**. Snivelak also accepts Square, so
-  Wrench can stay Square there. Keep Triangle raw for the exit; `opening_menu` already does.
+- **Fire**: in a turret, map the Fire shoulder to **Circle**. Snivelak also fires on Square, which reaches it as
+  pressed. Keep Triangle raw for the exit: in a turret the mod presses only Circle, for Fire, and lets its other
+  shoulders up (`strafe::fire_only`, src/controls.hpp).
 - **Aim, recommended: write the angles directly every tick and zero the game's own input**:
   - Center the left stick in the report (0x7F/0x80 is inside the dead zone, so exactly 0) and let no d-pad through.
     The game's integrators then add nothing.
@@ -278,7 +284,8 @@ The mod's `follow_live` fix (special-situations §5.1) therefore stands the boom
     - The game's own ±30° clamp still runs.
   - Snivelak, **only in moby state 3**:
     - Write moby+0xF8 and vars+0x90.
-    - **Clamp the pitch yourself** to [-0.5236, +0.3491] rad. The game clamps only while its rate is non-zero.
+    - **The mod clamps the pitch itself** to [-0.5236, +0.3491] rad (`turret_aim`, src/parts/frame.ipp: -30 to +20
+      degrees). The game clamps only while its rate is non-zero.
     - Zero vars+0x80/+0x84 and the two filter globals once on entry, or every tick.
     - For "stick up / mouse up = look up", subtract from vars+0x90.
   - Timing: the turret update and its camera pose are computed from these fields in the same tick, after the pad is
@@ -302,7 +309,7 @@ The mod's `follow_live` fix (special-situations §5.1) therefore stands the boom
 - Whether a record of class 0x51 exists for state 29. It is the same as for Ratchet's aim.
 - How camera 5 hands back to the follow camera after either turret exit.
 - The v1 addresses of the L11 camera constants. v2 is 0x1B0C70/0x1B0C74; v1 is probably +0x20 (L).
-- In game: the Snivelak pitch direction, the Joba invert default, and whether `*(hero+0x33C)` stays the Joba turret
+- In game: the Joba invert default, and whether `*(hero+0x33C)` stays the Joba turret
   while mounted.
 
 ## Spiderbot and Tankbot (seen 2026-12-01)

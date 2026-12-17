@@ -34,7 +34,8 @@ v2 constant block SIG (L00 0x1B144C; v1 L00 0x1B14AC):
 2. factor = 0.01 if u==0 or (|u|<|tilt| and same sign), otherwise 0.02.
 3. tilt st+0x1C8 = tilt + clamp(G - tilt, +-factor) (spring k=c=1 => vel st+0x1CC = clamped diff).
 4. amount = 0.698*tilt. angle = atan2(orbit.up, |orbit|) = atan(sin(elevation)) of the goal orbit st+0x160.
-5. **re-derive**: if |angle| < |amount| and factor == 0.01 then tilt = angle/0.698. This is the value you saw (0.21, 0.45...).
+5. **re-derive**: if |angle| < |amount| and factor == 0.01 then tilt = angle/0.698. This is where tilt values such as
+   0.21 and 0.45, seen in play, come from.
 6. step st+0x198 = clamp(amount - angle, +-turn_limit); a step that lowers the orbit is set to 0 when st+0x228 < 0. The goal orbit is rotated by the step about norm(up x orbit).
    If amount < 0 then st+0x22 = 1.
 => the cap is turn_limit = 0.0305 rad/tick (1.75 deg/tick, ~105 deg/s at 60 Hz), in atan(sin el) units, = 0.044 tilt/tick.
@@ -53,6 +54,8 @@ At tilt +-1 the target is atan(sin el) = 0.698, so el = +-57 deg.
   pitch = clamp(E - h, +-1.2217 rad = 70 deg).
 
 ## Mod write set (recommended)
+(Dead Aim uses only the tilt override below, st+0x1D0 bit 2 and st+0x1E4: `ask_tilt`, src/parts/camera.ipp. It
+does not patch SIG.)
 On level load, scan the level's sdata (0x1A0000-0x1C0000) for the 9 floats
 [1,1,0.075,0.02,0.01,0.030543264,0.6981318,0.2,1.5]. Each v2 level has exactly one copy. L00 0x1B144C, L01 0x1B1B5C,
 L02 0x1B2BCC ... (the eye springs are always at SIG+0x3C). Save the originals, then patch:
@@ -70,7 +73,8 @@ the eye takes that elevation in the same tick (with its own push), and build_vie
 Restore SIG on mod disable. Pitch is monotonic in T, so drive T relatively from mouse/gyro (T += k*dy).
 
 ## Without the constant patch
-Writing the state directly (rotate st+0x160 and st+0x170 to the target elevation, zero st+0x184, st+0x00 = st+0xB0 + st+0x160,
-tilt = angle/0.698) bypasses the caps, but collision is only applied to the goal in the next tick. Overwriting st+0x170 after the
-tick puts the eye back into a floor the game had just pushed it out of. You would have to copy the *game's* post-tick goal elevation
-into st+0x170 (2 ticks of latency) and still fight the 0.0305 cap with the tilt. That works, but the patch is cleaner.
+Writing the state directly (rotate st+0x160 and st+0x170 to the target elevation, zero st+0x184, st+0x00 = st+0xB0 +
+st+0x160, tilt = angle/0.698) bypasses the caps, but collision is only applied to the goal in the next tick.
+Overwriting st+0x170 after the tick puts the eye back into a floor the game had just pushed it out of. A mod would
+have to copy the *game's* post-tick goal elevation into st+0x170 (2 ticks of latency) and still fight the 0.0305 cap
+with the tilt. That works, but the patch is cleaner.
