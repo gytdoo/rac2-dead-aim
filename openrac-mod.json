@@ -2,7 +2,7 @@
   "format": 2,
   "id": "rac2-dead-aim",
   "name": "Dead Aim",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "author": "gytdoo",
   "description": "Deadlocked-style controls and camera for Going Commando: lock-strafe, remappable buttons, a free camera for the stick, mouse and gyro, aiming on the move, each weapon's own crosshair, aim assist, Auto Gadgets and a menu in the game's own look. Settings: Pause > Options > Dead Aim.",
   "license": "GPL-3.0-or-later",
@@ -15,7 +15,7 @@
       "pal"
     ]
   },
-  "hooks": ["rac2.camera.follow.read_stick", "rac2.player.update", "rac2.weapon.take_ammo"],
+  "hooks": ["rac2.camera.follow.read_stick", "rac2.player.update", "rac2.player.approach_speed", "rac2.weapon.take_ammo"],
   "multiplayer": "input",
   "load": { "after": ["rac2-contextual-wrench", "steam-deck-pack"] },
   "settings": [
@@ -717,7 +717,7 @@
           "name": "On"
         }
       ],
-      "description": "The Modern and Hybrid styles. Standard: the Lancer, Chopper, Minirocket Tube, Plasma Coil, Bomb Glove and Gravity Bomb (and their upgrades) lock on to a target near the crosshair, as the game shipped. On: the Lancer and the Chopper (and their upgrades) keep that lock in first person too, where the game drops it. Off: none of them lock on, and every shot goes where the crosshair is. Weapons that find their own targets by design (a Seeker Gun's rocket, the RYNO II, the Sheepinator) are left alone."
+      "description": "The Modern and Hybrid styles. Standard: the Lancer, Chopper, Minirocket Tube, Plasma Coil, Bomb Glove, Gravity Bomb (and their upgrades) and RYNO II lock on to a target near the crosshair, as the game shipped. On: the Lancer and the Chopper (and their upgrades) keep that lock in first person too, where the game drops it. Off: none of them lock on, and every shot goes where the crosshair is. Weapons that find their own targets by design (a Seeker Gun's rocket, the Sheepinator) are left alone."
     }
   ]
 }

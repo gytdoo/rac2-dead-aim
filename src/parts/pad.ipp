@@ -7,11 +7,19 @@
 // he has stopped a moment: a quick swap through the wrench is no cut to the game's and back. A turret
 // mounted or a thrown bot steered is aiming: Modern's there (its aim, its camera), however he came to it.
 constexpr int kHybridLetGo = 12;  // ticks
+constexpr float kHybridPointOff = 0.05f;          // units across: the game's look point that far off him keeps the boom
+constexpr int kHybridPointMost = 8 * kHybridLetGo;  // ticks unwanted, at most, that it keeps it for
 // Nor while the boom is in close (a wall at his back, a ledge under the view): the game's camera, given the view
 // there, swings round toward its own place behind him, and from so near him its steps are wide ones. Aim let go
 // in a heli glide by a ledge, it was given the view 0.34 from him and turned it 13 degrees in a tick; held until
 // the boom was out at 1.5, 3 at most, as it turns at its own length.
 constexpr float kHybridBackFrom = 1.5f;
+// Nor while it is still on its way out from there (an ease out under way), short of kHybridBackOut: given the view on its
+// way out, the game's camera met what had kept the boom in still at his side, and from so near him its look point went to
+// and fro across him each tick. Let go as the boom came out past 1.5 at Barlow's group fight, the view rocked 7 to 12
+// degrees a tick for a tenth of a second, hyb-6407 12/3; in 0.4.2 too. Let go at 3, its point stayed on him. Held at
+// most as long again as the wait, from when it came out past 1.5.
+constexpr float kHybridBackOut = 3.0f;
 // Nor while the boom still eases off a picture of its own (a look steeper than it stands, Aim's first person let go; a
 // picture just taken): the game's camera draws only its own, 70 degrees up or down at most, and given the view halfway
 // through, the view jumped to it, 9.4 degrees in a tick (runs/steep_hand.py down). Nor while he goes fast for the boom's
@@ -20,9 +28,18 @@ constexpr float kHybridBackFrom = 1.5f;
 // at 1.53, it turned 12.6 degrees in a tick (wide-1738/21/0). Held while his step across would turn it over 4 degrees,
 // and the eases at most as long again as the wait.
 constexpr float kHybridBackStep = 0.07f;  // (the tangent of 4 degrees)
+// Nor while the boom's last sweep found well less room than the boom is long: something has come up behind him that the
+// boom has not followed in yet, or is easing in to. Given the view there, the game's camera met the same thing in its
+// first tick and came in at once. On Oozla's walkway, something a quarter unit behind him for five ticks as he came out
+// of a jump, the boom on its way in from 5.9 (4.7 that tick): the game's eye 1.8 u nearer and the view 5 degrees round in
+// the tick it was given, soak3 9480 14/11. Held as the eases are, at most as long again as the wait.
+// (Nor in the tick the boom itself came in by as much, at once, a bank's face come between as the view turned: the
+// boom's step in and the game's camera's own first step were one picture, 2.3 u and 6.7 degrees, 0.6 off the boom's
+// line, on Oozla as he landed from a jump: soak8 10227 6/11. In 0.4.2 too. Given the view a tick on.)
+constexpr float kHybridTouched = 0.5f;  // units
 void hybrid_pad(strafe::Gate gate, bool strafing, bool aiming) {
     if (s.style != Style::Hybrid) {
-        s.hybrid_off_for = 0;
+        s.hybrid_off_for = s.hybrid_out_from = 0;
         return;
     }
     const auto memory = s.mod->memory();
@@ -49,6 +66,9 @@ void hybrid_pad(strafe::Gate gate, bool strafing, bool aiming) {
     // the boom's steepest, and gave it back a tick into its ease: the view turned 40 degrees in a tick, wide-2518 5/11.)
     const bool shown = s.modern && s.boom_owned && s.camera_here;
     const bool close = shown && s.boom_length < kHybridBackFrom;
+    if (close || wanted) s.hybrid_out_from = s.hybrid_off_for;
+    const bool coming_out = shown && s.boom_speed > 0.0f && s.boom_length < kHybridBackOut
+                            && s.hybrid_off_for - s.hybrid_out_from < 2 * kHybridLetGo;
     const bool easing = shown && (s.steeper_ease > 0 || s.take_ease > 0) && s.hybrid_off_for < 3 * kHybridLetGo;
     const V3 up = s.view_up, step = s.hero_step;
     const V3 across = vec::sub(step, vec::mul(up, vec::dot(step, up)));
@@ -58,9 +78,29 @@ void hybrid_pad(strafe::Gate gate, bool strafing, bool aiming) {
     // top of him, 39 degrees in a tick, a Charge Boots dash off a ledge on Endako, up-4825 26/13.)
     const float reach = s.boom_length * std::cos(s.boom_lift);
     const bool quick = shown && length(across) > kHybridBackStep * g_tick * reach;
-    const bool modern = wanted || (s.modern && (s.hybrid_off_for < kHybridLetGo || close || easing || quick));
+    const bool touched = shown && (s.last_want < s.boom_length - kHybridTouched || s.boom_in_step > kHybridTouched)
+                         && s.hybrid_off_for < 3 * kHybridLetGo;
+    const bool held = s.hybrid_off_for < kHybridLetGo || close || coming_out || easing || quick || touched;
+    // (Nor while the game's own look point is off him (game_point_off): given its view then, the picture turned to that
+    // point at once. Let go at the top of a thruster's high jump, the point 0.66 off him across, the view turned 29.5
+    // degrees in a tick, and 28 back three ticks on as the glide set the point on him again, hunt-air2-14286 3/13; in
+    // 0.4.2 too. Kept until the point is on him, a second and a half at most from when nothing else keeps it.)
+    const bool lagging = s.modern && !held && shown && s.hybrid_off_for - s.hybrid_lag_from < kHybridPointMost
+                         && game_point_off(*s.mod, memory) > kHybridPointOff;
+    if (!lagging) s.hybrid_lag_from = s.hybrid_off_for;
+    const bool modern = wanted || (s.modern && (held || lagging));
     if (modern != s.modern) {
-        if (!modern && s.boom_owned) give_length_back(*s.mod, memory);
+        if (!modern) {
+            auto& given = s.hybrid_given;
+            given = {};
+            // (Kept for hybrid_take_back where he is in the air, not on a surface yet: the boots may take him this tick.)
+            if (memory.read<std::uint8_t>(kHeroWallWalk) == 0) {
+                given.frame = static_cast<long long>(s.frame_no);
+                given.owned = s.boom_owned, given.stick = s.stick_owned, given.stick_x = s.stick_x_owned;
+                given.take = s.take_picture, given.assist = s.assist;
+            }
+            if (s.boom_owned) given.shortfall = give_length_back(*s.mod, memory);
+        }
         set_modern(modern);
         if (!modern) s.stick_owned = false, s.stick_x_owned = true;  // (the stick's y the game's from this report)
         else if (s.stick_x_owned) s.stick_owned = true;  // (and the whole of it the mod's: the turn goes on without a tick's stop)
@@ -71,13 +111,37 @@ void hybrid_pad(strafe::Gate gate, bool strafing, bool aiming) {
     }
 }
 
+// Hybrid's let-go in this tick's report undone where the Gravity Boots took him in his update since (hero_update_hook,
+// before the camera's tick): the game's look point, held back under him in the air, is set anew from the surface by its
+// camera as it takes the view (game_point_off), and the picture turned with it. Let go in the very tick the boots took
+// him in a double jump onto Oozla's walkway, the point 2.5 under him went 1.23 aside: 26 degrees in a tick, hunt-air2-14306
+// 6/6 (PAL); in 0.4.2 too. The boom goes on as before; the next report lets go once the point is on him.
+void hybrid_take_back(const openrac::Memory& memory) {
+    auto& given = s.hybrid_given;
+    if (given.frame != static_cast<long long>(s.frame_no)) return;
+    given.frame = -10;
+    if (s.modern || s.style != Style::Hybrid || memory.read<std::uint8_t>(kHeroWallWalk) == 0) return;
+    s.modern = true;
+    s.boom_owned = given.owned, s.stick_owned = given.stick, s.stick_x_owned = given.stick_x;
+    s.take_picture = given.take, s.assist = given.assist;
+    put_shortfall(*s.mod, memory, given.shortfall);
+    // (The report's right stick went to the game with the let-go: its camera's read of it in this tick is put at rest,
+    // as the boom's stick (hybrid_turn_after). Left the game's, the boom took the game's picture afresh as for a view
+    // come back with the stick pushed, and let go the next tick all the same.)
+    s.stick_live = false;
+    s.hybrid_taken_back = static_cast<long long>(s.frame_no);
+}
+
 // The states a jump starts from when Jump is pressed (hero_try_start_move_from_buffer's callers,
 // rac2-decomp decider.c:326, 399, 773, 1619): standing (0), walking (2, 0x2E, 0x70), 0x3D, and falling
 // or landing (6, 0x2C); and the landing of a long jump (3), which his update can leave for a stand and
 // take the jump from in the one tick: a Jump pressed a moment before he landed, his gun firing, was the
-// strafing flip (hyb-1904/10/5).
+// strafing flip (hyb-1904/10/5). So too the hit a steered Visibomb or bot ends in (0x16) and the hurt where he stands
+// (0x8C, kHurtState): left for a stand, the jump held ready taken in that same update. Strafe and Jump held through a
+// Visibomb's flight, the stick full, it was the strafing flip as the flight ended, soak11 10752 3/1. In 0.4.2 too.
 bool jump_starts_from(std::int32_t state) {
-    return state == 0 || state == 2 || state == 3 || state == 0x2E || state == 0x70 || state == 0x3D || state == 6 || state == 0x2C;
+    return state == 0 || state == 2 || state == 3 || state == 0x2E || state == 0x70 || state == 0x3D || state == 6 || state == 0x2C
+           || state == 0x16 || state == kHurtState;
 }
 
 // A turret's left stick, where the mod aims the turret (Classic leaves it the game's): off, the right

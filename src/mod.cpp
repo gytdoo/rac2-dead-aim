@@ -26,7 +26,7 @@
 #include "controls.hpp"
 
 // The mod's version: the one it declares (OPENRAC_MOD_CPP, below) and the one its page's header shows.
-#define DEAD_AIM_VERSION "0.4.2"
+#define DEAD_AIM_VERSION "0.4.3"
 
 #include "pad_models.hpp"
 #include "hero_model.hpp"
@@ -132,8 +132,10 @@ void load(openrac::Mod& mod) {
     if (mod.hook_entry<openrac::rac2::FollowCamera_ReadStick>() != nullptr) try {
         mod.hook<openrac::rac2::FollowCamera_ReadStick>([](auto original, std::uint32_t camera, std::uint32_t turn, std::uint32_t tilt) {
             original(camera, turn, tilt);
-            hybrid_turn_after(turn);
+            hybrid_turn_after(turn, tilt);
             missile_over(camera, turn, tilt);
+            record_swapped(camera, turn, tilt);
+            first_person_out(camera);
             view_hook_after(camera);
             port_look_after(camera);
         });
@@ -147,6 +149,15 @@ void load(openrac::Mod& mod) {
         g_target_hook = true;
     } catch (const openrac::Error&) {
         // (No hook after all: Auto Target stays the game's.)
+    }
+    // A strafer on a Gravity Boots surface: his way leveled where the game is about to take it (level_strafe_way).
+    if (mod.hook_entry<openrac::rac2::Hero_ApproachSpeed>() != nullptr) try {
+        mod.hook<openrac::rac2::Hero_ApproachSpeed>([](auto original, float up, float down) {
+            original(up, down);
+            level_strafe_way(s.mod->memory());
+        });
+    } catch (const openrac::Error&) {
+        // (No hook after all: the game's own way there.)
     }
     // Auto Target: On hands the Chopper's family its first-person lock as the round is spent.
     if (mod.hook_entry<openrac::rac2::Weapon_TakeAmmo>() != nullptr) try {

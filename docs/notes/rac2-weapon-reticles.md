@@ -224,6 +224,8 @@ The weapon table settles it: row 28 = class 3146 (Coil), row 62 = 1482 (Storm). 
 - **No center reticle in any mode.** Every tick: SelectBestTargetInCone(gun pos, +0x760, 25 x 25 deg, up
   to 32 targets, 48 u) (:156); if hero+0x1450 == 0, one marker per target (:162-176), type 38, 0xFF0FFF0F,
   distance scale. **Already in 3rd person**, following the mod's +0x760. Verdict: **dynamic, leave alone.** H.
+  (Built since, 0.4.3: with Auto Target Off, where nothing is marked and the rockets go to the crosshair, the mod
+  gives it the rocket tubes' scope, type 39 at 1.25, red while +0x00 counts down: src/parts/aim.ipp.)
 
 ### 3.10 Tesla Claw (item 18; 177)
 - tesla_claw_update v1 0x392530 / v2 0x393960 (L00_00392530.c:48-). Gate (:64-67): **hero state == 1** (it never

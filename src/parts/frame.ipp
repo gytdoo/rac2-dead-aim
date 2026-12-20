@@ -48,6 +48,18 @@ void camera_behind_look(const openrac::Mod& mod, const openrac::Memory& memory, 
     const V3 look = fr.to_local(read_v3(memory, kHeroFirstPersonAim)), orbit = fr.to_local(read_v3(memory, state + kStateOrbits[1]));
     if (look.x * look.x + look.y * look.y < 1e-4f || orbit.x * orbit.x + orbit.y * orbit.y < 1e-4f) return;
     turn_camera(memory, camera, wrap_pi(std::atan2(-look.y, -look.x) - std::atan2(orbit.y, orbit.x)));
+    // The Visibomb Gun in hand: the camera itself at his eyes along the look too. Its shot ends first person, and the
+    // missile's camera (cam_follow_create, L00_0038F178) blends in from the follow camera: from behind him at its
+    // length, Ratchet in the picture for two frames, then down to the ground (Aim Movement on; off, from the game's own
+    // aim's camera at his eyes, as the game shipped: the user's playtest of 0.4.3, 2026-12-19; in 0.4.2 too). Its
+    // springs put it back behind him in the tick after any other end of first person, under the boom's.
+    const gaddr in_hand = memory.read<gaddr>(kHeroHand);
+    if (!in_ram(in_hand) || memory.read<std::int16_t>(in_hand + kMobyClass) != kVisibombGunClass) return;
+    const V3 aim = unit(read_v3(memory, kHeroFirstPersonAim), {0, 0, 0}), fwd = unit(read_v3(memory, camera), {0, 0, 0});
+    if (length(aim) < 0.5f || length(fwd) < 0.5f) return;
+    for (gaddr row = 0; row < 0x30; row += 0x10) write_v3(memory, camera + row, carry_turn(read_v3(memory, camera + row), fwd, aim));
+    const float eye = memory.read<float>(kHeroFirstPersonEye);
+    write_v3(memory, camera + kCamEye, vec::add(read_v3(memory, kHeroPosition), vec::mul(first_person_up(memory), eye > 0.5f && eye < 3.0f ? eye : 1.5f)));
 }
 
 // First person: his body turned after the look as strafing turns it, its turn carried on from tick to tick. The
@@ -58,6 +70,7 @@ void body_after_look(const openrac::Memory& memory) {
     memory.write<float>(kHeroStrafeTurn, memory.read<float>(kHeroTurnCarry));
 }
 
+constexpr float kCloseArm = 1.3f;  // the boom's length as first person ends
 // Out of first person: the boom put behind him along the view, close, easing out (in the frame of
 // the camera's up, a planetoid's too).
 // The up the look was last turned by (first_person_carry, the tick before), not the camera's now: the
@@ -69,7 +82,8 @@ void boom_behind_view(const openrac::Mod& mod, const openrac::Memory& memory) {
     memory.write<std::int32_t>(kHeroAimMode, 0);
     memory.write<float>(kHeroGunAway, 0.0f);
     const V3 now = camera_up(mod, memory);
-    const bool carried = memory.read<std::uint8_t>(kHeroGravityMode) != 0 && std::fabs(length(s.fp_up) - 1.0f) < 1e-3f;
+    // (Under the world's gravity too: easing back to straight up off a Gravity Boots surface, the look is carried by it.)
+    const bool carried = std::fabs(length(s.fp_up) - 1.0f) < 1e-3f;
     const Frame fr = frame_about(carried && vec::dot(s.fp_up, now) >= kCarryMost ? s.fp_up : now);
     const V3 back = fr.to_local(vec::mul(v, -1.0f));
     const float h = std::sqrt(back.x * back.x + back.y * back.y);
@@ -87,7 +101,7 @@ void boom_behind_view(const openrac::Mod& mod, const openrac::Memory& memory) {
     s.take_ease = 0;
     s.take_shift_new = false;
     s.take_step = s.over_shown = 0.0f;
-    s.boom_length = 1.3f;
+    s.boom_length = kCloseArm;
     s.boom_speed = s.boom_in_step = 0.0f;
     s.boom_out = ticks_for(kBoomOutTicks);  // (looking up, the ground behind lets it out a little at a time: it stopped, and went on a second later)
     eye_at(kCloseEye);  // (from the height his eyes were at, not over his head)
@@ -147,6 +161,41 @@ void menu_over(const openrac::Mod& mod, const openrac::Memory& memory) {
     memory.write<std::int32_t>(toggle, s.fp_active ? 1 : 0);
 }
 
+// Out of Aim's first person by the game itself (hurt where he stands), within the camera's own tick: the picture of
+// that tick is its follow camera's, before the boom is put close behind the look at the tick's end (aim_move_tick).
+// Kept behind the look all the while (camera_behind_look), that camera is still at its own length and height, 10
+// away under a boss's: its arm and the point it hangs from are put where the boom's will be (boom_behind_view) and
+// its view given whole along the look, so the tick is all but the boom's first. (Left, one tick of the far picture
+// between first person and the boom: two cuts a tick apart, 9 degrees and 9.9 u, then 8.5 u back, and 87 degrees
+// each where he looked steeply down; fp_hurt.py.)
+void first_person_out(std::uint32_t camera) {
+    if (!s.fp_active || s.mod == nullptr) return;
+    const auto memory = s.mod->memory();
+    if (memory.read<std::int32_t>(kHeroState) != kHurtState) return;
+    const gaddr state = memory.read<gaddr>(camera + kCamState);
+    const V3 look = read_v3(memory, kHeroFirstPersonAim);
+    const float ll = length(look);
+    if (!in_ram(state) || ll < 0.5f) return;
+    const V3 up = camera_up(*s.mod, memory);
+    const Frame fr = frame_about(up);
+    const V3 back = fr.to_local(vec::mul(look, -1.0f / ll));
+    const float flat = std::sqrt(back.x * back.x + back.y * back.y);
+    if (flat <= 1e-3f) return;
+    const float lift = lift_looking(std::asin(std::clamp(back.z, -1.0f, 1.0f)));
+    const float out = kCloseArm * std::cos(lift) / flat;
+    const V3 arm = fr.to_world({out * back.x, out * back.y, kCloseArm * std::sin(lift)});
+    // (The game hangs its arm its own height over the point written, align_view.)
+    const V3 hang = vec::add(body_position(memory), vec::mul(up, kCloseEye - memory.read<float>(state + kStateHeight)));
+    const V3 shift = vec::sub(vec::add(hang, arm), vec::add(read_v3(memory, state + kStateAnchor), read_v3(memory, state + kStateOrbits[1])));
+    write_v3(memory, state + kStateAnchor, hang);
+    write_v3(memory, state + kStateOrbits[1], arm);
+    for (gaddr off : kStateEyes) write_v3(memory, state + off, vec::add(read_v3(memory, state + off), shift));
+    write_v3(memory, camera + kCamEye, vec::add(read_v3(memory, camera + kCamEye), shift));
+    write_v3(memory, camera + kCamViewBefore, vec::mul(look, 1.0f / ll));
+    memory.write<float>(state + kStateStartShare, 1.0f);
+    memory.write<std::int16_t>(state + kStateStartBlend, 2);
+}
+
 // Aim Movement: On. The aim button held switches to the other view: from third person to first person
 // (where the player can keep moving), or, for a player who plays in first person (the game's own
 // option on), to the Modern third-person camera and its crosshair. Let go, the view goes back,
@@ -181,9 +230,17 @@ void aim_move_tick(openrac::Mod& mod) {
         s.fp_back = 2;  // (into the player's own first person again, where there was no wait left)
         return;
     }
+    // Hurt where he stands, the game leaves first person by itself for as long (hero_is_action_allowed): Aim's first
+    // person ends with it that very tick, as it does let go, the boom close behind the look and easing out; and begins
+    // again after it with Aim still held. (Left on through it, the game's follow camera had the picture from the
+    // hit, kept behind the look at its full length (10 away under a boss's camera), and the boom's came behind the look
+    // only as Aim was let go or the gate fell, up to 40 ticks on: two cuts, 25 to 54 degrees and up to 8.6 u in a
+    // tick, soak1 seeds 9105, 9111, 9115, 9116 at Oozla's swamp monster; fp_hurt.py.)
+    const bool hurt = memory.read<std::int32_t>(kHeroState) == kHurtState;
     if (held && !s.fp_active) {
         const gaddr camera = find_camera(mod);
         if (camera == 0) return;
+        if (hurt && memory.read<std::int32_t>(toggle) == 0) return;  // (pressed in it: begun as it ends, not refused for the press)
         s.fp_saved = memory.read<std::int32_t>(toggle);
         if (s.fp_saved != 0) {
             // First person is the player's own setting: third person while held.
@@ -191,6 +248,14 @@ void aim_move_tick(openrac::Mod& mod) {
             boom_behind_view(mod, memory);
             memory.write<std::int32_t>(toggle, 0);
             s.tp_active = true;
+            return;
+        }
+        // Under a set piece's camera (a slot that makes the shot: camera_overridden) the boom stands aside, so nothing
+        // eased first person in or out: it came in a tick (6.6 to 9.4 u) and went in a tick (7.6 u, and up to 90 degrees
+        // with the view turned), where the game's own aim eases in and out (hybrid_lock_off.py). The game's own aim for
+        // this press there, as the game shipped: Aranos's prison fight, two of Snivelak's, the lifts and platforms.
+        if (camera_overridden(mod, memory)) {
+            s.fp_refused = true;
             return;
         }
         // Modern: first a short ease in, the boom along the view down into his eyes (Up Your Arsenal
@@ -211,15 +276,16 @@ void aim_move_tick(openrac::Mod& mod) {
     }
     if (!s.fp_active) return;
     no_wait();  // (and a rifle taken in hand on the way)
-    if (held) ++s.fp_wait;
-    if (held && s.fp_wait == 3 && !first_person_on(mod, memory)) {
+    const bool on = held && !hurt;
+    if (on) ++s.fp_wait;
+    if (on && s.fp_wait == 3 && !first_person_on(mod, memory)) {
         // Not taken: back, and the game's own aim for the rest of this press.
         memory.write<std::int32_t>(toggle, s.fp_saved);
         s.fp_active = false;
         s.fp_refused = true;
         return;
     }
-    if (held) return;
+    if (on) return;
     memory.write<std::int32_t>(toggle, s.fp_saved);
     s.fp_active = false;
     boom_behind_view(mod, memory);
@@ -336,7 +402,13 @@ void hybrid_turn(const openrac::Mod& mod, const openrac::Memory& memory, gaddr c
     s.hybrid_goal_set = true;
 }
 
-void hybrid_turn_after(gaddr turn) {
+void hybrid_turn_after(gaddr turn, gaddr tilt) {
+    // (A let-go undone in this tick, hybrid_take_back: the stick is the boom's, the game's camera at rest.)
+    if (s.hybrid_taken_back == static_cast<long long>(s.frame_no)) {
+        s.mod->memory().write<float>(turn, 0.0f);
+        s.mod->memory().write<float>(tilt, 0.0f);
+        return;
+    }
     if (s.stick_x_owned && deadlocked_shape(s.stick_x) != 0.0f) s.mod->memory().write<float>(turn, 0.0f);
 }
 
@@ -512,8 +584,11 @@ void frame() {
             s.boom_lift = kBotLift;
         } else {
             s.boom_lift = s.lift_before_bot;
+            // (On a planetoid the camera's up was the bot's (bot_up_to_camera): his own again at once, the view his.)
+            if (memory.read<std::uint8_t>(kHeroGravityMode) == 2) write_v3(memory, camera_slot(mod) + 0x30, hero_up(memory));
         }
     }
+    bot_up_to_camera(mod, memory);
     // (The game's own aim (Aim Movement on Standard) looks the way he faces, and he still faced the way he threw the
     // bot: Aim held on from it, or pressed as it ended, took the view round there. He faces the way the player looks.)
     if (!remote && s.remote_grace == kRemoteGrace - 1 && s.modern && !s.aim_move && camera_up(mod, memory).z > 0.95f) {
@@ -542,9 +617,13 @@ void frame() {
         && memory.read<std::int16_t>(camera + kCamType) == 0 && memory.read<std::int16_t>(camera_slot(mod) + kPhaseAboveSlot) != 0)
         memory.write<std::int16_t>(camera_slot(mod) + kPhaseAboveSlot, 0);
     const bool here = s.camera_here = mod_camera_here(mod, memory, camera);
-    // (The boom's view gone to the game's own follow camera this tick, the boom in close: that camera eased out of it.)
-    if (!here && s.boom_was_view && s.boom_wrote + 1 == s.frame_no && follow_live(mod, memory, camera)) give_begin(mod, memory, camera);
-    const bool giving = give_tick(mod, memory, camera, here || fp || aiming);
+    // (The boom's view gone to the game's own follow camera this tick, the boom in close: that camera eased out of it.
+    // So too as the game's own aim begins, Aim Movement off: its aim camera takes the view five ticks on, and until then
+    // its follow camera draws alone, from the boom's eye. A quarter unit from his head as he landed from a glide at a
+    // wall on Oozla, it looked 47 degrees round for one tick and back the next, soak4 9662 8/9. In 0.4.2 too.)
+    const bool aim_gap = here && aiming && !fp;
+    if ((!here || aim_gap) && s.boom_was_view && s.boom_wrote + 1 == s.frame_no && follow_live(mod, memory, camera)) give_begin(mod, memory, camera);
+    const bool giving = give_tick(mod, memory, camera, fp || here != aiming);
     const Turret turret = turret_now(mod, memory);
     s.in_turret = turret.moby != 0;
     s.turret_snivelak = turret.snivelak;

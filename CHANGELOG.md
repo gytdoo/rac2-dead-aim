@@ -1,5 +1,58 @@
 # Changelog
 
+## 0.4.3
+
+Fixes for what was reported on 0.4.2, and for more found in testing.
+
+Thanks to chalk3422 for finding and reporting issues.
+
+- **Bosses**: in the boss fights where the game only pulls its camera back (Oozla's two, Endako's,
+  Siberius's), Dead Aim's camera and aim stay on, as in the arenas, where they stepped aside for the
+  whole fight.
+- **Moves**: the double jump comes with Fire held on the Bomb Glove, the Decoy Glove and the
+  Synthenoids too. A strafing jump turned about in the air (jump left, double jump right) no longer
+  stops Ratchet at the landing, and on Gravity Boots surfaces and planetoids a strafing Ratchet no
+  longer slows down with the view tilted down or up. With Strafe Jump on Deadlocked, Jump held while
+  strafing through a Visibomb's flight no longer comes out as a flip.
+- **Shots on planetoids, Joba's arena drum and Gravity Boots surfaces**: every weapon's shot lands
+  on the crosshair, as the Lancer's did; the others went over or under a point far off, most in the
+  drum. On a planetoid with the crosshair over the curve, meeting nothing, the Meteor Gun's meteors
+  go to the horizon under it, where they were thrown high over it. In first person, leaving a
+  Gravity Boots surface levels the view, where it kept the surface's tilt and the camera took that
+  tilt once Aim was let go.
+- **Auto Target**: Off holds for the RYNO II too: its rockets go where the crosshair points, and it
+  now has a crosshair.
+- **Auto Gadgets**: on PAL discs, the Thermanator brought out for a pool no longer goes back unused
+  now and then.
+- **Spiderbot and Tankbot**: with OpenRAC's Low-latency mouse camera on, turning their camera with
+  the mouse no longer stutters. On planetoids their camera follows the curve under the bot, where it
+  kept Ratchet's up, tilting into the ground and turning upside down the farther the bot went, and
+  the Tankbot's shots there reach the crosshair, where most went into the ground short of it.
+- **Wrench Throw**: in first person the wrench flies at the crosshair, where with a weapon out it
+  went up to 30 degrees off, and with Wrench/Crouch on Going Commando the button no longer ducks the
+  view. On Gravity Boots surfaces with a weapon out, Fire right after the throw no longer cancels
+  it, a throw pressed in a jump no longer goes off on landing, one pressed stepping off an edge is
+  thrown on the run, and one pressed in a Charge Boots dash gives the weapon straight back. A throw
+  pressed while another is under way no longer goes off by itself a second or more later.
+- **Hybrid**: handing the camera back to the game no longer jumps the view in when something comes
+  up close behind Ratchet, swings it up to 30 degrees at the top of a Thruster high jump or as the
+  Gravity Boots catch him, or rocks it side to side as the camera moves back out from close behind
+  him.
+- **Camera**: the Modern camera no longer turns a quarter circle away when the game resets its own
+  camera under it (landing in a crouch on a lift as it starts), or jumps up in one frame when it
+  takes the view as Ratchet lands on a ledge above. With Aim Movement off, letting Aim go with the
+  camera pressed in close no longer leaves it over his head looking 70 degrees down, or under him;
+  pressing Aim at a wall no longer turns the view away for a frame; the end of a Visibomb's flight
+  no longer leaves the camera past a wall or jumps it in; and a jump toward a camera held close by a
+  wall just after Aim no longer launches Ratchet upward (the cause of the Siberius truck launch
+  fixed in 0.4.2, reached another way).
+- **Aim**: hit while aiming in first person, the view goes to the close camera in one step, where it
+  cut to the far camera first. A Visibomb fired in first person launches from the aim's view, as
+  with Aim Movement off, where it cut to a view from behind Ratchet for two frames. Where the game
+  frames a shot itself (the side-view group fights, some lifts and moving platforms), Aim with Aim
+  Movement on is the game's own aim, easing in and out as the game shipped, where it cut into first
+  person and back out in a single frame.
+
 ## 0.4.2
 
 A round of fixes and polish: every move, camera and aim setting gone through against the game as it

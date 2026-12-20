@@ -21,9 +21,13 @@
 // mod aims it. Nothing else of his update reads that byte of them, so the rest is as it was: the
 // wrench still turns him to what he swings at, he still looks at what is near, the Clank Zapper and
 // the Box Breaker still find theirs (they go through the list without it). Other weapons are not
-// touched at all: for some the search is what they do (the Zodiac's pulse, the Sheepinator's beam,
-// the RYNO II's marks), and what flies by itself (a Seeker's rocket, a Synthenoid) looks for its own
-// targets in its own update.
+// touched at all: for some the search is what they do (the Zodiac's pulse, the Sheepinator's beam),
+// and what flies by itself (a Seeker's rocket, a Synthenoid) looks for its own targets in its own
+// update. The RYNO II marks everything near his aim each tick and points each rocket at one of them
+// as it leaves; the rocket itself never looks for anything (its target is cleared as it is made:
+// rac2-decomp L00_004096B0-g8.c:285), so with nothing found every rocket leaves along his aim, and
+// straight (rockets_straight below takes out the spiral the game gives a rocket with no target, which
+// carried it 4 to 10 degrees wide of the crosshair). Left out until 0.4.3: reported on 0.4.2.
 //
 // Auto Target: Standard is the game as it shipped: nothing here runs.
 //
@@ -44,6 +48,7 @@ constexpr std::int16_t kTargetingGuns[] = {
     3146,        // Plasma Coil: its target while it is ready
     192,         // Bomb Glove: where its bomb lands
     3299, 2650,  // Gravity Bomb, Mini-Nuke: the same
+    2663,        // RYNO II: what each rocket is pointed at as it leaves (UpdateLockOnWeapon)
 };
 
 bool g_target_hook = false;  // his update is hooked (this OpenRAC has the hook point)
@@ -72,6 +77,55 @@ bool auto_target_off(const openrac::Mod& mod, const openrac::Memory& memory) {
     return false;
 }
 
+// Auto Target: Off, the RYNO II's rockets. One made with no target leaves along his aim, but in a
+// spiral: 4 to 10 degrees off it, turning about it (rac2-decomp SpawnAimedProjectile sets its state's
+// yaw so; homing_l00_shot_update_3 flies it straight with that at 0, as it does one pointed at a
+// target). With nothing found to be pointed at, every rocket went wide of the crosshair. Its spiral is
+// taken out as it is made (his update, where the gun fires, is just over; its own first update is
+// still to come), and it flies along his aim, which the mod keeps on the crosshair's point.
+constexpr std::int16_t kRynoClass = 2663, kRynoRocketClass = 3799;
+constexpr gaddr kRocketOwner = 0x0C, kRocketYaw = 0x1C;  // of its state (the moby's vars): the gun; f32 degrees
+void rockets_straight(const openrac::Mod& mod, const openrac::Memory& memory) {
+    const gaddr gun = memory.read<gaddr>(kHeroHand);
+    if (!in_ram(gun) || memory.read<std::int16_t>(gun + kMobyClass) != kRynoClass) return;
+    for (const gaddr m : moby_table(mod, memory)) {
+        if (memory.read<std::uint8_t>(m + kMobyState) >= 0x80 || memory.read<std::int16_t>(m + kMobyClass) != kRynoRocketClass) continue;
+        const gaddr state = memory.read<gaddr>(m + kMobyVars);
+        if (!in_ram(state) || memory.read<gaddr>(state + kRocketOwner) != gun) continue;
+        if (memory.read<float>(state + kRocketYaw) != 0.0f) memory.write<float>(state + kRocketYaw, 0.0f);
+    }
+}
+
+// The Minirocket Tube's and the Megarocket Cannon's rocket under the game's own gravity (a planetoid, a
+// magnet walkway). As it is made, its way is pressed flat to the ground under it (rac2-decomp
+// projectile_spawn_targeted, L00_003AB9C0-g8.c: the part of it along the up taken off), so with no
+// target it flew level round a planetoid whatever the crosshair's height: 5 units under a point 17 off
+// and 6 up. The moby's forward row still has the way it was given, his aim, which the mod keeps on the
+// crosshair's point (round the curve), until the rocket's first update, which is still to come: put
+// back into its state, with the whole speed the pressing took from it. Only where the mod aimed the
+// tick (aim_written): elsewhere the rocket is the game's. One with a target homes, and is left; one
+// made on level ground, or flying already, has the two the same.
+constexpr std::int16_t kRocketGunClass = 1487, kMegarocketGunClass = 4100, kMinirocketClass = 1498;
+constexpr gaddr kMinirocketOwner = 0x0C, kMinirocketTarget = 0x10, kMinirocketWay = 0x30;  // of its state
+constexpr gaddr kMobyForwardRow = 0xC0;
+void rockets_lifted(const openrac::Mod& mod, const openrac::Memory& memory) {
+    const gaddr gun = memory.read<gaddr>(kHeroHand);
+    if (!in_ram(gun)) return;
+    const std::int16_t gun_class = memory.read<std::int16_t>(gun + kMobyClass);
+    if (gun_class != kRocketGunClass && gun_class != kMegarocketGunClass) return;
+    for (const gaddr m : moby_table(mod, memory)) {
+        if (memory.read<std::uint8_t>(m + kMobyState) >= 0x80 || memory.read<std::int16_t>(m + kMobyClass) != kMinirocketClass) continue;
+        const gaddr state = memory.read<gaddr>(m + kMobyVars);
+        if (!in_ram(state) || memory.read<gaddr>(state + kMinirocketOwner) != gun || memory.read<gaddr>(state + kMinirocketTarget) != 0) continue;
+        const V3 row = read_v3(memory, m + kMobyForwardRow);
+        const float l = length(row);
+        if (!(l > 0.5f && l < 1.5f)) continue;
+        const V3 way = vec::mul(row, 1.0f / l);
+        if (length(vec::sub(read_v3(memory, state + kMinirocketWay), way)) < 1e-3f) continue;
+        write_v3(memory, state + kMinirocketWay, way);
+    }
+}
+
 // Strafe Jump: Deadlocked, the landing. Going Commando's walk, entered from a jump with the stick
 // more than a quarter turn from his facing, starts from no speed (hero_set_action's walk: the turn
 // round of a runner who lands with the stick behind him), strafing or not: a jump back while strafing
@@ -80,10 +134,24 @@ bool auto_target_off(const openrac::Mod& mod, const openrac::Memory& memory) {
 // back where the game has just cleared it (the walk's handler first runs the tick after).
 constexpr float kWalkEntryMost = 0.116667f;  // the walk entry's own cap, u a 60th of a second (PAL's 0.14 a tick)
 constexpr std::int32_t kWalkState = 2, kJumpGroup = 4;
-void landing_speed(const openrac::Memory& memory, std::int32_t state_before, float speed_before) {
+// And the landing after a turn in the air. Going Commando slows a strafer who goes over from one side to the other
+// (hero_update_turn_from_anim: for five ticks after the stick crosses, his speed times -0.25, or 0 rising to 0.75), and
+// counts those ticks only in the walk: a jump to the left turned to the right in the air, long on its way right by the
+// landing, came down into the slowing it had left behind and stood, 20 ticks to pick up again (reported on 0.4.2; ahead
+// and back have no such count). Landing on his way where the stick points, the counts are over.
+constexpr BootData kHeroVelocity = kHero + 0xF0;     // vec: his velocity, u a tick
+constexpr BootData kHeroSideTicks = kHero + 0x146C;  // s16, s16: ticks left of that slowing, one for each side left
+constexpr BootData kHeroStickHeading = kHero + 0x1A0;  // f32: the way the stick asks for, radians (the walk's entry reads the stick)
+void landing_speed(const openrac::Memory& memory, std::int32_t state_before, float speed_before, V3 velocity_before) {
     if (s.strafe_jump != StrafeJumpMode::Deadlocked || state_before == kWalkState || !(speed_before > 0.0f)) return;
     if (memory.read<std::int32_t>(kHeroState) != kWalkState || memory.read<std::int32_t>(kHeroGroupBefore) != kJumpGroup) return;
-    if (memory.read<std::int16_t>(kHeroStrafing) == 0 || memory.read<float>(kHeroSpeed) != 0.0f) return;
+    if (memory.read<std::int16_t>(kHeroStrafing) == 0) return;
+    const float heading = memory.read<float>(kHeroStickHeading);
+    if (velocity_before.x * std::cos(heading) + velocity_before.y * std::sin(heading) > 0.0f) {
+        memory.write<std::int16_t>(kHeroSideTicks, 0);
+        memory.write<std::int16_t>(kHeroSideTicks + 2, 0);
+    }
+    if (memory.read<float>(kHeroSpeed) != 0.0f) return;
     memory.write<float>(kHeroSpeed, std::fmin(speed_before, per_tick(kWalkEntryMost)));
 }
 
@@ -105,16 +173,28 @@ void strafing_stop(const openrac::Memory& memory) {
 // Strafe Jump: Deadlocked, the double jump while he fires. Going Commando's jump takes no second jump
 // while his gun fires (kHeroFiring), so aiming and shooting he had only the one; firing on into a
 // double jump it does allow. Deadlocked's takes it. On the update that can take the press (the game's
-// second jump comes 15 ticks into the first at the soonest, 13 on PAL; a bomb's throw, his whole body's, refuses
-// it all the same), the mark is off for it, the game's own rules for the second jump as they are.
+// second jump comes 15 ticks into the first at the soonest, 13 on PAL), the mark is off for it, the
+// game's own rules for the second jump as they are.
 // After it the mark is back, so a trigger held fires on, but where the jump took the place of the
 // firing's animation (a gun that fires with his whole body): that shot is over, and the next marks itself.
+//
+// The Bomb Glove, the Decoy Glove and the Synthenoids are thrown by his own update too, before it comes
+// to the jump (rac2-decomp ProcessHeroEquippedItemInput, L00_002C9448-g8.c:323-347): in a jump that
+// lets a glove be thrown (kHeroAirThrow, which nothing else reads), Fire held, it starts the throw and
+// puts the mark up again, so those three had no double jump while they fired (reported on 0.4.2). For
+// that update the jump lets none be thrown; the glove in his hand throws by its own count as ever
+// (its thing leaves 20 ticks into the throw; the throw's animation over his upper body, which the
+// glove ends there only where it finds the mark, ends by itself as the glove is ready again, 10
+// ticks on: read in the game, runs/glove_jump.py).
 constexpr std::int32_t kDoubleJumpState = 0xE;
 constexpr int kJumpHeldReady = 30;                 // ticks the game looks back for the press
 constexpr std::int32_t kDoubleJumpSoonest = 12;    // (PAL's, before the update: it counts the tick first)
 constexpr int kDoubleJumpTries = 5;                // (to USA's from there, and a tick or two)
+constexpr BootData kHeroAirThrow = kHero + 0x52C;  // u8: the jump he is in lets a glove be thrown (each state sets its own)
 struct FiringHidden {
     std::uint8_t mark = 0, above = 0, animation = 0;  // (mark 0: not hidden)
+    std::uint8_t air_throw = 0;                       // kHeroAirThrow as it was
+    std::int32_t state = 0;                           // his state then
 };
 std::uint8_t hero_animation(const openrac::Memory& memory) {
     const gaddr moby = memory.read<gaddr>(kHeroMoby);
@@ -129,15 +209,22 @@ FiringHidden hide_firing(const openrac::Memory& memory) {
     if (ticks < kDoubleJumpSoonest || s.jump_since >= ticks) return {};  // (the press that began this jump)
     if (!s.aim_held && memory.read<std::int16_t>(kHeroStrafing) == 0) return {};
     ++s.double_tries;
+    FiringHidden h{mark, memory.read<std::uint8_t>(kHeroFiringAbove), hero_animation(memory)};
+    h.air_throw = memory.read<std::uint8_t>(kHeroAirThrow);
+    h.state = memory.read<std::int32_t>(kHeroState);
     memory.write<std::uint8_t>(kHeroFiring, 0);
-    return {mark, memory.read<std::uint8_t>(kHeroFiringAbove), hero_animation(memory)};
+    memory.write<std::uint8_t>(kHeroAirThrow, 0);
+    return h;
 }
 // Whether the weapon in his hand is there to stay: no other asked for, no change of weapon going on.
 bool hand_settled(const openrac::Memory& memory) {
     return memory.read<std::int32_t>(kHeroHandMode) == 2 && memory.read<std::int32_t>(kHeroRequest) == 0 && memory.read<std::int32_t>(kHeroItem) != 0;
 }
 void show_firing(const openrac::Memory& memory, const FiringHidden& h) {
-    if (h.mark == 0 || memory.read<std::uint8_t>(kHeroFiring) != 0 || !hand_settled(memory)) return;  // (a change of weapon ends the firing)
+    if (h.mark == 0) return;
+    // (A new state has set its own.)
+    if (memory.read<std::int32_t>(kHeroState) == h.state) memory.write<std::uint8_t>(kHeroAirThrow, h.air_throw);
+    if (memory.read<std::uint8_t>(kHeroFiring) != 0 || !hand_settled(memory)) return;  // (a change of weapon ends the firing)
     if (h.above != 0 ? memory.read<std::uint8_t>(kHeroFiringAbove) != 0 : hero_animation(memory) == h.animation) {
         memory.write<std::uint8_t>(kHeroFiring, h.mark);
     }
@@ -153,6 +240,30 @@ void firing_mark_off(const openrac::Memory& memory) {
     memory.write<std::uint8_t>(kHeroFiringAbove, 0);
 }
 
+// On a Gravity Boots surface or a planetoid, a strafer looking down or up. There Going Commando pushes a strafer
+// along the stick's way as the camera's rows turn it, the camera's lift and all (rac2-decomp hero_l00_update_state_machine,
+// L00_002BA7D8.c:1943-1953: where his gravity is his own, hero_set_push_direction(hero + 0x1440), the whole of his
+// speed along that way; on plain ground it goes by the heading, level), and what of that goes into the surface or
+// off it is lost: ahead and back he went at the cosine of the camera's lift, a quarter of his speed looking 70
+// degrees down, sideways at all of it (reported on 0.4.2; the game's own camera looks down a little and loses a
+// little, Dead Aim's is the player's to lift). The way is leveled to his surface just before the game takes it: its
+// speed function is called right there, after the way is made and before it is used. The camera's rows are left
+// as they are: the weapons aim by them.
+constexpr BootData kHeroOwnGravity = kHero + 0x22C3;  // u8: he moves by a gravity of his own (a Gravity Boots surface, a planetoid)
+constexpr BootData kHeroPushWay = kHero + 0x1440;     // vec: the way a strafer is pushed (the stick, turned by the camera's rows)
+constexpr std::int32_t kWalkStates[] = {2, 0x2E, 0x70};  // (the one case that takes that way)
+void level_strafe_way(const openrac::Memory& memory) {
+    if (memory.read<std::uint8_t>(kHeroOwnGravity) == 0 || memory.read<std::int16_t>(kHeroStrafing) == 0) return;
+    const std::int32_t state = memory.read<std::int32_t>(kHeroState);
+    if (std::find(std::begin(kWalkStates), std::end(kWalkStates), state) == std::end(kWalkStates)) return;
+    const V3 way = read_v3(memory, kHeroPushWay), up = hero_up(memory);
+    const V3 level = vec::sub(way, vec::mul(up, vec::dot(way, up)));
+    const float whole = length(way), left = length(level);
+    // (The stick at rest, or a look straight along his up: no way to level. Nor one level already.)
+    if (!(whole > 1e-4f) || !(left > 0.05f * whole) || left > 0.9999f * whole) return;
+    write_v3(memory, kHeroPushWay, vec::mul(level, whole / left));
+}
+
 // His update, the list's creatures and crates not shown while it runs.
 template <typename Original>
 void hero_update_hook(Original original) {
@@ -165,7 +276,8 @@ void hero_update_hook(Original original) {
     const auto memory = mod.memory();
     int count = 0;
     gaddr table = 0, first = 0, end = 0;
-    if (auto_target_off(mod, memory)) {
+    const bool target_off = auto_target_off(mod, memory);
+    if (target_off) {
         const gaddr list = level0_global(mod, kTargetList);
         // (Its entries: mobys of the table, each at a record's start. Anything else: not the list.)
         table = boot_global(mod, kMobyTable);
@@ -183,6 +295,7 @@ void hero_update_hook(Original original) {
     }
     const std::int32_t state_before = memory.read<std::int32_t>(kHeroState);
     const float speed_before = memory.read<float>(kHeroSpeed);
+    const V3 velocity_before = read_v3(memory, kHeroVelocity);
     firing_mark_off(memory);
     const FiringHidden firing = hide_firing(memory);
     const CrouchUpdate crouch = crouch_before(mod, memory);
@@ -190,10 +303,13 @@ void hero_update_hook(Original original) {
     camera_object_away(mod, memory);
     const PressesHidden bot = s.bot_pad ? hide_presses(memory) : PressesHidden{};
     original();
+    hybrid_take_back(memory);  // (pad.ipp: the boots took him as Hybrid let go)
     if (memory.read<std::int32_t>(kHeroState) == kRemoteState) show_presses(memory, bot);
     crouch_after(memory, crouch);
     show_firing(memory, firing);
-    landing_speed(memory, state_before, speed_before);
+    landing_speed(memory, state_before, speed_before, velocity_before);
+    if (target_off) rockets_straight(mod, memory);
+    if (s.aim_written) rockets_lifted(mod, memory);
     if (count == 0) return;
     // Shown again: but one that went in his update (its state says so, or its record is another's
     // now), or all of them where the level's mobys are not the same any more: as the game left it.

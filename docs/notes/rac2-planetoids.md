@@ -56,14 +56,30 @@ changes there. Offsets are from the hero block at 0x189E20 (the mod's `kHero`). 
   smoothly, so over a walk round it is the turn the game gives its shots. It is used under any
   custom gravity, so crossing the game's 8-degree switch near the top does not jolt the look, and
   neither does a Gravity Boots jump on Oozla's walkway, where his own up flips 5 degrees each tick
-  (until 0.4.2 the carry used his up, and the look shook there). It runs with the Modern camera
+  (until 0.4.2 the carry used his up, and the look shook there). And under the world's gravity,
+  where that up springs back to straight over about half a second after a custom gravity ends
+  (section 3a of rac2-special-situations.md): until 0.4.3 the carry took straight up the moment
+  his gravity switched, so a tilt under 10 degrees came back in one tick and a bigger one (the
+  walkway's curve, 45) was never taken back, the look kept tilted. It runs with the Modern camera
   while the first-person option is on (or he aims), and with Hybrid while he aims. A turn of more
-  than 10 degrees in a tick (a respawn, a level, his gravity switched) is taken as it is; walking
+  than 10 degrees in a tick (a respawn, a level) is taken as it is; walking
   round a planetoid turns his up about half a degree a tick. The mod's own first-person turning
   (stick, mouse, gyro) and its hand-off into first person (`view_from_camera`) work about the same
   up the game uses.
 - **Shots go at the crosshair's point** in third person too, pitch included, as the game's first
-  person aims them. In flight the game's steering keeps them at that angle to the surface.
+  person aims them. In flight the game's steering keeps them at that angle to the surface, so each
+  is sent the way that steering carries to the point (`curved_aim`, a log spiral).
+- **Over the curve, meeting nothing** (0.4.3, `over_the_curve` in `src/parts/aim.ipp`): the
+  crosshair's point 30 units on is then out in the air past the ball's edge, and a shot turned
+  with the ground to it climbs away the whole way: a Tankbot's 12 degrees over the crosshair in
+  the picture, the Meteor Gun's meteors 9 to 12 (thrown 36 degrees up). A Tankbot's shots and a
+  lobbed weapon's throw go to the point where the view passes nearest the ball's center, its
+  horizon; looking up off the ball, out along the view (the meteors then 2 degrees under the
+  crosshair at most). Ratchet's shots still go through the point 30 units on, bowing up to 6
+  degrees over the crosshair on the way: sent to the horizon or along the view they went 8 under,
+  and in one view 25 over (left for 0.5). What is left of the Meteor Gun's rise is the game's own
+  third-person lob (3 to 5 degrees over the crosshair where it meets the ground; its first person
+  fires nearly flat, 4 to 7 under). Checked on the bench (curve_shots, tank_shot_planet).
 - **Lock-strafe in first person:** the game's L1 and L2 fire there, so in play the mod never holds
   them while the game's first person shows (the game strafes there itself).
 - **Tried and dropped:** the Modern camera brought into his eyes as a stand-in first person. It

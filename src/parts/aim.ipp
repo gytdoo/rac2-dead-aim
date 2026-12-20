@@ -69,19 +69,23 @@ void first_person_tick(const openrac::Memory& memory, float yaw, float pitch) {
 // as he walks round a planetoid: off the top its view tips toward the ground, then into space. So
 // each tick the look is turned as his up turned, as the game turns its shots in flight
 // (part_steer_effect_direction): a level look stays level.
-// Under any custom gravity, not by the game's switch to straight up within 8 degrees of it (that
-// would turn the look by those degrees at once). Carried while the first-person option is on
+// Under any gravity, the world's too (below), not by the game's switch to straight up within 8 degrees
+// of it (that would turn the look by those degrees at once). Carried while the first-person option is on
 // (through a vendor or a lift too), first person shows or he aims, where the aim is the mod's
 // (modern_aim: Modern, and Hybrid while aiming; Standard leaves the game's views as they are). A
-// turn of more than kCarryMost in a tick (a respawn, a new level, his gravity switched) is taken as
-// it is, not as his walking round.
+// turn of more than kCarryMost in a tick (a respawn, a new level) is taken as it is, not as his
+// walking round.
 // Turned as the camera's up turns, which follows his (camera_up): the up the boom keeps its tilt by, so
 // the look Aim lets go of is the boom's tilt still. Not his own: in a Gravity Boots jump between the
 // surfaces of Oozla's walkway it flips between two ways each tick, 5 degrees apart (the camera's eases
 // on smoothly), and the first person view, turned with it, shook by as much each tick.
+// (Under the world's gravity too, where the camera's up is straight up: off a Gravity Boots surface the game eases it
+// back to straight over some 40 ticks. Taken as straight up the moment its gravity went off, the up turned 45 degrees in
+// the one tick, past kCarryMost, and was not carried: first person kept the tilt the walkway had given it, and the
+// camera behind took that tilt as the player's when Aim was let go, soak18-12241 11/3. In 0.4.2 too.)
 constexpr float kCarryMost = 0.985f;  // the cosine of 10 degrees; walking a planetoid turns it ~0.5 a tick
 void first_person_carry(const openrac::Mod& mod, const openrac::Memory& memory) {
-    const V3 up = memory.read<std::uint8_t>(kHeroGravityMode) != 0 ? camera_up(mod, memory) : V3{0, 0, 1};
+    const V3 up = camera_up(mod, memory);
     const V3 was = s.fp_up;
     s.fp_up = up;
     const bool option = memory.read<std::int32_t>(boot_global(mod, kFirstPersonToggle)) != 0;
@@ -261,12 +265,55 @@ float depth_along(V3 eye, V3 f, V3 p) { return std::fmax(0.0f, vec::dot(vec::sub
 // hero (what is between the camera and him does not count) on for kAimReach, at what it meets (the
 // level or a moby) or its end. The guns aim at it (aim_frame), and a wrench tossed while strafing
 // (crouch.ipp).
-bool crosshair_point(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, V3& at) {
+bool crosshair_point(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, V3& at, V3* start = nullptr, bool* met = nullptr) {
     const V3 eye = read_v3(memory, camera + kCamEye);
     V3 f;
     if (!view_of(memory, camera, f)) return false;
     const float out = depth_along(eye, f, body_position(memory));  // (from the body the view follows: Ratchet, or a steered bot)
     const float from[3] = {eye.x + f.x * out, eye.y + f.y * out, eye.z + f.z * out};
+    const float to[3] = {from[0] + f.x * kAimReach, from[1] + f.y * kAimReach, from[2] + f.z * kAimReach};
+    LineHit hit;
+    at = {to[0], to[1], to[2]};
+    const bool on = game_line(mod, memory, from, to, hit) && hit.hit;
+    if (on) at = {hit.point[0], hit.point[1], hit.point[2]};
+    if (start) *start = {from[0], from[1], from[2]};
+    if (met) *met = on;
+    return true;
+}
+
+// On a planetoid, the view over the ball's curve meeting nothing: the point the view passes nearest the
+// center, its horizon, not 30 units on (`point` moved there; false). Turned with the ground to a point out
+// in the air past the ball's edge, a shot climbed away from the ground the whole way: a Tankbot's up to 12
+// degrees over the crosshair in the picture ("a little high"), a Meteor Gun's meteors thrown 38 to 48
+// degrees up at it ("very high"; the user's playtest of 0.4.3, 2026-12-20; tank_shot_planet.py
+// SHOT_SCREEN=1, curve_shots.py). Used for those two (aim_frame: why not Ratchet's shots). To the horizon a shot comes up onto
+// the crosshair there, and on past it round the ball under it. Looking up off the ball (the view nearest the
+// center where it begins): true, the shot out along the view, `point` kept; the turning keeps it at the angle
+// the view leaves at, where to a point up there it rose over the crosshair as far (10 degrees).
+bool over_the_curve(V3 start, V3& point, V3 center) {
+    const V3 d = vec::sub(point, start);
+    const float dd = vec::dot(d, d);
+    if (dd <= 1e-6f) return false;
+    const float k = vec::dot(vec::sub(center, start), d) / dd;
+    if (k > 0.05f && k < 1.0f) {
+        point = vec::add(start, vec::mul(d, k));
+        return false;
+    }
+    return true;
+}
+
+// The point a tossed wrench flies at (crouch.ipp): the crosshair's; in first person the middle of the
+// picture, from his eye. (The follow camera stays behind him there and does not turn with the view, gaze_of:
+// by its line the wrench flew level whatever the tilt of his look, 36 degrees off it looking 30 down, and
+// off to the side by as much as he had turned since; the game's own first-person throw goes where he looks.
+// runs/fp_throw.py.)
+bool toss_point(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, V3& at) {
+    if (!first_person_on(mod, memory)) return crosshair_point(mod, memory, camera, at);
+    const Gaze gaze = gaze_of(mod, memory, camera);
+    const float l = length(gaze.forward);
+    if (l < 1e-4f) return false;
+    const V3 f = vec::mul(gaze.forward, 1.0f / l);
+    const float from[3] = {gaze.eye.x, gaze.eye.y, gaze.eye.z};
     const float to[3] = {from[0] + f.x * kAimReach, from[1] + f.y * kAimReach, from[2] + f.z * kAimReach};
     LineHit hit;
     at = {to[0], to[1], to[2]};
@@ -281,7 +328,9 @@ bool crosshair_point(const openrac::Mod& mod, const openrac::Memory& memory, gad
 // also blink a red overlay while the crosshair rests on a target: that test runs only in the game's
 // aim mode, so the mod runs it along its own crosshair line. Weapons whose markers spawn on targets
 // (Chopper / Multi-Star, Minirocket / Megarocket) have the center reticle until they lock one, then
-// the game's lock marker; the RYNO II's markers are the game's alone. Weapons with no reticle in
+// the game's lock marker; the RYNO II's markers are the game's alone, but with Auto Target Off (nothing
+// marked, its rockets sent at the crosshair: auto_target.ipp) it has the scope, as the rocket tubes, where
+// it had no crosshair at all (the user's playtest of 0.4.3, 2026-12-19). Weapons with no reticle in
 // first person get none.
 enum class RedWhen { Cooldown, AmmoOut, BombOut };
 struct ReticleRule {
@@ -315,7 +364,10 @@ constexpr ReticleRule kReticles[] = {
     {2806, 38, 1.0f, 0x0C, RedWhen::Cooldown, false, false, 0x14, true, true},   // Multi-Star
     {1487, 39, 1.25f, 0x00, RedWhen::Cooldown, false, false, 0x10, false},  // Minirocket (targets in first person)
     {4100, 39, 1.25f, 0x1C, RedWhen::Cooldown, false, false, 0x00, false},  // Megarocket (the same)
+    // None of its own: Auto Target Off only (reticle_now). Its cooldown the f32 at its vars +0x00 (UpdateLockOnWeapon).
+    {2663, 39, 1.25f, 0x00, RedWhen::Cooldown, false, false, -1},  // RYNO II
 };
+constexpr std::int16_t kRynoGunClass = 2663;
 // The game's colors (0xAABBGGRR), at the alpha it caps every marker to (g_moby_marker_max_alpha).
 constexpr std::uint32_t kReticleGreen = 0x400FFF0Fu, kReticleRed = 0x400000FFu;
 constexpr BootData kAmmoTable{0x00139688};  // s32 an item (the boot's; PAL's 0x80 on)
@@ -441,6 +493,7 @@ const ReticleRule* reticle_now(const openrac::Memory& memory, gaddr gun) {
     if (!in_ram(gun)) return nullptr;
     const ReticleRule* rule = reticle_rule(memory.read<std::int16_t>(gun + kMobyClass));
     if (rule == nullptr) return nullptr;
+    if (rule->gun_class == kRynoGunClass && !(s.auto_target == kTargetOff && modern_style())) return nullptr;  // (the game's markers)
     if (memory.read<gaddr>(kHeroLockTarget) != 0) return nullptr;
     const gaddr vars = memory.read<gaddr>(gun + kMobyVars);
     if (rule->lock_at >= 0 && in_ram(vars)) {
@@ -540,6 +593,7 @@ void first_person_crosshair(const openrac::Mod& mod, const openrac::Memory& memo
         gadget_crosshair(mod, memory, gun);
         return;
     }
+    if (rule->gun_class == kRynoGunClass && !(s.auto_target == kTargetOff && modern_style())) return;  // (the game's markers)
     const std::int32_t state = memory.read<std::int32_t>(kHeroState);
     // (Its own aim: from the report its button is down in, the state a tick behind.)
     const bool games_aim = state == 1 || state == kAimState || (s.aim_input && !(s.fp_want && !s.fp_refused));
@@ -576,9 +630,18 @@ void no_first_person_crosshair(const openrac::Mod& mod, const openrac::Memory& m
 // along his body, steering toward an aim point (vars +0x40, his facing * 64) only when not strafing
 // (+0x36); strafing it goes straight. A target (+0x14) it homes on. A new blade with no target is
 // turned at the crosshair's point, its speed kept, and its aim point put there (`turn`; else left as thrown).
+// Under the game's own gravity its flight is turned with the ground like a shot's (guided_rocket_update:
+// part_steer_effect_direction), so there it is turned the way that carries it to the point (`curve`,
+// curved_aim): turned straight at it, it climbed away and passed 2 to 4 units over a point 12 to 17 off.
 constexpr std::int16_t kBladeClass = 2170;
+struct Curve {
+    bool on = false;  // his own gravity about a center (a planetoid) or a strip's axis
+    V3 center{0, 0, 0};
+    bool strip = false;
+};
+V3 curved_aim(V3 muzzle, V3 at, V3 center, bool strip);
 
-void aim_blades(const openrac::Mod& mod, const openrac::Memory& memory, V3 point, bool turn) {
+void aim_blades(const openrac::Mod& mod, const openrac::Memory& memory, V3 point, bool turn, const Curve& curve = {}) {
     static std::vector<gaddr> now;  // (kept, so its room is: no allocation a tick)
     now.clear();
     for (const gaddr m : moby_table(mod, memory)) {
@@ -591,9 +654,10 @@ void aim_blades(const openrac::Mod& mod, const openrac::Memory& memory, V3 point
         const V3 v = read_v3(memory, vars);
         const float speed = std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
         const V3 at = read_v3(memory, m + 0x10);
-        const V3 to{point.x - at.x, point.y - at.y, point.z - at.z};
-        const float far = std::sqrt(to.x * to.x + to.y * to.y + to.z * to.z);
-        if (speed < 1e-4f || far < 1.0f) continue;
+        if (speed < 1e-4f || length(vec::sub(point, at)) < 1.0f) continue;
+        const V3 to = curve.on ? curved_aim(at, point, curve.center, curve.strip) : vec::sub(point, at);
+        const float far = length(to);
+        if (far < 1e-3f) continue;
         write_v3(memory, vars, {to.x / far * speed, to.y / far * speed, to.z / far * speed});
         write_v3(memory, vars + 0x40, point);
     }
@@ -652,6 +716,46 @@ V3 curved_aim(V3 muzzle, V3 at, V3 center, bool strip) {
     return d;
 }
 
+// What does not fly with the ground: the Pulse Rifle's and the Vaporizer's shot (beam_spawn_moving and
+// the Vaporizer's own: 6.67 units a tick straight through the world, nothing turns it) and what fires
+// along his look rows at once (kBasisGuns: rays and beams). Aimed round the curve they went over the
+// point: a Vaporizer's shot 4 units over one 17 off on a planetoid.
+bool flies_straight(std::int16_t gun_class) {
+    constexpr std::int16_t kPulseRifleClass = 1483, kVaporizerClass = 3076;
+    return gun_class == kPulseRifleClass || gun_class == kVaporizerClass
+        || std::find(std::begin(kBasisGuns), std::end(kBasisGuns), gun_class) != std::end(kBasisGuns);
+}
+
+// A thrown or lobbed weapon under the game's own gravity. The game's throw is worked out flat, in the
+// frame of the down under him (CalculateAimedLaunchVelocity: its `normal`), and what is thrown is then
+// turned with the ground as it flies, pulled to the ground under it: over the ground it goes as it
+// would on a level one. So `p` is laid out flat about him first: as far along the ground from him as
+// it is round the curve at his feet, as far over his feet's ground as it is over the ground under
+// it. The throw to that point lands on `p`. (Measured at his feet's radius, not at the height a
+// throw flies at: with 1.5 units of that allowed for, the Gravity Bomb and the Bouncer came down
+// 1.4 to 1.7 short of a point 8 to 11 off inside Joba's drum, and the Bomb Glove's bomb 1.8 from one
+// on a planetoid; without, all within 0.9.)
+V3 laid_flat(V3 p, V3 hero, V3 up, V3 center, bool strip) {
+    V3 h = vec::sub(hero, center), v = vec::sub(p, center);
+    float along = 0.0f;
+    if (strip) {
+        along = v.z - h.z;
+        h.z = v.z = 0.0f;
+    }
+    const float r0 = length(h), r1 = length(v);
+    if (r0 < 1.0f || r1 < 1.0f) return p;
+    const V3 er = vec::mul(h, 1.0f / r0);
+    const V3 across = vec::sub(v, vec::mul(er, vec::dot(v, er)));
+    const float across_l = length(across);
+    if (across_l < 1e-4f) return p;
+    const float angle = std::atan2(across_l, vec::dot(v, er));
+    // (His up along the line from the center, or against it: inside a drum the ground is the far side.)
+    const float out = vec::dot(er, up) < 0.0f ? -1.0f : 1.0f;
+    V3 flat = vec::add(hero, vec::add(vec::mul(across, angle * r0 / across_l), vec::mul(up, out * (r1 - r0))));
+    flat.z += along;
+    return flat;
+}
+
 // The Hypnomatic's robot (a Receiver Bot) aims as Ratchet's guns do, at the crosshair's point, and
 // shows the same crosshair. Its gun (shooter_fire_shot, rac2-decomp L18_00427BE0-shot-g8.c, called
 // from hero_update_held_grab) fires flat along the bot's facing while the player drives it (its
@@ -664,7 +768,11 @@ V3 curved_aim(V3 muzzle, V3 at, V3 center, bool strip) {
 // Spider Bot, under the boom as the robot is) the same while it strafes: its shots (class 3754, two
 // barrels by turns, vars +0x00 the velocity a tick, +0x20 the bot) turned at the crosshair's point;
 // not strafing, they go the game's way, straight ahead, as the wrench's throw does. The Spiderbot has
-// no gun.
+// no gun. On a planetoid the game turns its shots with the ground as it does Ratchet's (each holds a
+// slot of the ground's turn, moby_spawn_directed, rac2-decomp 0032EB28.c: its angle to the ground
+// kept), so one sent straight at the crosshair's point kept the downward angle it set out at and went
+// into the ground short of it, 2.8 units short of one 5 off (the user's playtest of 0.4.3, 2026-12-19;
+// tank_shot_planet.py): it is sent the way the turning carries to the point (curved_aim), as Ratchet's.
 constexpr std::int16_t kRobotShotClass = 0x1263, kTankbotShotClass = 3754;
 constexpr int kRobotRingAfter = 6;
 constexpr float kRobotPictureTurn = 2.0f * kDeg;  // and turned this near it
@@ -686,8 +794,16 @@ void robot_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
     s.robot_owned = s.robot_owned >= kRobotRingAfter || (s.picture_off < kRobotPictureNear && s.picture_turn < kRobotPictureTurn)
         ? s.robot_owned + 1 : 0;
     const gaddr robot = tank ? g_bot.bot : memory.read<gaddr>(kHeroMoby);
-    V3 point;
-    if (!moby_live(memory, robot) || !crosshair_point(mod, memory, camera, point)) return;
+    V3 point, start;
+    bool met = false;
+    if (!moby_live(memory, robot) || !crosshair_point(mod, memory, camera, point, &start, &met)) return;
+    V3 center{0, 0, 0};
+    const bool planet = tank && memory.read<std::uint8_t>(kHeroGravityMode) == 2 && [&] {
+        center = read_v3(memory, kHero + 0xB0);
+        const float l = length(vec::sub(read_v3(memory, robot + 0x10), center));
+        return l > 1.0f && l < 2000.0f;
+    }();
+    const bool along_view = planet && !met && over_the_curve(start, point, center);  // (over the ball's curve)
     static std::vector<gaddr> now;  // (kept, so its room is: no allocation a tick)
     now.clear();
     for (const gaddr m : moby_table(mod, memory)) {
@@ -701,7 +817,8 @@ void robot_aim(const openrac::Mod& mod, const openrac::Memory& memory) {
         if (tank && !g_bot.strafe) continue;  // (not strafing: the game's straight shot)
         const V3 v = read_v3(memory, vars);
         const float speed = length(v);
-        const V3 to = vec::sub(point, read_v3(memory, m + 0x10));
+        const V3 to = along_view ? vec::sub(point, start)
+            : planet ? curved_aim(read_v3(memory, m + 0x10), point, center, false) : vec::sub(point, read_v3(memory, m + 0x10));
         const float far = length(to);
         if (speed < 1e-4f || far < 1.0f) continue;
         const V3 was = vec::mul(v, 1.0f / speed), way = vec::mul(to, 1.0f / far);
@@ -737,6 +854,7 @@ bool first_person_lock(const openrac::Mod& mod, const openrac::Memory& memory, g
 void aim_frame() {
     openrac::Mod& mod = *s.mod;
     const auto memory = mod.memory();
+    s.aim_written = false;
     // Standard: the game's own crosshairs and aim, untouched; and nothing out of play.
     const auto status = mod.play_status();
     if (s.stopped) return;  // (a menu over it: the lock it has goes on)
@@ -756,8 +874,9 @@ void aim_frame() {
     robot_aim(mod, memory);
     gaddr camera = 0;
     if (!aim_follow_now(mod, memory, camera)) return;
-    V3 at;
-    if (!crosshair_point(mod, memory, camera, at)) return;
+    V3 at, start;
+    bool met = false;
+    if (!crosshair_point(mod, memory, camera, at, &start, &met)) return;
     const V3 hero = read_v3(memory, kHeroPosition);
     // On a planetoid too the shot goes at the crosshair's point, its height included, as the game's
     // own first person aims it. In flight the game turns a shot with the ground's up, so it keeps its
@@ -768,10 +887,21 @@ void aim_frame() {
     const gaddr gun = memory.read<gaddr>(kHeroHand);
     if (in_ram(gun)) muzzle = read_v3(memory, gun + 0x10);
     V3 d{at.x - muzzle.x, at.y - muzzle.y, at.z - muzzle.z};
-    if (const int gravity = memory.read<std::uint8_t>(kHeroGravityMode); gravity == 1 || gravity == 2) {
-        V3 center;
-        if (gravity_center(mod, memory, gravity, center)) d = curved_aim(muzzle, at, center, gravity == 1);
+    const std::int16_t gun_class = in_ram(gun) ? memory.read<std::int16_t>(gun + kMobyClass) : 0;
+    Curve curve;
+    const int gravity = memory.read<std::uint8_t>(kHeroGravityMode);  // 0: the world's own
+    if (gravity == 1 || gravity == 2) {
+        curve.strip = gravity == 1;
+        curve.on = gravity_center(mod, memory, gravity, curve.center);
     }
+    // Over a planetoid's curve, meeting nothing: a lobbed weapon's throw to the horizon (the Meteor Gun's
+    // meteors, thrown 36 degrees up at the point 30 units on, 9 to 12 degrees over the crosshair in the picture;
+    // now 2 under at most, curve_shots.py). Not a shot: through that point it bows up to 6 degrees over the
+    // crosshair on the way, and sent to the horizon or along the view it went 8 under, once 25 over (0.5).
+    const bool curves = curve.on && !flies_straight(gun_class);
+    const bool along_view = curves && lob_of(gun_class) != nullptr && gravity == 2 && !met && over_the_curve(start, at, curve.center);
+    if (along_view) d = vec::sub(at, start);
+    else if (curves) d = curved_aim(muzzle, at, curve.center, curve.strip);
     const float dl = std::sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
     if (dl < 0.5f) return;
     // In the frame of the camera's up (a planetoid's too): no steeper than kAimPitchLimit.
@@ -779,7 +909,6 @@ void aim_frame() {
     const V3 dl_local = fr.to_local(d);
     const float yaw = std::atan2(dl_local.y, dl_local.x);
     const float lift = std::clamp(std::asin(std::clamp(dl_local.z / dl, -1.0f, 1.0f)), -kAimPitchLimit, kAimPitchLimit);
-    const std::int16_t gun_class = in_ram(gun) ? memory.read<std::int16_t>(gun + kMobyClass) : 0;
     const bool blades = gun_class == kMultiStarClass || gun_class == kChopperClass;
     const Lob* lob = lob_of(gun_class);
     // The crosshair behind him (he runs toward the camera, Lock Strafe off or let go): the shot is the
@@ -799,10 +928,11 @@ void aim_frame() {
     write_v3(memory, kHeroAimForward, fwd);
     memory.write<float>(kHeroAimYaw, std::atan2(fwd.y, fwd.x));
     memory.write<float>(kHeroAimPitch, -std::asin(std::clamp(fwd.z, -1.0f, 1.0f)));
+    s.aim_written = true;
     // A thrown or lobbed weapon: its throw through the same point.
     bool lobbing = false;
     if (in_ram(gun)) {
-        if (blades) aim_blades(mod, memory, at, true);
+        if (blades) aim_blades(mod, memory, at, true, along_view ? Curve{} : curve);
         if (std::find(std::begin(kBasisGuns), std::end(kBasisGuns), gun_class) != std::end(kBasisGuns)) {
             const V3 left = unit(vec::cross(fr.u, fwd), fr.s);
             const V3 up = vec::cross(fwd, left);
@@ -816,7 +946,20 @@ void aim_frame() {
         if (lob != nullptr && in_ram(memory.read<gaddr>(kHeroMoby))) {
             const gaddr hero_moby = memory.read<gaddr>(kHeroMoby);
             const V3 from = read_v3(memory, hero_moby + 0x10);
-            write_v3(memory, kHeroLookRow, lob_row(*lob, from, muzzle, at));
+            // Under the game's own gravity, where his up is not the world's (a planetoid, a magnet
+            // walkway's wall), the throw is worked out in his own frame, as the game works its own out,
+            // the point laid out flat about him round a curve: worked out with the world's up, a bomb
+            // fell 2 units from a point 7 off on a planetoid, 1 from one 5 off on Oozla's walkway wall.
+            const V3 up = hero_up(memory);
+            V3 row;
+            if (gravity == 0 || up.z > 0.9999f) {
+                row = lob_row(*lob, from, muzzle, at);
+            } else {
+                const Frame own = frame_about(up);
+                const V3 p = curve.on && !along_view ? laid_flat(at, from, up, curve.center, curve.strip) : at;
+                row = own.to_world(lob_row(*lob, own.to_local(from), own.to_local(muzzle), own.to_local(p)));
+            }
+            write_v3(memory, kHeroLookRow, row);
             memory.write<float>(kHeroLookRow + 12, 0.0f);
             lobbing = true;
         }

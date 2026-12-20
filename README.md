@@ -40,16 +40,16 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 | Feature | What it does |
 |---|---|
 | Modern camera | A free camera for the stick, mouse and gyro. It stays where it is pointed and is kept out of walls with a swept sphere, as in Up Your Arsenal, and like Deadlocked's it hangs from Ratchet and holds level through a jump. **Position** frames Ratchet as Deadlocked and Up Your Arsenal do (6 behind, level) or as Going Commando does (closer in, tilted down to see further ahead). The **Standard** camera style keeps the game's own camera, and **Hybrid**, the default, switches between the two: the Modern camera while Ratchet strafes or aims or steers a bot, the game's own otherwise. |
-| Aiming | Shots go where the crosshair points (running toward the camera without strafing, where Ratchet faces, as the game shipped). Each weapon shows its own reticle; **Crosshair** sets their size, or turns them off in third person (first person keeps the game's own, as it shipped) or altogether. |
+| Aiming | Shots go where the crosshair points (running toward the camera without strafing, where Ratchet faces, as the game shipped). Each weapon shows its own reticle; **Crosshair** sets their size, or turns them off in third person (first person keeps the game's own, as it shipped, and the RYNO II's with Auto Target Off) or altogether. |
 | Aim Movement | **On**: Aim becomes first person mode, with full movement (with the game's first-person option on, it switches to third person). **Off**: Going Commando's original stand-still aim. |
 | Rifle scopes | Aiming the Pulse Rifle or the Vaporizer, d-pad Up zooms in and Down zooms out. Crouch zooms in too, and R2 zooms out where it is set to Hold to Strafe, as the game shipped. The closer the view, the slower the stick turns it, as in Up Your Arsenal and Deadlocked. |
 | First Person Mode | The game's own first-person option works with the Modern and Hybrid camera styles as Dead Aim's first-person aim does: the stick at Turn Speed, the way Invert Settings has it, with the mouse and gyro. With Standard it is the game's own, but up looks up where Invert Settings has it so. |
-| Auto Target | **Standard**: the Lancer, Chopper, Minirocket Tube, Plasma Coil, Bomb Glove and Gravity Bomb, and their upgrades, lock on to a target near the crosshair, as the game shipped. **On**: the Lancer and the Chopper, and their upgrades, keep that lock in first person too, where the game drops it. **Off**: none of them lock on, and every shot goes where the crosshair points. Weapons that find their own targets by design (a Seeker Gun's rocket, the RYNO II, the Sheepinator) are left alone, and the wrench still turns Ratchet to what he swings at. |
+| Auto Target | **Standard**: the Lancer, Chopper, Minirocket Tube, Plasma Coil, Bomb Glove and Gravity Bomb, their upgrades, and the RYNO II lock on to a target near the crosshair, as the game shipped. **On**: the Lancer and the Chopper, and their upgrades, keep that lock in first person too, where the game drops it. **Off**: none of them lock on, and every shot goes where the crosshair points; the RYNO II, which has no crosshair of its own, gets the rocket launchers' one. Weapons that find their own targets by design (a Seeker Gun's rocket, the Sheepinator) are left alone, and the wrench still turns Ratchet to what he swings at. |
 | Lock-strafe | Ratchet keeps his back to the camera while a weapon is out, always, or never. |
 | Buttons | L1, L2, R1, R2 and L3 can each Jump, Fire, Crouch, Wrench, Wrench Throw, Quick Select, or Hold or Toggle the aim and the strafe: Hold to Aim and Hold to Strafe work while the button is held, Toggle switches on with a press and off with the next. |
 | Wrench/Crouch | **Deadlocked**: crouching and the wrench throw don't stop a run, so Crouch + Jump long jumps and Crouch + Square throws the wrench without stopping, running or standing; wrench throws go where Ratchet aims while strafing. **Joe Wrench** also throws it in the air, high and long jumps included. **Going Commando** is the game's own crouch. |
 | Strafe Jump | **Deadlocked**: a jump while strafing is always a jump, with the double jump after it, firing or not, as in Deadlocked. **Going Commando**: with the stick pushed sideways or backward it is a side flip or back flip, with no double jump, as the game shipped. |
-| Wrench Throw | A button of its own for the throw, L3 by default. With Wrench/Crouch on Deadlocked or Joe Wrench it throws at once wherever Crouch + Square does; with a weapon out, the wrench comes out for the throw and the weapon goes back in hand after the catch. While strafing with the Modern camera, the wrench flies at the crosshair. On Going Commando it presses the game's own crouch throw, on the ground. |
+| Wrench Throw | A button of its own for the throw, L3 by default. With Wrench/Crouch on Deadlocked or Joe Wrench it throws at once wherever Crouch + Square does; with a weapon out, the wrench comes out for the throw and the weapon goes back in hand after the catch. While strafing with the Modern camera, and in first person, the wrench flies at the crosshair. On Going Commando it presses the game's own throw, on the ground: Crouch + Square, or Square alone in first person. |
 | Gadgets | **All Auto**: Fire at a gadget's target (a Swingshot node, a Dynamo socket, something the Tractor Beam can carry, water or ice for the Thermanator, a Receiver Bot) equips and uses that gadget, then switches back to the weapon. **Auto Swing** does it for the Swingshot only, **Auto No-Swing** for every gadget but the Swingshot. **Manual** leaves gadgets as the game shipped. **D-Pad**: on foot, the d-pad equips gadgets instead of walking (Up the Dynamo, Right the Tractor Beam, Down the Swingshot, Left the Thermanator); the same direction again brings back the weapon or wrench held last. |
 | Turn speed | A slider for the stick's turning speed, 20–150%, with Deadlocked's five speeds marked on it. Holding the stick fully sideways turns faster, as in Deadlocked. With the Standard camera style it sets the game's own rotation speed. |
 | Vertical sensitivity | A slider for how fast the camera tilts against how fast it turns, shown in percent, with Deadlocked's and Up Your Arsenal's marked on it. |
@@ -59,8 +59,8 @@ Or download the ZIP from [Releases](https://github.com/gytdoo/rac2-dead-aim/rele
 | Turrets and remotes | Fire shoots turrets. With the Modern or Hybrid camera style the right stick, mouse and gyro aim them together, in place of the left stick. Fire detonates Visibombs. |
 | Spiderbot and Tankbot | A thrown bot gets the Modern camera (Modern and Hybrid styles): the stick turns it, Aim zooms in, and the bot walks where the view points; with Lock Strafe it strafes, facing the view. The Tankbot's Fire shoots (at the crosshair while strafing, straight ahead otherwise), and Crouch, Wrench and Square charge its shot; Jump, Wrench Throw and Triangle blow a bot up, and so do the Spiderbot's Fire, Crouch and Wrench. |
 | Hypnomatic robot | The robot uses the same button layout and the Modern camera: Fire shoots, Wrench and Crouch fire the beam, the strafe buttons strafe, and Triangle blows it up, as the game shipped. Its shots fly at the crosshair, it shows the same crosshair, and Aim zooms in over its shoulder while it keeps walking. |
-| Arenas and group fights | The Modern camera stays on in Maktar's and Joba's arenas, up the walls of Joba's drum too, and in the group fights where the game only pulls its camera back (Barlow's, one of Snivelak's). |
-| Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair around the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), and the camera turns with the gravity. First person stays level with the ground all the way around, where the game's own tips over. |
+| Arenas, group fights and bosses | The Modern camera stays on in Maktar's and Joba's arenas, up the walls of Joba's drum too, and wherever the game only pulls its camera back for a fight: the group fights (Barlow's, one of Snivelak's) and the boss fights (Oozla's two, Endako's, Siberius's). |
+| Curved gravity | On the Jamming Array's planetoids and in Joba's arena drum, shots land on the crosshair around the curve (the game bends a shot to follow the ground, so Dead Aim aims along that bend), a Tankbot's too. With the crosshair over a planetoid's curve, meeting nothing, a Tankbot's shots and the Meteor Gun's meteors go to the horizon under it. The camera turns with the gravity, a steered bot's too, and first person stays level with the ground all the way around, where the game's own tips over. |
 | Mouse and gyro | Uses OpenRAC's own keyboard, mouse and gyro bindings and settings. The gyro works together with the right stick, on Windows, macOS and Linux, with the controllers OpenRAC supports (tested with a DualSense on Linux). On the Steam Deck, the gyro reaches the game directly only with Steam closed; started through Steam (or with Steam running), Steam Input holds the controller, so the gyro has to be mapped to the mouse there. |
 | The menu | A page in Going Commando's own look (its font, icons and menu shapes, read from the running game) under an animated logo, with live previews of each camera and aim setting in a training room under the level's sky, and a hologram of the controller in use (a DualSense, DualShock 4 or DualShock 3, an Xbox Series or Xbox 360 pad, a Switch Pro Controller, a Steam Controller or a Steam Deck; with a keyboard and mouse, the keys that are bound and the mouse) that turns to each button as it is set while Ratchet acts out what the button does. Ratchet in the previews is the game's own, drawn as a hologram: his model from OpenRAC's data, extracted from the player's disc, and his animations read from the running game. It fills any screen shape, 4:3 to 32:9, the left stick moves through it and changes values as the game's own menus do, its button icons follow the controller in use (PlayStation, or a letter pad's: Xbox, Switch, Steam Deck), and it speaks the game's language (English, French, German, Spanish or Italian on the PAL disc). Where the game's art can't be read, the same settings show as text pages. |
 
@@ -167,11 +167,11 @@ back while swimming, at cranks, vendors and scenes, in vehicles, the Glider and 
 Clank or Giant Clank.
 
 The Modern camera steps aside wherever the game frames the shot itself: other cameras (cranks,
-turrets, scripted shots), grinding, bosses that set the camera, the Glider and Clank. In
-Maktar's and Joba's arenas and the group fights where the game only pulls its camera back (Barlow's,
-one of Snivelak's) it stays on, stepping aside only for a set piece such as Joba's moving platform
-or the side views of Aranos's prison and Snivelak's other two fights, and it stays on when Tabora's
-and Grelbin's leviathans come up.
+turrets, scripted shots), grinding, the Glider and Clank. Where the game only pulls its camera back
+for a fight it stays on: Maktar's and Joba's arenas, the group fights (Barlow's, one of Snivelak's),
+the boss fights of Oozla, Endako and Siberius, and Tabora's and Grelbin's leviathans. There it steps
+aside only for a set piece such as Joba's moving platform or the side views of Aranos's prison and
+Snivelak's other two fights.
 
 </details>
 
@@ -217,9 +217,24 @@ game's First Person Mode included), Aim, Aim Assist, the crosshairs, Auto Gadget
 Tractor Beam's, Thermanator's and Hypnomatic's targets on twelve levels, with a gun or the wrench in
 hand), the bots and turrets, the weapon wheel and the pause menu; random play with random settings,
 judged against rules of play; and random play with every option set as the game shipped, identical
-tick for tick to the game without the mod.
-It was then played by hand on the USA v1.01 disc on OpenRAC 1.2.0, with a DualSense and its gyro:
-Joba, its arena drum, and Barlow's first path with the group fight at its end.
+tick for tick to the game without the mod. It was then played by hand on the USA v1.01 disc on
+OpenRAC 1.2.0, with a DualSense and its gyro: Joba, its arena drum, and Barlow's first path with the
+group fight at its end.
+
+0.4.3's fixes were measured in the same runs, with a check added for each. The runs were then
+repeated with Dead Aim's own settings changed (Lock Strafe, the camera styles, the moves and aiming)
+and with OpenRAC's (screen shapes and field of view, frame rate, draw distance, the console fixes,
+cutscenes, keyboard and mouse), and beside each of the other Going Commando mods. It was then played
+by hand on the USA v1.01 disc on OpenRAC 1.2.0, with a DualSense and its gyro, a different mix of
+settings at each stop: Joba (Modern, Lock Strafe Always, Joe Wrench, a hoverbike race; the game's
+First Person Mode with Aim's third person; the double jump with Fire held on the Bomb Glove, Decoy
+Glove and Synthenoids; the Visibomb Gun with Aim Movement off, the wrench throw in first person, the
+RYNO II and its crosshair with Auto Target Off), all of Endako (Lock Strafe Off, Aim Movement off,
+Auto Target On, its boss included), Siberius in Standard and again in Modern (Gadgets on the D-Pad,
+the convoy), Oozla's first visit with both boss fights (Lock Strafe Off; the crosshair off in third
+person, the camera's Going Commando position, Aim Assist off), and the Jamming Array's planetoids
+(the Visibomb Gun with Aim Movement on, the Meteor Gun, the Tankbot's camera and shots all the way
+around).
 
 Not yet verified: the gyro and the menu's hologram with controllers other than the DualSense (the other
 models were checked by telling the game which controller it has), multiplayer parties, and Windows and

@@ -241,6 +241,7 @@ struct State {
     float fp_ease_from = 0;         // the boom's length when it began
     float fp_ease_speed = 0;        // how far it took the boom in the last tick (it comes to rest by that, let go)
     bool boom_owned = false;
+    bool aim_written = false;  // the last tick's end left the guns' aim on the crosshair's point (aim_frame)
     float boom_lift = 0, boom_length = 0;
     float lift_before_bot = 0;  // its lift as a bot was taken over: back with Ratchet's own camera after it
     int boom_clear = 0;
@@ -286,13 +287,25 @@ struct State {
     bool take_picture = false;
     bool boom_was_view = false;  // the boom was the view last tick
     bool boom_placed = false;    // first person has just put the boom behind him (boom_behind_view)
-    bool looking = false;        // the game's own aim begun last tick, its camera yet to come
+    long long looking_at = -10;  // the last tick the game's own aim was in its first ticks, its camera yet to come
+    bool aim_shot_over = false;  // a Visibomb's flight over, shot out of the game's own aim's view (missile_over, for boom_tick)
     int hybrid_off_for = 0;  // ticks since Hybrid last wanted the boom (hybrid_pad)
+    int hybrid_lag_from = 0;  // hybrid_off_for when the game's look point last kept the boom for nothing else (pad.ipp)
+    int hybrid_out_from = 0;  // hybrid_off_for when the boom was last in close, or wanted (pad.ipp)
+    // Hybrid's let-go in a tick's report, as things were before it, for the Gravity Boots to undo in that tick
+    // (hybrid_take_back).
+    struct HybridGiven {
+        long long frame = -10;
+        bool owned = false, stick = false, stick_x = false, take = false;
+        float assist = 0.0f, shortfall = -1.0f;  // (-1: none written)
+    } hybrid_given;
+    long long hybrid_taken_back = -10;  // the tick a let-go was undone in: its stick read the boom's (hybrid_turn_after)
     bool camera_here = false;  // plain play for the mod's camera in the last frame (mod_camera_here): else the game's own
     std::uint32_t hybrid_counted = 0;  // the last of them
     bool take_yaw_set = false;
     float take_yaw = 0.0f;
     float take_drop = 0.0f, take_lift = 0.0f, take_step = 0.0f;
+    long long taken_tick = -10;  // the tick the boom last took the game's picture (boom_tick's take_hung)
     // The picture's look turned across off his look point (radians; the game's extra yaw among it), eased away with
     // take_drop; and that turn as the boom last wrote it (boom_look).
     float take_extra = 0.0f, boom_extra = 0.0f;
@@ -306,6 +319,7 @@ struct State {
     // is still to be found.
     V3 take_seen{0, 0, 0}, take_shift{0, 0, 0};
     bool take_shift_new = false;
+    float shift_eased = 0.0f;  // (how far into Aim's ease into first person take_shift was last brought down: boom_tick)
     // Out of first person looking steeper than the boom stands: how far down (radians), and the ticks left of easing off it.
     float steeper = 0.0f;
     int steeper_ease = 0;
@@ -366,6 +380,7 @@ struct State {
     long long put_tick = -1000;        // the tick he was last found put somewhere else, whoever had the camera (a return after a death)
     bool boom_put = false;     // put somewhere else with no picture of the game's there: the boom's length that place's at once
     bool boom_put_carried = false;  // (and the picture there the boom's own, carried with him: no take of it)
+    bool boom_turned = false;  // turned to the game's way in one step this tick, its picture not taken: in at once (kTurnedIn)
     V3 roof_at[4] = {};        // where a roof let it be in each of the last kInWayTicks ticks (met: one was there)
     bool roof_met[4] = {};
     float want_ring[30] = {};  // how far what is in the way let the boom go, the last kWantHold ticks
@@ -630,7 +645,9 @@ int index_of(const char* const (&values)[N], const std::string& value, int fallb
 
 void set_modern(bool modern);
 void set_style(Style style);
-void give_length_back(const openrac::Mod& mod, const openrac::Memory& memory);  // camera.ipp
+float give_length_back(const openrac::Mod& mod, const openrac::Memory& memory);  // camera.ipp
+void put_shortfall(const openrac::Mod& mod, const openrac::Memory& memory, float shortfall);  // camera.ipp
+float game_point_off(const openrac::Mod& mod, const openrac::Memory& memory);   // camera.ipp
 
 void read_config(const openrac::Mod& mod) {
     s.lock = static_cast<Lock>(index_of(kLockValues, mod.setting<std::string>("lock_mode"), static_cast<int>(Lock::Weapon)));

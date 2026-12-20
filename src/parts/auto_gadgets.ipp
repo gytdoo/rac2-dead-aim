@@ -35,7 +35,7 @@ constexpr BootData kHeroChosen = kHero + 0x22E4;          // s32: the item chose
 constexpr BootData kMenuChoice{0x001A7398};
 constexpr ByDisc kOwned{0x001A7AF8, 0x001A7B00, 0x001A7B80};       // u8 an item: owned
 constexpr int kAutoTimeout = 100;  // ticks for the game to answer an equip (Joe's and glawks')
-constexpr int kThermanatorUp = 15;  // ticks in hand by which the Thermanator, ready, has its target if there is one
+constexpr int kThermanatorUp = 18;  // ticks in hand (the hand's count, every disc) by which the Thermanator, ready, has its target if there is one (10 to 13 seen)
 constexpr int kSwingRest = 15;     // ticks on foot with Fire up before the Swingshot goes away (glawks')
 constexpr int kMeterTicks = 180;   // the Thermanator stays out after a freeze, its meter read (Joe's 3 s)
 constexpr int kCaptureTicks = 300; // the Hypnomatic's capture: the robot's control expected within
@@ -765,16 +765,18 @@ void auto_pad(std::uint8_t* report, int size, strafe::Gate gate, bool carried) {
             if (g == Gadget::Thermanator) {
                 // Its arc from his hand: until the Thermanator is in it, from whatever the hand holds or held (the
                 // wrench's lands elsewhere), and in its first ticks there from a muzzle not yet raised. So followed, the
-                // game's own target once it has one (as the Dynamo's socket is), and given up only where the gadget, up
-                // a quarter second, has none. (Taken for a target gone, the wrench at Notak's pools came back six ticks
-                // on with nothing done.)
+                // game's own target once it has one (as the Dynamo's socket is), and given up only where the gadget, all
+                // the way up, has none. (Taken for a target gone, the wrench at Notak's pools came back six ticks on with
+                // nothing done.) The wait is in ticks of the hand's own count, unscaled: the raise takes as many ticks on
+                // a 50 Hz disc as on a 60 Hz one. (Scaled to 12 on PAL, it gave up at Notak's pool one press in eight
+                // with the game's target a tick away, at 13, 2026-12-19.)
                 bool f = false;
                 const gaddr game = in_hand ? hand_target(memory, g, &f) : 0;
                 const gaddr now = game != 0 ? game : in_hand ? 0 : thermanator_target(mod, memory, false, &f);
                 if (now != 0) {
                     a.target = now;
                     a.frozen = f;
-                } else if (in_hand && hand_state(memory) == 2 && memory.read<std::int32_t>(kHeroHandAge) >= ticks_for(kThermanatorUp)) {
+                } else if (in_hand && hand_state(memory) == 2 && memory.read<std::int32_t>(kHeroHandAge) >= kThermanatorUp) {
                     auto_cancel(memory, "its target gone");
                     break;
                 }

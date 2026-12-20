@@ -1,9 +1,10 @@
 # rac2 camera situations 2: Grelbin leviathan, Joba arena wall, tight spaces, Clank and the Glider
 
-**Status at 0.4.2.** Written before Dead Aim's first release (November 2026), about its boom then (all in
+**Status at 0.4.3.** Written before Dead Aim's first release (November 2026), about its boom then (all in
 `src/mod.cpp`). What it says of the game stands. The boom has changed since: it hangs from Ratchet himself, sweeps
-with the point mask, keeps Tabora's and Grelbin's leviathan cameras and works under custom gravity. Its fixes below
-are history; the source (`src/parts/camera.ipp`) is the authority on what the mod does now.
+with the point mask, keeps Tabora's and Grelbin's leviathan cameras (and, since 0.4.3, every override that only
+pulls the camera back for a fight: the bosses of Oozla, Endako and Siberius) and works under custom gravity. Its
+fixes below are history; the source (`src/parts/camera.ipp`) is the authority on what the mod does now.
 
 Sources:
 - [rac2-decomp](https://github.com/OpenRAC/rac2-decomp). Paths are relative to its `src/`.
@@ -99,7 +100,7 @@ Users of the slots found in C (all priority 5 unless marked):
 | Grelbin carried marker (`levels/shared/L19_00422A98-g8.c:48-71`) | the same vehicle part |
 | Aranos-prison camera zones (L14 v2 0x428430) | cuboids: distance 2, height 3 |
 | L01/L08/L09 trigger_area_effect_update (`levels/shared/L01_003D4270-unsplit.c:76-110`) | level-authored zones: every field, priority from the level |
-| group fights: class 2329, field_override_update (`levels/shared/L00_003B8420.c`, its fields `L00_003B81D0.c`; each level's program has its copy, Barlow's at 0x3E65B0) | while the hero is in the zone's cuboid (variables +0x00; -1 none, never on) and its enemy group (+0x40) has one alive: the level's values (+0x04.. into slot +0x00..; the shorts +0x1C/+0x1E into +0x18/+0x1A; the flags +0x20.. into +0x1C..; the vector +0x30 into +0x20), +0x28 on, +0x2C the slot. Read in the game (December 2026): Barlow's one live zone (cuboid 26, at the end of its first path) distance 10, height 5, flag24; Snivelak's cuboid 42 distance 7, height 5; its cuboids 41/46 and Aranos prison's 0-2 distance 10-13, the stick masked (+0x1A), steered (+0x1E) to a side view; the Aranos tutorial's eight have no cuboid. Dead Aim keeps the boom for a group fight's slot unless it gives a tilt, flag25, the stick mask or a steer (issue #2) |
+| group fights: class 2329, field_override_update (`levels/shared/L00_003B8420.c`, its fields `L00_003B81D0.c`; each level's program has its copy, Barlow's at 0x3E65B0) | while the hero is in the zone's cuboid (variables +0x00; -1 none, never on) and its enemy group (+0x40) has one alive: the level's values (+0x04.. into slot +0x00..; the shorts +0x1C/+0x1E into +0x18/+0x1A; the flags +0x20.. into +0x1C..; the vector +0x30 into +0x20), +0x28 on, +0x2C the slot. Read in the game (December 2026): Barlow's one live zone (cuboid 26, at the end of its first path) distance 10, height 5, flag24; Snivelak's cuboid 42 distance 7, height 5; its cuboids 41/46 and Aranos prison's 0-2 distance 10-13, the stick masked (+0x1A), steered (+0x1E) to a side view; the Aranos tutorial's eight have no cuboid. Dead Aim keeps the boom for a group fight's slot unless it gives a tilt, flag25, the stick mask or a steer each tick (issue #2; since 0.4.3 that is its rule for every slot, the bosses' too) |
 | others | Aranos lift, Oozla, Maktar arena, Endako boss and record, Siberius, Boldan, Smolg lifts, Damosel switch, Snivelak, Yeedil (`grep cam_alloc_override_slot`) |
 
 Detection (M on relocation; it follows the mod's own pattern):

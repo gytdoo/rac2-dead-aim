@@ -110,7 +110,7 @@ Linux.
 | Steam Deck Pack (Moritz Wallinger) | Works (0.2.2 on). It turns Steam Input's gyro and trackpad into the right stick, which the Modern camera follows; Dead Aim's mouse and gyro turning stands down. Its page takes the pause menu's row for mods, so Dead Aim's page is on the title menu, under Options. |
 | Run on Mud & Water (Christian, PAL) | Works. Both mods read the pad: mashing X runs on the mud as it does without Dead Aim. A shoulder button set to Jump does too when Dead Aim is ahead of it in the mod list; behind it, that button is the game's own jump out of the mud. |
 | Multiplayer (Keros) | 0.14.1 does not load on OpenRAC 1.2.0, with or without Dead Aim: OpenRAC refuses its menu pages (too many). |
-| Any other Going Commando mod in the index | Works. None of the others change the controls or the camera. |
+| Any other Going Commando mod in the index | Works in the check below. None of the others change the controls in play or the camera. Expanded Quick Select's L1 and R1 turn its wheel's pages while the quick select is open, where Dead Aim gives the game's buttons back (not yet tried by hand). |
 
 Dead Aim declares no conflicts: where another mod wants the same buttons or camera, Dead Aim steps
 aside, and it loads after Contextual Wrench and Fire and Steam Deck Pack so they see the pad as
@@ -120,23 +120,23 @@ OpenRAC's pause menu has two rows for mods' pages, and its own Keyboard and Mous
 one. When another mod's page takes the other (Steam Deck Pack's, or Multiplayer's should it load
 first), Dead Aim's page goes on the title menu, under Options, as text pages.
 
-This table is a record of one check, not a promise: other mods change on their own schedule.
-Dead Aim 0.4.2 was checked on 16 December 2026, on OpenRAC 1.2.0, against every Going Commando mod
-in OpenRAC's mod index, each at its newest version that day: Accessibility Pack, Ammo at the most,
-Auto Gadgets, Boldan Nanotech at any hour, Challenge Bolt Streak, Challenge Environment Bolts,
-Challenge Minigame Skip, Charge Boots, Contextual Wrench and Fire, Cutscene Manager, Difficulty,
-Ear & Tail Physics, Early Bolt Multiplier, Encore, Expanded Quick Select, HD Achievements, Item
-randomizer, Levitator Pack, MASB, Megaturret Fix, Model Swap Framework, Multiplayer, NG++, Platinum
-Weapons, Run on Mud & Water, Seeker Fix, Showroom Star Explorer, Stadia button icons, Steam Deck
-Pack and Xbox button icons. Each one but Multiplayer (which does not load, as the table says) ran
-beside Dead Aim through the same course of moves (walking, jumps, crouching, strafing, aiming,
-firing) and was compared with Dead Aim alone, tick for tick, up to the course's strafing, where Dead
-Aim alone varies by a hair from run to run. Only Contextual
-Wrench and Fire changed anything, on L2 and R2 as it should; with Steam Deck Pack, Ratchet's place
-and the view differed by a thousandth at most, as Dead Aim leaves the turning to it. Challenge
-Bolt Streak, Challenge Environment Bolts, Challenge Minigame Skip and Charge Boots publish Windows
-builds only: they were built from their source for the check. A mod that stops getting on with
-Dead Aim is worth [an issue](https://github.com/gytdoo/rac2-dead-aim/issues).
+This table is a record of one check, not a promise: other mods change on their own schedule. Dead
+Aim 0.4.3 was checked on 20 December 2026, on OpenRAC 1.2.0, against every Going Commando mod in
+OpenRAC's mod index, each at its newest version that day (Expanded Quick Select's 2.1.1 from its own
+page, ahead of the index): Accessibility Pack, Ammo at the most, Auto Gadgets, Boldan Nanotech at
+any hour, Challenge Bolt Streak, Challenge Environment Bolts, Challenge Minigame Skip, Charge Boots,
+Contextual Wrench and Fire, Cutscene Manager, Difficulty, Ear & Tail Physics, Early Bolt Multiplier,
+Encore, Expanded Quick Select, HD Achievements, Item randomizer, Levitator Pack, MASB, Megaturret
+Fix, Model Swap Framework, Multiplayer, NG++, Platinum Weapons, Run on Mud & Water, Seeker Fix,
+Showroom Star Explorer, Stadia button icons, Steam Deck Pack and Xbox button icons. Each one but
+Multiplayer (which does not load, as the table says) ran beside Dead Aim through the same course of
+moves (walking, jumps, crouching, strafing, aiming, firing) and was compared with Dead Aim alone,
+tick for tick, up to the course's strafing, where Dead Aim alone varies by a hair from run to run.
+Only Contextual Wrench and Fire changed anything, on L2 and R2 as it should; with Steam Deck Pack,
+Ratchet's place and the view differed by a thousandth at most, as Dead Aim leaves the turning to it.
+Challenge Bolt Streak, Challenge Environment Bolts, Challenge Minigame Skip and Charge Boots publish
+Windows builds only: they were built from their source for the check. A mod that stops getting on
+with Dead Aim is worth [an issue](https://github.com/gytdoo/rac2-dead-aim/issues).
 
 ## Multiplayer
 

@@ -57,8 +57,13 @@ struct Toss {
     int square_ago = 1000;     // ticks since one went (throw_steps)
     bool circle_was = true;    // Fire's Circle last report
     strafe::OnePress throw_button;  // the Throw action's presses
+    bool throw_down = false;   // a Throw input down last report
+    bool swung_held = false;   // a swing asked with it down since its press: the Throw waiting is dropped as it is let go
     int game_throw = 0;        // the game's own throw being pressed for it: reports into it (0 none)
     bool game_threw = false;   // ... its throw seen begun (game_throw_buttons)
+    bool game_own = false;     // ... pressed for a press made on a Gravity Boots surface (crouch_pad)
+    bool game_first = false;   // ... pressed in first person: Square alone, as the game throws there
+    int game_keeps = 0;        // ... its reports so far with Fire kept from the game: till the wrench has left his hand
     bool cross_was = false;    // Jump last report
     bool jump_held = false;    // Jump held on since before that throw, which keeps it from the game
     ThrowStep step = ThrowStep::None;
@@ -69,6 +74,7 @@ struct Toss {
     std::int32_t menu_before = 0;  // the menu's choice then: Fire's item after the wrench
     bool at_aim = false;           // asked while strafing: thrown at the crosshair's point
     bool game_thrown = false;      // GameThrow: the game's wrench seen away
+    bool game_in = false;          // ... the game seen in its throw (kGameThrowState) at all
     bool game_away = false;        // the game's own throw going on (kGameThrowState): its wrench seen away in it
     bool game_caught = false;      // ... and caught, the throw not yet over (throw_steps)
 };
@@ -98,7 +104,15 @@ void as_held(const openrac::Memory& memory, std::uint8_t buttons) {
 // is let go; and where a Jump still waits to be taken (he crouches: the game takes one up to
 // 9 polls old, and with the stick aside or back up to 17) the throw waits for it, its Crouch would make a
 // flip of that jump. The buttons given back so, 0 none.
+// In first person the game's throw is Square alone, from whatever state he is in (rac2-decomp
+// L00_002C42E0-state-g8.c:876; a weapon in hand, the wrench comes out for it first): no Crouch is held for it
+// there, and his Jump stays his. (Crouched for it, the view ducked to half his height with every Throw press;
+// and looking down, the wrench back off the ground and thrown again by a Square still fresh, that crouch
+// went on, and a Jump a second after the press was its high jump: the random player on the Jamming Array's
+// planetoids, mk26 seed 10 5/23; runs/fp_throw.py.)
+bool first_person_on(const openrac::Mod& mod, const openrac::Memory& memory);  // aim.ipp
 constexpr int kGameThrowReports = 12, kGameThrowSquareFrom = 3, kGameThrowSquareTo = 7, kJumpWaits = 10, kFlipWaits = 18;
+constexpr int kGameThrowKeeps = 45;  // (the wrench leaves his hand some 25 ticks after the press, a gun in hand before)
 // Whether no Jump waits to be taken. (Strafing, the game reads the way from his strafe's (hero_classify_input_direction),
 // which stays as the stick last had it: pulled back in a slam and let go, it still said back as he landed, the longer
 // wait was the game's, and the throw's Crouch made a flip of a Jump 12 polls old, cls-1709/25/11.)
@@ -107,19 +121,52 @@ bool jump_taken(const openrac::Memory& memory, const std::uint8_t* report, int s
         || (memory.read<std::int16_t>(kHeroStrafing) != 0 && memory.read<std::uint8_t>(kHeroStrafeWay) != 2);
     return s.jump_since >= (aside ? kFlipWaits : kJumpWaits);
 }
+bool wall_without_toss(const openrac::Memory& memory);  // below
 std::uint8_t game_throw_buttons(const openrac::Memory& memory, std::uint8_t* report, int size, std::int32_t group) {
     if (size < 2) return 0;
     const bool cross = strafe::held(report[strafe::kButtonsHigh], strafe::kCross);
     g_toss.cross_was = cross;
     if (!cross) g_toss.jump_held = false;
     if (group == 2 || group == 4 || group == kGlideGroup) g_toss.game_throw = 0;
+    // (Nor on once he is off the Gravity Boots surface it was pressed for, its Square not yet given: the press made there
+    // is asked again, a toss of the mod's on the ground he has come to. Begun the tick he ran off the lip of Oozla's
+    // walkway, its Crouch held on through the short drop below (a run still, for the game: no air group), the game's throw
+    // crouched him as he landed and he threw from there, stopped where the mod's toss runs on: a Throw pressed as a weapon
+    // came out, hunt-air-14029 9/6, 14017 0/3, 14018 8/6, in 0.4.2 too.)
+    if (g_toss.game_own && g_toss.game_throw > 1 && g_toss.game_throw - 1 < kGameThrowSquareFrom && !g_toss.game_threw
+        && memory.read<std::int32_t>(kHeroState) != kGameThrowState && !wall_without_toss(memory)) {
+        g_toss.game_throw = 0;
+        if (g_toss.step == ThrowStep::GameThrow && !g_toss.game_thrown) {
+            g_toss.step = ThrowStep::None;
+            g_toss.before = 0;
+        }
+        g_toss.throw_button.ask();
+    }
+    if (g_toss.game_throw <= 0) g_toss.game_own = false;
     // (Nor on once the throw it pressed for is over: cut short, the Crouch held for it to the end crouched him again for
     // nothing. Fire pressed as the wrench came out on Oozla's walkway, the throw lasted a tick, and he stood and crouched
     // again with no Crouch held, hyb-5007 11/7.)
     const bool in_throw = memory.read<std::int32_t>(kHeroState) == kGameThrowState;
-    if (g_toss.game_throw == 1) g_toss.game_threw = false;  // (begun now: the throw seen is none of one before's)
+    if (g_toss.game_throw == 1) {
+        g_toss.game_threw = false;  // (begun now: the throw seen is none of one before's)
+        g_toss.game_first = s.mod != nullptr && first_person_on(*s.mod, memory);
+        g_toss.game_keeps = 1;
+    }
     if (g_toss.game_throw > 0 && in_throw) g_toss.game_threw = true;
     else if (g_toss.game_threw) g_toss.game_throw = 0;
+    // (A throw pressed is thrown, here as in the mod's own toss (throw_keeps): Fire is kept from the game from the press
+    // until the wrench has left his hand. With a gun in hand the game's throw begins as the wrench comes out, and a Circle
+    // then takes the wrench back and ends it: Fire 5 to 8 ticks after Throw on Oozla's walkway, and he crouched and threw
+    // nothing, a Fire tapped lost with it; runs/wall_fire.py.)
+    if (g_toss.game_keeps > 0) {
+        const bool away = memory.read<std::uint8_t>(kHeroMelee + 1) != 0;
+        if (away || (g_toss.game_throw <= 0 && !in_throw) || ++g_toss.game_keeps > kGameThrowKeeps) {
+            g_toss.game_keeps = 0;
+        } else {
+            report[strafe::kButtonsHigh] = static_cast<std::uint8_t>(report[strafe::kButtonsHigh] | strafe::kCircle);
+            if (size >= strafe::kFullReport) report[strafe::kCirclePressure] = 0;
+        }
+    }
     if (g_toss.game_throw <= 0) {
         g_toss.game_throw = 0;
         g_toss.game_threw = false;
@@ -131,12 +178,15 @@ std::uint8_t game_throw_buttons(const openrac::Memory& memory, std::uint8_t* rep
     // (A Jump held as it ends is given back as held, not pressed: held since before it, or pressed in it and held on.
     // Let up as a press after it, the game still had him in the throw's crouch, and made a high jump of it, Crouch never
     // pressed, hyb-1933/14/7.)
-    g_toss.jump_held = cross;
     const int at = g_toss.game_throw - 1;
-    std::uint8_t b = static_cast<std::uint8_t>((report[strafe::kButtonsHigh] & ~strafe::kR1) | strafe::kCross);
-    if (size >= strafe::kFullReport) {
-        report[strafe::kR1Pressure] = 0xFF;
-        report[strafe::kCrossPressure] = 0;
+    std::uint8_t b = report[strafe::kButtonsHigh];
+    if (!g_toss.game_first) {
+        g_toss.jump_held = cross;
+        b = static_cast<std::uint8_t>((b & ~strafe::kR1) | strafe::kCross);
+        if (size >= strafe::kFullReport) {
+            report[strafe::kR1Pressure] = 0xFF;
+            report[strafe::kCrossPressure] = 0;
+        }
     }
     if (at < kGameThrowSquareTo) {
         const bool press = at >= kGameThrowSquareFrom;
@@ -375,23 +425,25 @@ void toss_cancel(const openrac::Mod& mod) {
     if (g_toss.posed) toss_pose(mod, {});
 }
 
-bool crosshair_point(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, V3& at);  // aim.ipp
+bool toss_point(const openrac::Mod& mod, const openrac::Memory& memory, gaddr camera, V3& at);  // aim.ipp
 
 // The wrench sent off: the game's launch, which sends it along his facing; its flight goes along
 // the wrench's vars +0x40 at the speed at +0x60 and back (rac2-decomp L00_0038BF18-g8.c
 // wrench_update, states 10 and 11). A throw asked while strafing, Modern: that way turned to the
-// crosshair's point, as the guns aim (strafing, his facing is held, not where the shot should go).
+// crosshair's point, as the guns aim (strafing, his facing is held, not where the shot should go). In
+// first person, any style, strafing or not: at the middle of the picture, as the game's own throw there
+// goes where he looks (toss_point).
 void toss_launch(const openrac::Mod& mod, const openrac::Memory& memory) {
     const gaddr at = level_function(mod, kWrenchLaunch);
     const auto launch = at != 0 ? mod.function_at<void (*)()>(at) : nullptr;
     if (launch == nullptr) return;
     launch();
     g_toss.in_flight = memory.read<std::uint8_t>(kHeroMelee + 1) != 0;
-    if (!g_toss.in_flight || !g_toss.at_aim || !s.modern) return;
+    if (!g_toss.in_flight || !((g_toss.at_aim && s.modern) || first_person_on(mod, memory))) return;
     const gaddr wrench = memory.read<gaddr>(kHeroHand);
     const gaddr camera = find_camera(mod);
     V3 point;
-    if (!moby_live(memory, wrench) || camera == 0 || !crosshair_point(mod, memory, camera, point)) return;
+    if (!moby_live(memory, wrench) || camera == 0 || !toss_point(mod, memory, camera, point)) return;
     const gaddr vars = memory.read<gaddr>(wrench + 0x68);
     if (!in_ram(vars)) return;
     const V3 d = vec::sub(point, read_v3(memory, wrench + kMobyPosition));
@@ -497,8 +549,17 @@ void throw_steps(const openrac::Mod& mod, const openrac::Memory& memory) {
             // (Once its wrench has been away and is back, or none left his hand in time: the weapon given back.)
             const bool away = memory.read<std::uint8_t>(kHeroMelee + 1) != 0;
             g_toss.game_thrown = g_toss.game_thrown || away;
+            g_toss.game_in = g_toss.game_in || memory.read<std::int32_t>(kHeroState) == kGameThrowState;
             ++g_toss.step_ticks;
-            if (g_toss.game_thrown ? !away : g_toss.step_ticks > ticks_for(kGameThrowWait)) {
+            // (Nor waited for once its buttons have all been given and the game never began it: it takes no throw where he
+            // is. It begins its throw 3 to 8 ticks into the buttons, which end at 11: 178 throws of runs/wall_throw.py, as
+            // it is, onto and twice. A Throw pressed in a Charge Boots dash that ended on Oozla's walkway was pressed for
+            // the game in the boots' stop there, which takes none for 73 ticks: the wrench stayed out unthrown 43 ticks,
+            // the gun back only then, hunt-air2-14218 7/0, in 0.4.2 too. In third person only, where that was measured: in
+            // first person the game's throw is Square alone.)
+            const bool refused = !g_toss.game_thrown && !g_toss.game_in && g_toss.game_throw == 0 && g_toss.step_ticks > 1
+                                 && !g_toss.game_first;
+            if (g_toss.game_thrown ? !away : (refused || g_toss.step_ticks > ticks_for(kGameThrowWait))) {
                 g_toss.step = ThrowStep::GivingBack;
             } else if (g_toss.step_ticks > ticks_for(kGameThrowMost) || mod.play_status().loads != g_toss.before_loads) {
                 g_toss.step = ThrowStep::None;
@@ -563,7 +624,7 @@ void game_throw_from(const openrac::Mod& mod, const openrac::Memory& memory) {
         g_toss.before = 0;
         return;
     }
-    g_toss.game_thrown = false;
+    g_toss.game_thrown = g_toss.game_in = false;
     g_toss.step = ThrowStep::GameThrow;
     g_toss.step_ticks = 0;
 }
@@ -579,6 +640,11 @@ bool throw_ask(const openrac::Mod& mod, const openrac::Memory& memory, bool stra
         return true;
     }
     if (item == kWrenchItem) {
+        // (Nor with the wrench away in a throw of the game's own, the mod's toss in flight above: the press waits as a tap
+        // does, as for the game's throw (crouch_pad), and goes if the wrench is not back by then. Taken for a toss as that
+        // throw ended, its wrench still in flight, and carried onto Oozla's walkway, the game's throw was pressed for it as
+        // the wrench came back, 54 ticks after the press, nothing held, soak20-14738 12/0; in 0.4.2 too.)
+        if (memory.read<std::uint8_t>(kHeroMelee + 1) != 0) return false;
         if (!toss_ok(mod, memory, true)) return false;
         g_toss.motion.request();
         g_toss.at_aim = strafing;
@@ -662,6 +728,20 @@ void toss_tick(const openrac::Mod& mod) {
     toss_pose(mod, step.pose);
 }
 
+// A Throw press still waiting, dropped for a swing or slam asked after it (crouch_pad): the newer press is the one done.
+// With a Throw input still down it waits on while that is held, and is dropped as it is let go. (Kept on regardless, a
+// throw pressed in the game's throw on Oozla's walkway and held through three swings asked after it went off as the gun
+// came back, 24 ticks after the Throw was let go and nothing held, hunt-air2-14251 19/10; a Throw pressed with a swing,
+// 61 ticks after it was let go, 14141 7/13. In 0.4.2 too.)
+void throw_dropped(bool throwing) {
+    if (throwing) {
+        g_toss.swung_held = true;
+        return;
+    }
+    g_toss.swung_held = false;
+    g_toss.throw_button.take();
+}
+
 // The pad's part of a report with a menu over play, the game stopped: the buttons are the menu's, and a throw
 // asked, the Square one took, and a Crouch just tapped wait for the next report in play. `high` what his
 // buttons would be in play, `throwing` a Throw button among them, `r1` the menu's.
@@ -673,6 +753,7 @@ void crouch_wait(std::uint8_t high, bool throwing, bool r1) {
     g_toss.cross_was = strafe::held(high, strafe::kCross);
     g_toss.jump_held = g_toss.jump_held && g_toss.cross_was;
     g_toss.throw_button.wait(throwing);
+    g_toss.throw_down = throwing;
     s.run_crouch.wait(strafe::held(high, strafe::kR1), g_toss.cross_was, r1);
 }
 
@@ -692,15 +773,35 @@ std::uint8_t crouch_pad(const openrac::Mod& mod, const openrac::Memory& memory, 
     g_toss.square_was = square;
     g_toss.circle_was = circle;
     const bool throw_waits = g_toss.throw_button.step(throwing, seen);
+    if (throwing && !g_toss.throw_down) g_toss.swung_held = false;  // (a new press, newer than any swing: below)
+    g_toss.throw_down = throwing;
     // (On a Gravity Boots surface, the game's throw before over and its wrench back, a Throw press waits on as long as that
     // throw takes to end and the weapon to come back (29 ticks and more after the catch, him not on foot meanwhile): a
     // tap's own wait ran out first, and a press 4 to 22 ticks after the catch was lost, runs/wall_throw.py twice.)
     // (So too after the catch of the game's own throw with nothing to give back, the wrench his item: the throw goes on
     // some 29 ticks after it, him not on foot, and a press from 3 ticks before the catch to 18 after was lost,
     // wall_throw.py 10 twice, cls-3734 11/3.) (But not past a swing asked meanwhile: below.)
-    if (throw_waits && ((wall_without_toss(memory) && g_toss.step == ThrowStep::GivingBack) || g_toss.game_caught)) g_toss.throw_button.ask();
-    bool throw_press = throw_waits && on_foot;
+    // (Not in the air, though: a jump is a move of his own after that throw, and a press made in it waits a tap's time
+    // there, as on open ground. Kept on through a whole jump on Oozla's walkway, the weapon given back only in it, a Throw
+    // pressed high in the jump was pressed for the game's throw as he landed some 40 ticks on, and he crouched with no
+    // Crouch held, soak13-11213 11/14, in 0.4.2 too.)
+    // (Nor with the wrench away: a press made before the catch waits a tap's time as anywhere, and is kept from the catch
+    // on only if it still waits then. The give-back lasts a whole run of throws: kept through the flight of the next, a
+    // Throw pressed in its wind-up and let go was thrown 88 ticks on, after that flight, the rest of that throw and the gun
+    // back, nothing held, soak19-14452 12/4, in 0.4.2 too.)
+    // (And in the game's throw itself, only from its catch on (game_caught). The give-back can be under way as that throw
+    // begins: the wrench away and back for 3 ticks in its crouch, as it came out for the throw, ended the step there
+    // (throw_steps). A Throw pressed in that crouch was kept on through the whole throw and the gun back, and the game's
+    // throw pressed again 65 ticks after it, nothing held, soak20-14724 6/4; in 0.4.2 too.)
     const std::int32_t group = memory.read<std::int32_t>(kHeroGroup);
+    const bool air = group == 2 || group == 4 || group == kGlideGroup;
+    const bool away = memory.read<std::uint8_t>(kHeroMelee + 1) != 0;
+    const bool in_game_throw = memory.read<std::int32_t>(kHeroState) == kGameThrowState;
+    if (throw_waits && !air && !away
+        && ((wall_without_toss(memory) && g_toss.step == ThrowStep::GivingBack && !in_game_throw) || g_toss.game_caught)) {
+        g_toss.throw_button.ask();
+    }
+    bool throw_press = throw_waits && on_foot;
     if (!deadlocked) {
         // (A swing, a throw, a hit, a bump into a wall: a Jump waits for its end.)
         const bool his = s.crouch != CrouchMode::Standard && seen;
@@ -717,7 +818,8 @@ std::uint8_t crouch_pad(const openrac::Mod& mod, const openrac::Memory& memory, 
             if (size >= strafe::kFullReport) report[strafe::kSquarePressure] = 0;
         }
         if (press) g_toss.square_new = true;  // (the game's, never kept here: a swing it may start, throw_steps)
-        if (press && !throwing) g_toss.throw_button.take();  // (and a Throw waiting dropped for it, Crouch held or not: below)
+        if (press) throw_dropped(throwing);  // (and a Throw waiting dropped for it, Crouch held or not: below)
+        if (!throwing && g_toss.swung_held) throw_dropped(false);
         // (Not with the wrench away: the game throws from its crouch only with the wrench in hand (rac2-decomp
         // L01_002C37C8.c:861), and the press was a crouch for nothing. It waits as a tap does.)
         if (throw_press && g_toss.game_throw == 0 && (group == 0 || group == 1 || group == 12) && jump_taken(memory, report, size)
@@ -735,6 +837,7 @@ std::uint8_t crouch_pad(const openrac::Mod& mod, const openrac::Memory& memory, 
         if (press && crouch) {
             g_toss.square_eaten = used = true;
             g_toss.throw_button.ask();
+            g_toss.swung_held = false;  // (newer than a swing before it)
             throw_press = true;
         }
     } else {
@@ -753,6 +856,7 @@ std::uint8_t crouch_pad(const openrac::Mod& mod, const openrac::Memory& memory, 
                                    || memory.read<std::uint8_t>(kHeroMelee + 1) != 0);
         if (own && !waits && g_toss.game_throw == 0) {
             g_toss.game_throw = 1;
+            g_toss.game_own = true;
             game_throw_from(mod, memory);
         }
         if ((own && !waits) || (!own && throw_ask(mod, memory, strafing))) g_toss.throw_button.take(), used = true;
@@ -764,7 +868,7 @@ std::uint8_t crouch_pad(const openrac::Mod& mod, const openrac::Memory& memory, 
     if (g_toss.step == ThrowStep::Swapping && wall_without_toss(memory) && g_toss.game_throw == 0
         && (group == 0 || group == 1 || group == 12) && wrench_ready(memory) && jump_taken(memory, report, size)) {
         g_toss.game_throw = 1;
-        g_toss.game_thrown = false;
+        g_toss.game_thrown = g_toss.game_in = false;
         g_toss.step = g_toss.before != 0 ? ThrowStep::GameThrow : ThrowStep::None;
         g_toss.step_ticks = 0;
         if (g_toss.step == ThrowStep::None) g_toss.before = 0;
@@ -783,10 +887,12 @@ std::uint8_t crouch_pad(const openrac::Mod& mod, const openrac::Memory& memory, 
     // (And a Throw press still waiting is dropped for that swing or slam: the newer press is the one done, as the game keeps
     // only its last Square. Kept on through the give-back on a Gravity Boots surface, which waits out his swings, the throw
     // came after them all: three swings, the gun back, and the wrench thrown 98 ticks after its press, wide-4536 11/1. Not
-    // for a Square that asked a throw itself (Crouch held, kept from the game), nor with a Throw input down. With Crouch held
-    // and the Square the game's (in its own throw, or in the air), it is the game's throw or slam, the newer press: three of
-    // the game's throws pressed so on Oozla's walkway, and the mod's after them all, 101 ticks after its press, wide-4814 11/13.)
-    if (press && !g_toss.square_eaten && !throwing) g_toss.throw_button.take();
+    // for a Square that asked a throw itself (Crouch held, kept from the game); with a Throw input down, only as that is let
+    // go (throw_dropped). With Crouch held and the Square the game's (in its own throw, or in the air), it is the game's throw
+    // or slam, the newer press: three of the game's throws pressed so on Oozla's walkway, and the mod's after them all, 101
+    // ticks after its press, wide-4814 11/13.)
+    if (press && !g_toss.square_eaten) throw_dropped(throwing);
+    if (!throwing && g_toss.swung_held) throw_dropped(false);
     g_toss.sampled = true;
     using R1 = strafe::RunCrouch::R1;
     const R1 r1 = s.run_crouch.step({moving, crouch, cross, leap_ticks(memory), rising(memory) || jump_begun(memory), boots_tap(mod, memory),

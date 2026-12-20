@@ -66,6 +66,7 @@ constexpr BootData kHeroAimYaw = kHero + 0x778;     // f32: aiming, the way he l
 // pitch at a rate (seen by holding them in play); the follow camera stands still.
 constexpr std::int32_t kAimState = 29;
 constexpr std::int32_t kLookState = 1;  // its first ticks (about six), the follow camera still up
+constexpr std::int32_t kHurtState = 0x8C;  // hurt where he stands (a hit without a push, some 43 ticks): no first person in it
 // The follow camera's tilt (its state +0x1C8, -1..1; +0x1CC how fast it moves): what the right
 // stick's y drives toward (seen by holding the stick).
 constexpr gaddr kStateTilt = 0x1C8, kStateTiltSpeed = 0x1CC;
